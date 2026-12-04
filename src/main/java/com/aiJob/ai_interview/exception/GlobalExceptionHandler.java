@@ -2,6 +2,7 @@ package com.aiJob.ai_interview.exception;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -42,6 +43,53 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleNotReadable(HttpMessageNotReadableException e, HttpServletRequest req) {
         log.debug("[ERR] code={} path={} cause={}", INVALID_INPUT, req.getRequestURI(), summarize(e));
         return ResponseEntity.badRequest().body(new ErrorResponse(INVALID_INPUT, "요청 형식이 올바르지 않습니다"));
+    }
+
+    // ===== 면접 상태 (404 / 409) =====
+
+    static final String INTERVIEW_NOT_FOUND = "INTERVIEW_NOT_FOUND";
+    static final String QUESTION_NOT_FOUND = "QUESTION_NOT_FOUND";
+    static final String ALREADY_ANSWERED = "ALREADY_ANSWERED";
+    static final String INTERVIEW_NOT_IN_PROGRESS = "INTERVIEW_NOT_IN_PROGRESS";
+    static final String INTERVIEW_INCOMPLETE = "INTERVIEW_INCOMPLETE";
+    static final String INTERVIEW_ALREADY_FINISHED = "INTERVIEW_ALREADY_FINISHED";
+
+    @ExceptionHandler(InterviewNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleInterviewNotFound(InterviewNotFoundException e, HttpServletRequest req) {
+        return clientError(HttpStatus.NOT_FOUND, INTERVIEW_NOT_FOUND, "면접을 찾을 수 없습니다", e, req);
+    }
+
+    @ExceptionHandler(QuestionNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleQuestionNotFound(QuestionNotFoundException e, HttpServletRequest req) {
+        return clientError(HttpStatus.NOT_FOUND, QUESTION_NOT_FOUND, "질문을 찾을 수 없습니다", e, req);
+    }
+
+    @ExceptionHandler(AlreadyAnsweredException.class)
+    public ResponseEntity<ErrorResponse> handleAlreadyAnswered(AlreadyAnsweredException e, HttpServletRequest req) {
+        return clientError(HttpStatus.CONFLICT, ALREADY_ANSWERED, "이미 답변한 질문입니다", e, req);
+    }
+
+    @ExceptionHandler(InterviewNotInProgressException.class)
+    public ResponseEntity<ErrorResponse> handleNotInProgress(InterviewNotInProgressException e, HttpServletRequest req) {
+        return clientError(HttpStatus.CONFLICT, INTERVIEW_NOT_IN_PROGRESS, "진행 중인 면접이 아닙니다", e, req);
+    }
+
+    @ExceptionHandler(InterviewIncompleteException.class)
+    public ResponseEntity<ErrorResponse> handleIncomplete(InterviewIncompleteException e, HttpServletRequest req) {
+        return clientError(HttpStatus.CONFLICT, INTERVIEW_INCOMPLETE, "답변하지 않은 질문이 있습니다", e, req);
+    }
+
+    /** 이미 평가 중/완료, 또는 동시 요청으로 version 충돌 (중복 클릭 등) */
+    @ExceptionHandler({InterviewAlreadyFinishedException.class, OptimisticLockingFailureException.class})
+    public ResponseEntity<ErrorResponse> handleAlreadyFinished(RuntimeException e, HttpServletRequest req) {
+        return clientError(HttpStatus.CONFLICT, INTERVIEW_ALREADY_FINISHED, "이미 평가 중이거나 완료된 면접입니다", e, req);
+    }
+
+    /** 4xx 공통: 고정 문구로 응답, 로그는 INFO 1줄 (스택 없음) */
+    private static ResponseEntity<ErrorResponse> clientError(HttpStatus status, String code, String message,
+                                                             Exception e, HttpServletRequest req) {
+        log.info("[ERR] code={} path={} cause={}", code, req.getRequestURI(), summarize(e));
+        return ResponseEntity.status(status).body(new ErrorResponse(code, message));
     }
 
     // ===== LLM =====

@@ -7,27 +7,42 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.aiJob.ai_interview.config.InterviewProperties;
 import com.aiJob.ai_interview.config.LlmProperties;
-import com.aiJob.ai_interview.dto.AnswerRequest;
+import com.aiJob.ai_interview.domain.Interview;
+import com.aiJob.ai_interview.domain.InterviewQuestion;
+import com.aiJob.ai_interview.domain.InterviewStatus;
+import com.aiJob.ai_interview.domain.QuestionEvaluation;
+import com.aiJob.ai_interview.dto.CreateInterviewResponse;
 import com.aiJob.ai_interview.dto.FinishResponse;
-import com.aiJob.ai_interview.dto.FollowUpResponse;
-import com.aiJob.ai_interview.dto.LlmFollowUpResult;
+import com.aiJob.ai_interview.dto.FollowUp;
 import com.aiJob.ai_interview.dto.InterviewContext;
 import com.aiJob.ai_interview.dto.ItemEvaluation;
 import com.aiJob.ai_interview.dto.LlmFinishResult;
+import com.aiJob.ai_interview.dto.LlmFollowUpResult;
 import com.aiJob.ai_interview.dto.LlmQuestion;
 import com.aiJob.ai_interview.dto.LlmStartResult;
 import com.aiJob.ai_interview.dto.QaItem;
 import com.aiJob.ai_interview.dto.Question;
-import com.aiJob.ai_interview.dto.StartResponse;
+import com.aiJob.ai_interview.dto.SubmitAnswerRequest;
+import com.aiJob.ai_interview.dto.SubmitAnswerResponse;
+import com.aiJob.ai_interview.exception.InterviewNotFoundException;
+import com.aiJob.ai_interview.exception.LlmException;
 import com.aiJob.ai_interview.llm.FinishPrompt;
 import com.aiJob.ai_interview.llm.FollowUpPrompt;
+import com.aiJob.ai_interview.llm.LlmCallContext;
 import com.aiJob.ai_interview.llm.LlmJsonCaller;
 import com.aiJob.ai_interview.llm.PromptFactory;
 import com.aiJob.ai_interview.llm.StartPrompt;
+import com.aiJob.ai_interview.repository.InterviewRepository;
 
+/**
+ * DB 기반 면접 진행. 평가는 DB에 저장된 질문/답변만 사용한다.
+ * <p>
+ * LLM 호출 동안에는 DB 트랜잭션을 잡지 않는다: 트랜잭션은 TransactionTemplate으로 LLM 호출 앞뒤에만 짧게 연다.
+ */
 @Service
 public class InterviewService {
 
@@ -41,38 +56,61 @@ public class InterviewService {
     static final int MIN_TOTAL = 0;
     static final int MAX_TOTAL = 100;
 
+    /** DB 컬럼 길이 (interview_question.question / intent) */
+    static final int QUESTION_MAX_LENGTH = 500;
+    static final int INTENT_MAX_LENGTH = 200;
+
     private final LlmJsonCaller llmJsonCaller;
     private final PromptFactory promptFactory;
     private final LlmProperties llmProperties;
     private final InterviewProperties interviewProperties;
+    private final InterviewRepository interviewRepository;
+    private final TransactionTemplate tx;
 
     public InterviewService(LlmJsonCaller llmJsonCaller, PromptFactory promptFactory,
-                            LlmProperties llmProperties, InterviewProperties interviewProperties) {
+                            LlmProperties llmProperties, InterviewProperties interviewProperties,
+                            InterviewRepository interviewRepository, TransactionTemplate transactionTemplate) {
         this.llmJsonCaller = llmJsonCaller;
         this.promptFactory = promptFactory;
         this.llmProperties = llmProperties;
         this.interviewProperties = interviewProperties;
+        this.interviewRepository = interviewRepository;
+        this.tx = transactionTemplate;
     }
 
     // ===== start =====
 
-    public StartResponse start(InterviewContext ctx) {
+    public CreateInterviewResponse start(InterviewContext ctx) {
+        Interview interview = Interview.create(ctx.role(), ctx.career(), ctx.type(), ctx.level(), ctx.count(),
+                ctx.resume());
+
+        // 트랜잭션 밖에서 LLM 호출 → 성공한 경우에만 저장
         StartPrompt prompt = promptFactory.startPrompt(ctx);
-        LlmStartResult result = llmJsonCaller.callForJson(
+        LlmStartResult result = LlmCallContext.withInterview(interview.getId(), () -> llmJsonCaller.callForJson(
                 "start", llmProperties.quickModel(),
                 llmProperties.maxTokens().start(), llmProperties.maxTokensCap().start(), prompt.system(), prompt.user(),
-                LlmStartResult.class, startValidator(ctx.count()));
+                LlmStartResult.class, startValidator(ctx.count())));
 
-        List<Question> questions = new ArrayList<>(ctx.count());
-        for (int i = 0; i < ctx.count(); i++) {
+        List<Question> questions = toQuestions(result, ctx.count());
+        for (Question q : questions) {
+            interview.addQuestion(q.id(), q.category(), q.question(), q.intent());
+        }
+        tx.executeWithoutResult(status -> interviewRepository.save(interview));
+        return new CreateInterviewResponse(interview.getId(), questions);
+    }
+
+    /** LLM 질문 → 서버 id q1..qN, count개 절삭, 허용 외 category는 기타, DB 길이에 맞춰 자름. */
+    static List<Question> toQuestions(LlmStartResult result, int count) {
+        List<Question> questions = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
             LlmQuestion q = result.questions().get(i);
             questions.add(new Question(
                     "q" + (i + 1),
                     normalizeCategory(q.category()),
-                    q.question().strip(),
-                    q.intent() == null ? "" : q.intent().strip()));
+                    truncate(q.question().strip(), QUESTION_MAX_LENGTH),
+                    q.intent() == null ? "" : truncate(q.intent().strip(), INTENT_MAX_LENGTH)));
         }
-        return new StartResponse(questions);
+        return questions;
     }
 
     /** 질문이 요청 수보다 적거나 빈 질문이 있으면 재시도 대상. */
@@ -100,57 +138,92 @@ public class InterviewService {
         return ALLOWED_CATEGORIES.contains(c) ? c : ETC_CATEGORY;
     }
 
-    // ===== answer (꼬리질문 판단) =====
+    // ===== answer (저장 + 꼬리질문 판단) =====
 
     static final int MIN_ANSWER_LENGTH_FOR_FOLLOW = 10;
+    /** 회피 문구가 있어도 이 길이 이상이면 성실한 답변으로 보고 LLM 판단으로 넘긴다 */
+    static final int EVASIVE_MAX_LENGTH = 30;
     static final List<String> EVASIVE_PHRASES = List.of("모르겠습니다", "모릅니다", "잘 모르겠");
     static final String FOLLOW_ID_SUFFIX = "-f";
 
     enum SkipReason { IS_FOLLOW, LIMIT, TOO_SHORT, EVASIVE }
 
-    public FollowUpResponse answer(AnswerRequest req) {
-        SkipReason skip = skipReason(req);
-        if (skip != null) {
-            // LLM 호출 없이 서버에서 거른다 (비용 절감)
-            log.info("[FOLLOW] skip reason={} qid={}", skip, sanitizeForLog(req.questionId()));
-            return FollowUpResponse.none();
+    /** 1단계 트랜잭션에서 꺼낸, LLM 판단에 필요한 값 */
+    private record AnsweredQuestion(InterviewContext ctx, String qid, String category, String question,
+                                    String answer, SkipReason skip) {
+    }
+
+    public SubmitAnswerResponse answer(String interviewId, SubmitAnswerRequest req) {
+        // 1) 트랜잭션: 답변 저장 + 서버 필터 판단 (상한은 DB의 꼬리질문 수 기준)
+        AnsweredQuestion answered = tx.execute(status -> {
+            Interview interview = interviewRepository.findForUpdateById(interviewId)
+                    .orElseThrow(InterviewService::notFound);
+            InterviewQuestion q = interview.answer(req.questionId(), req.answer());
+            SkipReason skip = skipReason(q.isFollow(), interview.followUpCount(), interview.getQuestionCount(),
+                    req.answer());
+            return new AnsweredQuestion(toContext(interview), q.getQid(), q.getCategory(), q.getQuestion(),
+                    req.answer(), skip);
+        });
+
+        if (answered.skip() != null) {
+            log.info("[FOLLOW] skip reason={} qid={}", answered.skip(), answered.qid());
+            return SubmitAnswerResponse.saved(null);
         }
 
-        FollowUpPrompt prompt = promptFactory.followUpPrompt(req.context(), req.question(), req.answer());
-        LlmFollowUpResult result = llmJsonCaller.callForJson(
-                "answer", llmProperties.quickModel(),
-                llmProperties.maxTokens().answer(), llmProperties.maxTokensCap().answer(), prompt.system(), prompt.user(),
-                LlmFollowUpResult.class, followUpValidator());
-
+        // 2) 트랜잭션 밖: LLM 꼬리질문 판단. 실패해도 답변은 이미 저장됐으므로 꼬리질문 없이 진행
+        LlmFollowUpResult result;
+        try {
+            FollowUpPrompt prompt = promptFactory.followUpPrompt(answered.ctx(), answered.question(), answered.answer());
+            result = LlmCallContext.withInterview(interviewId, () -> llmJsonCaller.callForJson(
+                    "answer", llmProperties.quickModel(),
+                    llmProperties.maxTokens().answer(), llmProperties.maxTokensCap().answer(),
+                    prompt.system(), prompt.user(), LlmFollowUpResult.class, followUpValidator()));
+        } catch (LlmException e) {
+            log.warn("[FOLLOW] skip reason=LLM_ERROR qid={} code={}", answered.qid(), e.getType());
+            return SubmitAnswerResponse.saved(null);
+        }
         if (!Boolean.TRUE.equals(result.needFollow())) {
-            return FollowUpResponse.none();
+            return SubmitAnswerResponse.saved(null);
         }
-        return new FollowUpResponse(
-                true,
-                req.questionId() + FOLLOW_ID_SUFFIX,
-                result.question().strip(),
-                result.intent() == null ? "" : result.intent().strip());
+
+        // 3) 트랜잭션: 부모 바로 뒤에 꼬리질문 저장 (그 사이 상태·상한이 바뀌었으면 저장하지 않음)
+        String followId = answered.qid() + FOLLOW_ID_SUFFIX;
+        String question = truncate(result.question().strip(), QUESTION_MAX_LENGTH);
+        String intent = result.intent() == null ? "" : truncate(result.intent().strip(), INTENT_MAX_LENGTH);
+        FollowUp followUp = tx.execute(status -> {
+            Interview interview = interviewRepository.findForUpdateById(interviewId)
+                    .orElseThrow(InterviewService::notFound);
+            if (interview.getStatus() != InterviewStatus.IN_PROGRESS
+                    || interview.followUpCount() >= followLimit(interview.getQuestionCount())
+                    || interview.hasQuestion(followId)) {
+                log.info("[FOLLOW] skip reason=STATE_CHANGED qid={}", answered.qid());
+                return null;
+            }
+            interview.insertFollowUpAfter(answered.qid(), followId, answered.category(), question, intent);
+            return new FollowUp(followId, question, intent);
+        });
+        return SubmitAnswerResponse.saved(followUp);
     }
 
     /** 꼬리질문이 의미 없는 경우를 LLM 호출 전에 판별. null이면 LLM 판단으로 넘긴다. */
-    static SkipReason skipReason(AnswerRequest req) {
-        if (req.follow()) {
+    static SkipReason skipReason(boolean isFollow, long followUsed, int questionCount, String answer) {
+        if (isFollow) {
             return SkipReason.IS_FOLLOW;
         }
-        if (req.followUsed() >= followLimit(req.context().count())) {
+        if (followUsed >= followLimit(questionCount)) {
             return SkipReason.LIMIT;
         }
-        String answer = req.answer().strip();
-        if (answer.length() < MIN_ANSWER_LENGTH_FOR_FOLLOW) {
+        String a = answer.strip();
+        if (a.length() < MIN_ANSWER_LENGTH_FOR_FOLLOW) {
             return SkipReason.TOO_SHORT;
         }
-        if (EVASIVE_PHRASES.stream().anyMatch(answer::contains)) {
+        if (a.length() < EVASIVE_MAX_LENGTH && EVASIVE_PHRASES.stream().anyMatch(a::contains)) {
             return SkipReason.EVASIVE;
         }
         return null;
     }
 
-    /** 꼬리질문 상한 = ceil(count / 2) */
+    /** 꼬리질문 상한 = ceil(기본 질문 수 / 2) */
     static int followLimit(int count) {
         return (count + 1) / 2;
     }
@@ -168,22 +241,79 @@ public class InterviewService {
         };
     }
 
-    /** 로그 위조 방지: 클라이언트 입력값의 개행 제거 + 길이 제한 */
-    private static String sanitizeForLog(String value) {
-        String s = value.replaceAll("[\\r\\n\\t]", "_");
-        return s.length() > 50 ? s.substring(0, 50) + "..." : s;
-    }
-
     // ===== finish =====
 
-    public FinishResponse finish(InterviewContext ctx, List<QaItem> qaList) {
-        FinishPrompt prompt = promptFactory.finishPrompt(ctx, qaList);
-        LlmFinishResult result = llmJsonCaller.callForJson(
-                "finish", llmProperties.evalModel(),
-                llmProperties.maxTokens().finish(), llmProperties.maxTokensCap().finish(), prompt.system(), prompt.user(),
-                LlmFinishResult.class, finishValidator(qaList.size()));
+    /** 평가 시작 트랜잭션에서 꺼낸 값 (qids는 qaList와 같은 seq 순서) */
+    private record EvaluationInput(InterviewContext ctx, List<QaItem> qaList, List<String> qids) {
+    }
 
-        // LLM 값을 그대로 믿지 않는다: 범위 clamp, pass는 서버에서 total로 재계산 (result.pass() 무시)
+    public FinishResponse finish(String interviewId) {
+        // A) 트랜잭션: IN_PROGRESS/FAILED → EVALUATING. 커밋 시 version 충돌이면 OptimisticLockingFailureException(409)
+        EvaluationInput input = tx.execute(status -> {
+            Interview interview = interviewRepository.findWithQuestionsById(interviewId)
+                    .orElseThrow(InterviewService::notFound);
+            interview.startEvaluating();
+            List<QaItem> qaList = new ArrayList<>();
+            List<String> qids = new ArrayList<>();
+            for (InterviewQuestion q : interview.getQuestions()) {
+                qaList.add(new QaItem(q.getQuestion(), q.getAnswer(), q.isFollow(), q.getCategory()));
+                qids.add(q.getQid());
+            }
+            return new EvaluationInput(toContext(interview), qaList, qids);
+        });
+
+        // 트랜잭션 밖: LLM 평가
+        LlmFinishResult result;
+        try {
+            FinishPrompt prompt = promptFactory.finishPrompt(input.ctx(), input.qaList());
+            result = LlmCallContext.withInterview(interviewId, () -> llmJsonCaller.callForJson(
+                    "finish", llmProperties.evalModel(),
+                    llmProperties.maxTokens().finish(), llmProperties.maxTokensCap().finish(),
+                    prompt.system(), prompt.user(), LlmFinishResult.class, finishValidator(input.qaList().size())));
+        } catch (RuntimeException e) {
+            markFailed(interviewId);
+            throw e;
+        }
+
+        FinishResponse response = toFinishResponse(result);
+
+        // B) 트랜잭션: 결과 저장 (EVALUATING → FINISHED). 저장 실패 시 EVALUATING에 묶이지 않게 FAILED 처리
+        try {
+            saveResult(interviewId, input.qids(), response);
+        } catch (RuntimeException e) {
+            markFailed(interviewId);
+            throw e;
+        }
+        return response;
+    }
+
+    private void saveResult(String interviewId, List<String> qids, FinishResponse response) {
+        tx.executeWithoutResult(status -> {
+            Interview interview = interviewRepository.findWithQuestionsById(interviewId)
+                    .orElseThrow(InterviewService::notFound);
+            List<QuestionEvaluation> evaluations = new ArrayList<>();
+            for (int i = 0; i < qids.size(); i++) {
+                ItemEvaluation item = response.items().get(i);
+                evaluations.add(new QuestionEvaluation(qids.get(i), item.score(), item.feedback(),
+                        item.better()));
+            }
+            interview.finish(response.total(), response.pass(), response.summary(), response.strengths(),
+                    response.weaknesses(), evaluations);
+        });
+    }
+
+    /** B) 실패 처리: EVALUATING → FAILED. 여기서 실패해도 원래 예외를 가리지 않는다. */
+    private void markFailed(String interviewId) {
+        try {
+            tx.executeWithoutResult(status -> interviewRepository.findWithQuestionsById(interviewId)
+                    .ifPresent(Interview::fail));
+        } catch (RuntimeException e) {
+            log.warn("[FINISH] mark FAILED failed id={} cause={}", interviewId, e.getClass().getSimpleName());
+        }
+    }
+
+    /** LLM 값을 그대로 믿지 않는다: 범위 clamp, pass는 서버에서 total로 재계산 (result.pass() 무시) */
+    FinishResponse toFinishResponse(LlmFinishResult result) {
         int total = clamp(result.total(), MIN_TOTAL, MAX_TOTAL);
         List<ItemEvaluation> items = result.items().stream()
                 .map(it -> new ItemEvaluation(
@@ -191,7 +321,6 @@ public class InterviewService {
                         nullToEmpty(it.feedback()),
                         nullToEmpty(it.better())))
                 .toList();
-
         return new FinishResponse(
                 total,
                 total >= interviewProperties.passScore(),
@@ -218,8 +347,23 @@ public class InterviewService {
         };
     }
 
+    // ===== 공통 =====
+
+    private static InterviewContext toContext(Interview interview) {
+        return new InterviewContext(interview.getRole(), interview.getCareer(), interview.getInterviewType(),
+                interview.getLevel(), interview.getQuestionCount(), interview.getResume());
+    }
+
+    private static InterviewNotFoundException notFound() {
+        return new InterviewNotFoundException("면접을 찾을 수 없습니다");
+    }
+
     static int clamp(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
+    }
+
+    private static String truncate(String s, int max) {
+        return s.length() > max ? s.substring(0, max) : s;
     }
 
     private static String nullToEmpty(String s) {

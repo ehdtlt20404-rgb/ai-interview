@@ -2,6 +2,7 @@ package com.aiJob.ai_interview.exception;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -9,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -24,6 +26,7 @@ import org.springframework.http.HttpStatus;
 
 import com.aiJob.ai_interview.controller.InterviewController;
 import com.aiJob.ai_interview.dto.InterviewContext;
+import com.aiJob.ai_interview.dto.SubmitAnswerRequest;
 import com.aiJob.ai_interview.service.InterviewService;
 
 @WebMvcTest(InterviewController.class)
@@ -32,7 +35,8 @@ import com.aiJob.ai_interview.service.InterviewService;
 class GlobalExceptionHandlerTest {
 
     private static final String VALID_START =
-            "{\"context\":{\"role\":\"백엔드\",\"career\":\"Y1_3\",\"type\":\"TECH\",\"level\":\"NORMAL\",\"count\":3}}";
+            "{\"role\":\"백엔드\",\"career\":\"Y1_3\",\"type\":\"TECH\",\"level\":\"NORMAL\",\"count\":3}";
+    private static final String VALID_ANSWER = "{\"questionId\":\"q1\",\"answer\":\"답변입니다\"}";
 
     @Autowired
     private MockMvc mockMvc;
@@ -41,7 +45,7 @@ class GlobalExceptionHandlerTest {
     private InterviewService interviewService;
 
     private ResultActions postStart(String body) throws Exception {
-        return mockMvc.perform(post("/api/interview/start")
+        return mockMvc.perform(post("/api/interviews")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body));
     }
@@ -51,13 +55,13 @@ class GlobalExceptionHandlerTest {
         postStart(VALID_START.replace("\"백엔드\"", "\"  \""))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("context.role: ")))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("role: ")))
                 .andExpect(jsonPath("$.timestamp").doesNotExist());
     }
 
     @Test
     void malformedJson_returns400InvalidInput() throws Exception {
-        postStart("{\"context\":{\"role\":")
+        postStart("{\"role\":")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
                 .andExpect(jsonPath("$.message").value("요청 형식이 올바르지 않습니다"));
@@ -80,7 +84,7 @@ class GlobalExceptionHandlerTest {
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.code").value("LLM_PARSE_ERROR"))
                 .andExpect(jsonPath("$.message").value("AI 응답을 처리하지 못했습니다. 다시 시도해 주세요"));
-        assertThat(output.getOut()).contains("[ERR] code=LLM_PARSE_ERROR path=/api/interview/start cause=");
+        assertThat(output.getOut()).contains("[ERR] code=LLM_PARSE_ERROR path=/api/interviews cause=");
     }
 
     @Test
@@ -96,7 +100,7 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.message").value("AI 서비스 호출에 실패했습니다"));
 
         String out = output.getOut();
-        assertThat(out).containsPattern("WARN .*\\[ERR] code=LLM_API_ERROR path=/api/interview/start cause=.*status=401");
+        assertThat(out).containsPattern("WARN .*\\[ERR] code=LLM_API_ERROR path=/api/interviews cause=.*status=401");
         assertThat(out).as("WARN 1줄, 스택트레이스 없음").doesNotContain("\tat com.aiJob").doesNotContain("\tat org.");
     }
 
@@ -126,15 +130,76 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void unknownPath_returns404NotFound() throws Exception {
-        mockMvc.perform(get("/api/interview/nope"))
+        mockMvc.perform(get("/api/nope"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
     }
 
     @Test
     void wrongMethod_returns405_notInternalError() throws Exception {
-        mockMvc.perform(get("/api/interview/start"))
+        mockMvc.perform(get("/api/interviews"))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+    }
+
+    // ===== 면접 상태 404 / 409 =====
+
+    private ResultActions postAnswer() throws Exception {
+        return mockMvc.perform(post("/api/interviews/iv-1/answers")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_ANSWER));
+    }
+
+    private void answerThrows(RuntimeException e) {
+        when(interviewService.answer(anyString(), any(SubmitAnswerRequest.class))).thenThrow(e);
+    }
+
+    @Test
+    void interviewNotFound_returns404() throws Exception {
+        answerThrows(new InterviewNotFoundException("x"));
+        postAnswer().andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("INTERVIEW_NOT_FOUND"));
+    }
+
+    @Test
+    void questionNotFound_returns404() throws Exception {
+        answerThrows(new QuestionNotFoundException("x"));
+        postAnswer().andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("QUESTION_NOT_FOUND"));
+    }
+
+    @Test
+    void alreadyAnswered_returns409() throws Exception {
+        answerThrows(new AlreadyAnsweredException("x"));
+        postAnswer().andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ALREADY_ANSWERED"));
+    }
+
+    @Test
+    void notInProgress_returns409() throws Exception {
+        answerThrows(new InterviewNotInProgressException("x"));
+        postAnswer().andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INTERVIEW_NOT_IN_PROGRESS"));
+    }
+
+    @Test
+    void incomplete_returns409() throws Exception {
+        when(interviewService.finish(anyString())).thenThrow(new InterviewIncompleteException("x"));
+        mockMvc.perform(post("/api/interviews/iv-1/finish"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INTERVIEW_INCOMPLETE"))
+                .andExpect(jsonPath("$.message").value("답변하지 않은 질문이 있습니다"));
+    }
+
+    @Test
+    void alreadyFinishedOrOptimisticLock_returns409() throws Exception {
+        when(interviewService.finish(anyString()))
+                .thenThrow(new InterviewAlreadyFinishedException("x"))
+                .thenThrow(new ObjectOptimisticLockingFailureException("Interview", "iv-1"));
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post("/api/interviews/iv-1/finish"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("INTERVIEW_ALREADY_FINISHED"));
+        }
     }
 }

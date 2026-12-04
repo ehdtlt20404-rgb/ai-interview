@@ -7,6 +7,7 @@ import com.aiJob.ai_interview.dto.Career;
 import com.aiJob.ai_interview.dto.InterviewType;
 import com.aiJob.ai_interview.dto.Level;
 import com.aiJob.ai_interview.exception.AlreadyAnsweredException;
+import com.aiJob.ai_interview.exception.InterviewAlreadyFinishedException;
 import com.aiJob.ai_interview.exception.InterviewIncompleteException;
 import com.aiJob.ai_interview.exception.InterviewNotInProgressException;
 import com.aiJob.ai_interview.exception.QuestionNotFoundException;
@@ -58,8 +59,38 @@ class InterviewTest {
         interview.startEvaluating();
 
         assertThatThrownBy(interview::startEvaluating)
-                .isInstanceOf(InterviewNotInProgressException.class);
+                .as("EVALUATING 중 재요청")
+                .isInstanceOf(InterviewAlreadyFinishedException.class);
         assertThat(interview.getStatus()).isEqualTo(InterviewStatus.EVALUATING);
+
+        interview.finish(70, true, "요약", List.of(), List.of(), List.of());
+        assertThatThrownBy(interview::startEvaluating)
+                .as("FINISHED 후 재요청")
+                .isInstanceOf(InterviewAlreadyFinishedException.class);
+    }
+
+    @Test
+    void startEvaluating_fromFailed_allowed() {
+        Interview interview = newInterview();
+        interview.answer("q1", "답변1");
+        interview.answer("q2", "답변2");
+        interview.startEvaluating();
+        interview.fail();
+
+        interview.startEvaluating();
+
+        assertThat(interview.getStatus()).isEqualTo(InterviewStatus.EVALUATING);
+    }
+
+    @Test
+    void answer_notInProgress_throws() {
+        Interview interview = newInterview();
+        interview.answer("q1", "답변1");
+        interview.answer("q2", "답변2");
+        interview.startEvaluating();
+
+        assertThatThrownBy(() -> interview.answer("q1", "또 답변"))
+                .isInstanceOf(InterviewNotInProgressException.class);
     }
 
     @Test

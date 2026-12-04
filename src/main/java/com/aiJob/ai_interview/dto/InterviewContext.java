@@ -6,7 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-/** start/answer/finish 공통 면접 설정. 클라이언트가 보관하고 매 요청마다 보낸다. */
+/** 면접 설정. POST /api/interviews 요청 본문이며, 이후에는 DB에 저장된 값으로 다시 만든다. */
 public record InterviewContext(
         @NotBlank @Size(max = 50) String role,
         @NotNull Career career,

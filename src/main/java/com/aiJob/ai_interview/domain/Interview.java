@@ -3,6 +3,7 @@ package com.aiJob.ai_interview.domain;
 import com.aiJob.ai_interview.dto.Career;
 import com.aiJob.ai_interview.dto.InterviewType;
 import com.aiJob.ai_interview.dto.Level;
+import com.aiJob.ai_interview.exception.InterviewAlreadyFinishedException;
 import com.aiJob.ai_interview.exception.InterviewIncompleteException;
 import com.aiJob.ai_interview.exception.InterviewNotInProgressException;
 import com.aiJob.ai_interview.exception.QuestionNotFoundException;
@@ -155,9 +156,14 @@ public class Interview {
         return q;
     }
 
-    /** IN_PROGRESS → EVALUATING. 미답변 질문이 있으면 InterviewIncompleteException. */
+    /**
+     * IN_PROGRESS 또는 FAILED(재평가) → EVALUATING.
+     * 이미 EVALUATING/FINISHED면 InterviewAlreadyFinishedException, 미답변 질문이 있으면 InterviewIncompleteException.
+     */
     public void startEvaluating() {
-        requireInProgress();
+        if (status == InterviewStatus.EVALUATING || status == InterviewStatus.FINISHED) {
+            throw new InterviewAlreadyFinishedException("이미 평가 중이거나 완료된 면접입니다 (현재 " + status + ")");
+        }
         long unanswered = questions.stream().filter(q -> !q.isAnswered()).count();
         if (unanswered > 0) {
             throw new InterviewIncompleteException("미답변 질문이 " + unanswered + "개 남아 있습니다");
@@ -196,6 +202,10 @@ public class Interview {
         return questions.stream().filter(InterviewQuestion::isFollow).count();
     }
 
+    public boolean hasQuestion(String qid) {
+        return questions.stream().anyMatch(q -> q.getQid().equals(qid));
+    }
+
     public InterviewQuestion findQuestion(String qid) {
         return questions.stream()
                 .filter(q -> q.getQid().equals(qid))
@@ -208,7 +218,7 @@ public class Interview {
     }
 
     private void requireNewQid(String qid) {
-        if (questions.stream().anyMatch(q -> q.getQid().equals(qid))) {
+        if (hasQuestion(qid)) {
             throw new IllegalArgumentException("이미 존재하는 qid입니다: " + qid);
         }
     }

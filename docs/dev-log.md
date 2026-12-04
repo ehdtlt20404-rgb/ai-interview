@@ -186,3 +186,40 @@
 - 해결:
   - `@Lob` 제거, `@Column(columnDefinition = "TEXT")` + String(VARCHAR 타입 코드)으로 통일. MySQL로 옮길 때 validate 타입 비교를 다시 확인해야 함
   - 기존 프로세스는 건드리지 않고 `--server.port=18080`으로 기동 확인 (`Schema "PUBLIC" is up to date`, `Started AiInterviewApplication`)
+
+## STEP 2-2 - 면접 API를 DB 기반 stateful로 전환 (2026-12-04)
+- 변경 이유:
+  - 기존: 클라이언트가 context와 qaList를 매번 보냄 → 질문/답변 조작 가능, 꼬리질문 상한(followUsed)도 클라이언트 값이라 우회 가능
+  - 변경: 서버가 면접을 저장하고, 평가는 DB에 저장된 질문/답변만 사용
+- 한 일:
+  - API: `POST /api/interviews`(InterviewContext → `{interviewId, questions}`), `POST /api/interviews/{id}/answers`(`{questionId, answer}` → `{saved, followUp|null}`), `POST /api/interviews/{id}/finish`
+  - 삭제: `/api/interview/*`, `StartRequest` / `AnswerRequest` / `FinishRequest` / `StartResponse` / `FollowUpResponse`. `QaItem`은 검증 어노테이션을 뺀 내부용(평가 프롬프트 입력)으로만 남김
+  - `InterviewService`: `TransactionTemplate`으로 트랜잭션을 LLM 호출 앞뒤에만 짧게 연다
+    - start: LLM 호출(트랜잭션 밖) 성공 시에만 Interview + 질문 저장
+    - answers: ① 트랜잭션: 답변 저장 + 서버 필터 판단(상한은 DB의 꼬리질문 수) ② LLM 판단 ③ 트랜잭션: `insertFollowUpAfter`로 부모 바로 뒤에 저장
+    - finish: A) `startEvaluating()` 저장 → LLM 평가 → B) 성공 `finish()` / 실패 `fail()` 후 원래 예외 전파. FAILED는 재평가 허용
+  - EVASIVE 필터: 회피 문구 포함 **AND** 30자 미만일 때만 skip
+  - `Interview.startEvaluating()`: IN_PROGRESS·FAILED → EVALUATING, EVALUATING·FINISHED면 `InterviewAlreadyFinishedException`
+  - `InterviewRepository.findForUpdateById`(`OPTIMISTIC_FORCE_INCREMENT`): 질문만 바뀌는 답변 저장·꼬리질문 삽입에도 Interview.version을 올려 같은 면접에 대한 동시 변경을 막음
+  - LLM 호출 로그: `RecordingLlmClient`(@Primary, AnthropicLlmClient 래핑)가 호출마다 `llm_call_log` 1건 저장(성공·실패). interviewId는 `LlmCallContext`(ThreadLocal)로 전달. 저장 실패는 `LlmCallLogRecorder`가 삼키고 `[LLM-LOG] save failed` WARN. 기존 `[LLM]` 로그 줄 유지
+  - `GlobalExceptionHandler`: 404 `INTERVIEW_NOT_FOUND` / `QUESTION_NOT_FOUND`, 409 `ALREADY_ANSWERED` / `INTERVIEW_NOT_IN_PROGRESS` / `INTERVIEW_INCOMPLETE` / `INTERVIEW_ALREADY_FINISHED`(+ `OptimisticLockingFailureException`). 응답은 고정 문구, 로그는 INFO 1줄
+  - 샘플/문서: `docs/samples/start.json`(context 본문), `answers-{normal,garbage,injection}.json`(답변 세트), `requests.http`(응답 스크립트로 `interviewId`·`followUpId` 전역 변수 저장), `docs/scripts/run-interview.ps1`, README 갱신
+  - 테스트: `InterviewApiTest`(@SpringBootTest + H2 mem + MockMvc, `AnthropicLlmClient`만 mock) — 요청된 14개 + `answer_notInProgress_returns409`, `finish_usesOnlyDbStoredAnswers`, `llmCallLog_failedCallSavedWithOkFalse`. 기존 서비스/컨트롤러/핸들러 테스트는 새 API에 맞게 수정
+- 문제/발견:
+  - `@Lock(OPTIMISTIC_FORCE_INCREMENT)`를 fetch join 쿼리에 붙였더니 500: `Entity 'InterviewQuestion' has no version and may not be locked at level OPTIMISTIC_FORCE_INCREMENT` — 락이 join fetch된 질문 엔티티에도 적용됨
+  - PowerShell 5.1의 `Invoke-RestMethod`는 응답 Content-Type에 charset이 없으면(Spring의 `application/json`) ISO-8859-1로 해석해 한글이 깨짐
+  - PowerShell 5.1은 BOM 없는 .ps1을 CP949로 읽어 스크립트 안의 한글 문자열이 깨짐
+  - 꼬리질문 판단 LLM이 실패하면 답변은 이미 커밋된 상태 → 502를 주면 클라이언트가 재시도할 때 `ALREADY_ANSWERED`가 됨
+  - LLM 판단 중(트랜잭션 밖)에 finish가 들어오거나 다른 답변으로 상한이 차는 경우, 꼬리질문 저장 시점에 상태가 달라져 있을 수 있음
+  - answers 경로에서 낙관적 락 충돌이 나도 명세대로 `INTERVIEW_ALREADY_FINISHED`로 응답됨 (문구가 상황과 정확히 맞지 않음)
+  - 서버가 LLM 평가 도중 죽으면 EVALUATING에 남아 재평가 불가 (복구 수단 없음)
+  - 고정 답변 세트는 LLM이 매번 새로 만드는 질문과 정확히 맞지 않음 → 1단계처럼 "같은 문답으로 점수 일관성" 측정은 이 흐름으로는 불가
+  - bootRun 확인 시 8080은 여전히 다른 프로세스(PID 6568)가 사용 중
+- 해결:
+  - 락 조회는 fetch join 없이 Interview만 조회(`select i from Interview i where i.id = :id`), 질문은 같은 트랜잭션에서 지연 로딩
+  - 스크립트는 `Invoke-WebRequest` 원본 바이트를 UTF-8로 직접 디코딩 후 `ConvertFrom-Json` (명세의 Invoke-RestMethod 대신), 요청은 UTF-8 바이트 전송, 파일은 UTF-8 BOM으로 저장
+  - 꼬리질문 판단 LLM 오류는 `[FOLLOW] skip reason=LLM_ERROR` WARN 후 `{saved:true, followUp:null}` (명세에 없던 처리)
+  - 꼬리질문 저장 트랜잭션에서 상태·상한·중복 qid를 다시 확인, 바뀌었으면 `[FOLLOW] skip reason=STATE_CHANGED`로 저장하지 않음
+  - finish 결과 저장(B) 자체가 실패해도 FAILED로 돌려 재평가 가능하게 함
+  - EVALUATING 고착 복구, answers 경로 409 코드 분리, 고정 문답 일관성 측정 방법은 후속 단계에서 결정 필요
+  - 기존 프로세스는 건드리지 않고 `--server.port=18080`으로 기동 확인. dummy 키로 스크립트 실행 → 502 `LLM_API_ERROR` 한글 메시지 정상 출력, 없는 면접 → 404 `INTERVIEW_NOT_FOUND` 확인
