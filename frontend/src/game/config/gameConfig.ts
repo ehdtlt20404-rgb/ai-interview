@@ -5,7 +5,7 @@ import { BootScene } from '../scenes/BootScene';
 import { DebugTilesScene } from '../scenes/DebugTilesScene';
 import { TownScene } from '../scenes/TownScene';
 import type { CharacterAppearance } from '../character/CharacterAppearance';
-import { REGISTRY_APPEARANCE, REGISTRY_COMPANIES, REGISTRY_DEBUG_TILES, REGISTRY_SPAWN_FROM } from './keys';
+import { REGISTRY_APPEARANCE, REGISTRY_COMPANIES, REGISTRY_DEBUG_COLLISION, REGISTRY_DEBUG_TILES, REGISTRY_SPAWN_FROM } from './keys';
 import { VIEW_HEIGHT, VIEW_WIDTH } from './world';
 
 export interface TownGameOptions {
@@ -16,6 +16,8 @@ export interface TownGameOptions {
   companies: Company[] | null;
   /** 마을 대신 타일 카탈로그 (개발 모드에서만 호출부가 켠다) */
   debugTiles?: boolean;
+  /** 충돌 박스 오버레이를 켠 채 시작 (개발 모드에서만 호출부가 켠다) */
+  debugCollision?: boolean;
 }
 
 /** 마을 게임 설정 */
@@ -37,6 +39,7 @@ export function createTownGameConfig(parent: HTMLElement, options: TownGameOptio
         game.registry.set(REGISTRY_APPEARANCE, options.appearance);
         game.registry.set(REGISTRY_COMPANIES, options.companies);
         game.registry.set(REGISTRY_DEBUG_TILES, options.debugTiles ?? false);
+        game.registry.set(REGISTRY_DEBUG_COLLISION, options.debugCollision ?? false);
       },
     },
   };

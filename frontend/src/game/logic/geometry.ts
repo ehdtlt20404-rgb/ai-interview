@@ -41,20 +41,6 @@ export function doorOf(b: BuildingConfig): Door {
   return { companyId: b.companyId, tier: b.tier, x: d.x + d.width / 2, y: d.y + d.height / 2 };
 }
 
-/**
- * 충돌 사각형: 건물 본체에서 문 칸을 뺀 3조각 (문 왼쪽, 문 오른쪽, 문 위).
- * 플레이어가 문 칸 안으로 한 걸음 들어갈 수 있다.
- */
-export function collisionRects(b: BuildingConfig): Rect[] {
-  const r = buildingRect(b);
-  const d = doorRect(b);
-  return [
-    { x: r.x, y: r.y, width: d.x - r.x, height: r.height },
-    { x: d.x + d.width, y: r.y, width: r.x + r.width - (d.x + d.width), height: r.height },
-    { x: d.x, y: r.y, width: d.width, height: d.y - r.y },
-  ].filter((rect) => rect.width > 0 && rect.height > 0);
-}
-
 export function distance(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }

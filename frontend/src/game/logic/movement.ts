@@ -31,3 +31,20 @@ export function facingFrom(dx: number, dy: number, previous: Facing): Facing {
   }
   return (horizontal ?? vertical) as Facing;
 }
+
+export interface Blocked {
+  left: boolean;
+  right: boolean;
+  up: boolean;
+  down: boolean;
+}
+
+/**
+ * 모서리 걸림 방지: 막힌 쪽으로 가는 축 속도만 0으로, 남은 축은 다시 정규화하지 않고 그대로 둔다.
+ * (대각선으로 벽에 붙어 움직이면 벽을 따라 미끄러진다)
+ */
+export function resolveBlockedAxes(v: Velocity, blocked: Blocked): Velocity {
+  const vx = (v.vx < 0 && blocked.left) || (v.vx > 0 && blocked.right) ? 0 : v.vx;
+  const vy = (v.vy < 0 && blocked.up) || (v.vy > 0 && blocked.down) ? 0 : v.vy;
+  return { vx, vy };
+}

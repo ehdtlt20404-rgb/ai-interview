@@ -10,7 +10,6 @@ import {
   CAR,
   CROSSWALK,
   DOOR,
-  DOOR_TILES,
   FENCE,
   FLOWERS,
   GRASS,
@@ -102,19 +101,83 @@ export interface PlacedBuilding extends BuildingConfig {
 
 // ===== 소품 =====
 
+/**
+ * 배치 물체 종류. 충돌 박스는 타일 인덱스가 아니라 이 종류로 정한다 (collision.ts의 collisionBoxFor)
+ * - building: 외곽 전체 / tree: 밑동 1×1 / fence: 울타리·생울타리·벽·분수 테두리, 타일 전체
+ * - lamp·sign: 기둥 바닥 0.5×0.5 / bench·planter·trash·mailbox: 1×1 / car: 차체 전체 / decor: 충돌 없음
+ */
+export type ObjectKind =
+  | 'building'
+  | 'tree'
+  | 'fence'
+  | 'lamp'
+  | 'bench'
+  | 'planter'
+  | 'trash'
+  | 'mailbox'
+  | 'car'
+  | 'sign'
+  | 'decor';
+
+export const OBJECT_KINDS: readonly ObjectKind[] = [
+  'building',
+  'tree',
+  'fence',
+  'lamp',
+  'bench',
+  'planter',
+  'trash',
+  'mailbox',
+  'car',
+  'sign',
+  'decor',
+];
+
+/** 소품 이름 → 종류 */
+const PROP_KIND = {
+  lamp: 'lamp',
+  gate: 'lamp',
+  pillar: 'fence',
+  hedge: 'fence',
+  barrier: 'fence',
+  block: 'fence',
+  bollard: 'sign',
+  cone: 'sign',
+  signpost: 'sign',
+  plant: 'planter',
+  bush: 'planter',
+  bench: 'bench',
+  trash: 'trash',
+  mailbox: 'mailbox',
+  tree: 'tree',
+  car: 'car',
+  // 꽃 화분은 바닥보다 솟은 상자 → 보이는 물체라 1×1로 막는다
+  flowers: 'planter',
+} as const satisfies Record<string, ObjectKind>;
+export type PropName = keyof typeof PROP_KIND;
+
 /** 소품 1개. tiles는 위 → 아래, 기준(x, y)은 맨 아래 칸 */
 export interface Prop {
-  name: string;
+  name: PropName;
+  kind: ObjectKind;
   x: number;
   y: number;
   tiles: readonly number[];
-  /** tall: 위 칸은 above(가림), 맨 아래만 충돌 / solid: 전부 충돌 / flat: deco(밟고 지나감) */
-  mode: 'tall' | 'solid' | 'flat';
+  /** 그리기만 정한다 (충돌은 kind). tall: 위 칸은 above(캐릭터를 가림) / solid: objects */
+  mode: 'tall' | 'solid';
 }
 
-const tall = (name: string, x: number, y: number, tiles: readonly number[]): Prop => ({ name, x, y, tiles, mode: 'tall' });
-const solid = (name: string, x: number, y: number, tiles: readonly number[]): Prop => ({ name, x, y, tiles, mode: 'solid' });
-const flat = (name: string, x: number, y: number, tile: number): Prop => ({ name, x, y, tiles: [tile], mode: 'flat' });
+const prop = (name: PropName, x: number, y: number, tiles: readonly number[], mode: Prop['mode']): Prop => ({
+  name,
+  kind: PROP_KIND[name],
+  x,
+  y,
+  tiles,
+  mode,
+});
+const tall = (name: PropName, x: number, y: number, tiles: readonly number[]): Prop => prop(name, x, y, tiles, 'tall');
+const solid = (name: PropName, x: number, y: number, tiles: readonly number[]): Prop => prop(name, x, y, tiles, 'solid');
+const pot = (x: number, y: number, tile: number): Prop => prop('flowers', x, y, [tile], 'solid');
 
 /** 그림자를 드리우는 소품 (나무·차) */
 export const SHADOW_PROPS: ReadonlySet<string> = new Set(['tree', 'car']);
@@ -274,19 +337,19 @@ const THEME_PROPS: Record<DistrictTheme, ReadonlyArray<(x: number, y: number) =>
   cafe: [
     (x, y) => solid('bench', x, y, [PROP.benchWood]),
     (x, y) => solid('plant', x, y, [BUSH.potted]),
-    (x, y) => flat('flowers', x, y, FLOWERS[0]),
+    (x, y) => pot(x, y, FLOWERS[0]),
     (x, y) => tall('lamp', x, y, LAMP.lantern),
     (x, y) => solid('bench', x, y, [PROP.benchSmall]),
     (x, y) => tall('tree', x, y, TREE.small),
   ],
   garden: [
     (x, y) => tall('tree', x, y, TREE.orangeBig),
-    (x, y) => flat('flowers', x, y, FLOWERS[1]),
+    (x, y) => pot(x, y, FLOWERS[1]),
     (x, y) => solid('bush', x, y, [BUSH.orangeSmall]),
-    (x, y) => flat('flowers', x, y, FLOWERS[3]),
+    (x, y) => pot(x, y, FLOWERS[3]),
     (x, y) => tall('tree', x, y, TREE.orangeSmall),
     (x, y) => tall('lamp', x, y, LAMP.green),
-    (x, y) => flat('flowers', x, y, FLOWERS[2]),
+    (x, y) => pot(x, y, FLOWERS[2]),
   ],
   factory: [
     (x, y) => solid('cone', x, y, [PROP.cone]),
@@ -309,19 +372,19 @@ const THEME_PROPS: Record<DistrictTheme, ReadonlyArray<(x: number, y: number) =>
     (x, y) => tall('lamp', x, y, LAMP.lantern),
     (x, y) => solid('plant', x, y, [BUSH.potted]),
     (x, y) => solid('bench', x, y, [PROP.benchSmall]),
-    (x, y) => flat('flowers', x, y, FLOWERS[2]),
+    (x, y) => pot(x, y, FLOWERS[2]),
     (x, y) => solid('mailbox', x, y, [PROP.mailbox]),
   ],
   plaza: [
     (x, y) => tall('tree', x, y, TREE.big),
-    (x, y) => flat('flowers', x, y, FLOWERS[0]),
+    (x, y) => pot(x, y, FLOWERS[0]),
     (x, y) => solid('bush', x, y, [BUSH.round]),
     (x, y) => tall('tree', x, y, TREE.cypress),
-    (x, y) => flat('flowers', x, y, FLOWERS[3]),
+    (x, y) => pot(x, y, FLOWERS[3]),
   ],
 };
 
-/** 격자 사이 바닥 장식 (flat). 공장·모던 지구는 비워 둔다 */
+/** 격자 사이 꽃 화분 (1×1, 막힘). 공장·모던 지구는 비워 둔다 */
 const FLAT_DECOR: Record<DistrictTheme, readonly number[]> = {
   modern: [],
   factory: [],
@@ -435,7 +498,7 @@ export function buildDistrict(district: District, companies: readonly DistrictCo
         if (!onRing || open.has(key(x, y))) continue;
         if (pillars.includes(key(x, y))) {
           // 위·아래 입구는 가로등 기둥(위 칸이 아치), 옆 입구는 위 칸이 생울타리라 돌기둥
-          parts.props.push(vertical ? tall('gate', ox + x, oy + y, LAMP.double) : solid('gate', ox + x, oy + y, [PROP.stoneBlock]));
+          parts.props.push(vertical ? tall('gate', ox + x, oy + y, LAMP.double) : solid('pillar', ox + x, oy + y, [PROP.stoneBlock]));
         } else {
           parts.props.push(solid('hedge', ox + x, oy + y, [HEDGE_TILE[theme]]));
         }
@@ -548,13 +611,13 @@ export function buildDistrict(district: District, companies: readonly DistrictCo
       occupied.add(key(x, y));
     }
   }
-  // 바닥 장식(밟고 지나감): 격자 사이 칸에 꽃 화분
+  // 격자 사이 칸에 꽃 화분 (대각선으로만 이웃해서 길은 막지 않는다)
   const decor = FLAT_DECOR[theme];
   if (decor.length > 0) {
     for (let y = INNER.y0 + 3; y <= INNER.y1 - 1; y += LATTICE) {
       for (let x = INNER.x0 + 2; x <= INNER.x1 - 1; x += LATTICE) {
         if (reserved.has(key(x, y)) || occupied.has(key(x, y + 1)) || occupied.has(key(x, y))) continue;
-        parts.props.push(flat('flowers', ox + x, oy + y, decor[(x + y) % decor.length]!));
+        parts.props.push(pot(ox + x, oy + y, decor[(x + y) % decor.length]!));
       }
     }
   }
@@ -628,8 +691,6 @@ export interface TownMap {
   width: number;
   height: number;
   layers: Record<LayerName, number[][]>;
-  /** objects 레이어에서 충돌하는 타일 인덱스 (문 제외) */
-  collideIndices: number[];
 }
 
 const grid = (w: number, h: number): number[][] => Array.from({ length: h }, () => new Array<number>(w).fill(EMPTY));
@@ -704,7 +765,7 @@ function sidewalkTile(isRoad: (x: number, y: number) => boolean, x: number, y: n
 
 const FLOOR_TILES: Record<Exclude<FloorKind, 'asphalt'>, NineSlice> = { grass: GRASS, plaza: PLAZA, grey: GREY_FLOOR };
 
-/** 레이아웃 → 레이어 5장 (순수 함수, Phaser 없음) */
+/** 레이아웃 → 레이어 5장 (순수 함수, Phaser 없음). 그림만 만든다 — 충돌은 collision.ts */
 export function composeTown(layout: TownLayout = TOWN_LAYOUT): TownMap {
   const { width: W, height: H } = layout;
   const layers: Record<LayerName, number[][]> = {
@@ -792,7 +853,7 @@ export function composeTown(layout: TownLayout = TOWN_LAYOUT): TownMap {
     const n = p.tiles.length;
     p.tiles.forEach((tile, i) => {
       const y = p.y - (n - 1 - i);
-      const layer: LayerName = p.mode === 'flat' ? 'deco' : p.mode === 'tall' && i < n - 1 ? 'above' : 'objects';
+      const layer: LayerName = p.mode === 'tall' && i < n - 1 ? 'above' : 'objects';
       layers[layer][y]![p.x] = tile;
     });
   }
@@ -809,20 +870,7 @@ export function composeTown(layout: TownLayout = TOWN_LAYOUT): TownMap {
     layers.objects[y]![W - 1] = FENCE.vertical;
   }
 
-  const collide = new Set<number>();
-  for (const row of layers.objects) {
-    for (const t of row) {
-      if (t !== EMPTY && !DOOR_TILES.includes(t)) collide.add(t);
-    }
-  }
-  return { width: W, height: H, layers, collideIndices: [...collide].sort((a, b) => a - b) };
-}
-
-/** 걸을 수 있는 칸: objects가 비었거나 문 */
-export function isWalkable(map: TownMap, x: number, y: number): boolean {
-  if (x < 0 || y < 0 || x >= map.width || y >= map.height) return false;
-  const t = map.layers.objects[y]![x]!;
-  return t === EMPTY || DOOR_TILES.includes(t);
+  return { width: W, height: H, layers };
 }
 
 /** 인도 바닥(경계석 포함)인지 */

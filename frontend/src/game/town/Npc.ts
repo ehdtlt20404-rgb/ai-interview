@@ -11,6 +11,9 @@ const PAUSE_MAX = 1800;
 
 type Facing = 'side' | 'front' | 'back';
 
+/** 스프라이트 중심 → 발(아래 끝) 거리 px. 플레이어처럼 깊이 = 발 y */
+const FOOT_FROM_CENTER = TILE / 2;
+
 const tileCenter = ([x, y]: readonly [number, number]) => ({ x: (x + 0.5) * TILE, y: (y + 0.5) * TILE });
 
 /** 사람 1명의 걷기 애니메이션 (전역 키, 사람·방향별 1번만 등록) */
@@ -31,7 +34,7 @@ function ensureAnims(scene: Phaser.Scene, person: number): void {
 
 /**
  * 인도를 걷는 사람 (Kenney 캐릭터). 물리 없음 → 플레이어와 부딪히지 않고 통과.
- * 웨이포인트 사이는 같은 행·열이라 직선으로 걷는다. 깊이는 y.
+ * 웨이포인트 사이는 같은 행·열이라 직선으로 걷는다. 깊이는 발 y (스프라이트 아래 끝).
  */
 export class Npc {
   readonly sprite: Phaser.GameObjects.Sprite;
@@ -49,7 +52,7 @@ export class Npc {
     this.index = start;
     const p = tileCenter(route.points[start]!);
     this.sprite = scene.add.sprite(p.x, p.y, URBAN_SHEET.sheetKey, person + PERSON_FRAME.front).setScale(TILE_SCALE);
-    this.sprite.setDepth(p.y);
+    this.sprite.setDepth(p.y + FOOT_FROM_CENTER);
     this.advance();
   }
 
@@ -86,6 +89,6 @@ export class Npc {
       this.face(Math.sign(Math.round(dx)), Math.sign(Math.round(dy)));
       this.sprite.setPosition(this.sprite.x + (dx / dist) * step, this.sprite.y + (dy / dist) * step);
     }
-    this.sprite.setDepth(this.sprite.y);
+    this.sprite.setDepth(this.sprite.y + FOOT_FROM_CENTER);
   }
 }

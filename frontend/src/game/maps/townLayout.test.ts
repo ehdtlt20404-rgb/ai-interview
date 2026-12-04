@@ -15,7 +15,6 @@ import {
   VIEW_WIDTH,
 } from '../config/world';
 import { doorTile } from '../logic/geometry';
-import { getSpawnPoint } from '../logic/spawn';
 import { matchBuildingsToCompanies } from '../town/companyMap';
 import { DISTRICTS, findDistrictAt } from './districts';
 import {
@@ -24,39 +23,15 @@ import {
   TOWN_LAYOUT,
   composeTown,
   isSidewalk,
-  isWalkable,
   nextWaypoint,
   tilesBetween,
-  type TownMap,
 } from './townLayout';
+import { TOWN_COLLISION } from './collision';
 import { DOOR_TILES } from './urbanTiles';
 
 const map = composeTown(TOWN_LAYOUT);
-const tileOf = (p: { x: number; y: number }) => ({ x: Math.floor(p.x / TILE), y: Math.floor(p.y / TILE) });
 const inRect = (x: number, y: number, r: { tileX: number; tileY: number; widthTiles: number; heightTiles: number }) =>
   x >= r.tileX && x < r.tileX + r.widthTiles && y >= r.tileY && y < r.tileY + r.heightTiles;
-
-/** 걸을 수 있는 칸으로만 BFS (상하좌우) */
-function reachable(m: TownMap, from: { x: number; y: number }): boolean[][] {
-  const seen = Array.from({ length: m.height }, () => new Array<boolean>(m.width).fill(false));
-  const queue = [from];
-  seen[from.y]![from.x] = true;
-  for (let i = 0; i < queue.length; i++) {
-    const { x, y } = queue[i]!;
-    for (const [nx, ny] of [
-      [x + 1, y],
-      [x - 1, y],
-      [x, y + 1],
-      [x, y - 1],
-    ] as const) {
-      if (isWalkable(m, nx, ny) && !seen[ny]![nx]) {
-        seen[ny]![nx] = true;
-        queue.push({ x: nx, y: ny });
-      }
-    }
-  }
-  return seen;
-}
 
 describe('townLayout', () => {
   it('mapIs96x66WithNineDistricts', () => {
@@ -171,37 +146,16 @@ describe('townLayout', () => {
     }
     for (const b of BUILDINGS) {
       const d = doorTile(b);
-      // 문은 맨 아랫줄, objects에 문 타일(충돌 없음), 문 앞 칸은 걸을 수 있다
+      // 문은 맨 아랫줄, objects에 문 타일 (충돌은 collision.test.ts: 건물 외곽 전체)
       expect(d.tileY).toBe(b.tileY + b.heightTiles - 1);
       expect(DOOR_TILES).toContain(map.layers.objects[d.tileY]![d.tileX]);
-      expect(map.collideIndices).not.toContain(map.layers.objects[d.tileY]![d.tileX]);
-      expect(isWalkable(map, d.tileX, d.tileY + 1), `${b.companyId} door front`).toBe(true);
-      // 나머지 칸: 맨 윗줄은 above(뒤로 지나가면 가림), 그 아래는 충돌
+      // 맨 윗줄 지붕은 above, 그 아래는 objects
       for (let y = b.tileY; y < b.tileY + b.heightTiles; y++) {
         for (let x = b.tileX; x < b.tileX + b.widthTiles; x++) {
-          if (y === b.tileY) {
-            expect(map.layers.above[y]![x]).not.toBe(EMPTY);
-          } else if (x !== d.tileX || y !== d.tileY) {
-            expect(map.collideIndices, `${b.companyId} ${x},${y}`).toContain(map.layers.objects[y]![x]);
-          }
+          const layer = y === b.tileY ? map.layers.above : map.layers.objects;
+          expect(layer[y]![x], `${b.companyId} ${x},${y}`).not.toBe(EMPTY);
         }
       }
-    }
-  });
-
-  it('spawnTileIsWalkable', () => {
-    expect(isWalkable(map, tileOf(DEFAULT_SPAWN).x, tileOf(DEFAULT_SPAWN).y)).toBe(true);
-    for (const b of BUILDINGS) {
-      const spawn = getSpawnPoint(b.companyId);
-      expect(isWalkable(map, tileOf(spawn).x, tileOf(spawn).y), b.companyId).toBe(true);
-    }
-  });
-
-  it('everyDoorReachableFromSpawnInLargeMap', () => {
-    const seen = reachable(map, tileOf(DEFAULT_SPAWN));
-    for (const b of BUILDINGS) {
-      const d = doorTile(b);
-      expect(seen[d.tileY]![d.tileX], `${b.companyId} door`).toBe(true);
     }
   });
 
@@ -251,19 +205,17 @@ describe('townLayout', () => {
     }
   });
 
-  it('collisionUsesIndexListWithoutDoors', () => {
-    expect(map.collideIndices.length).toBeGreaterThan(0);
-    for (const door of DOOR_TILES) {
-      expect(map.collideIndices).not.toContain(door);
-    }
-    // 울타리로 둘러싸여 맵 밖으로 못 나간다
+  it('borderFenceEnclosesMap', () => {
+    // 울타리 박스로 둘러싸여 맵 밖으로 못 나간다
+    const covered = (x: number, y: number) =>
+      TOWN_COLLISION.boxes.some((b) => b.kind === 'fence' && x >= b.x && x + 1 <= b.x + b.w && y >= b.y && y + 1 <= b.y + b.h);
     for (let x = 0; x < map.width; x++) {
-      expect(isWalkable(map, x, 0)).toBe(false);
-      expect(isWalkable(map, x, map.height - 1)).toBe(false);
+      expect(covered(x, 0), `top ${x}`).toBe(true);
+      expect(covered(x, map.height - 1), `bottom ${x}`).toBe(true);
     }
     for (let y = 0; y < map.height; y++) {
-      expect(isWalkable(map, 0, y)).toBe(false);
-      expect(isWalkable(map, map.width - 1, y)).toBe(false);
+      expect(covered(0, y), `left ${y}`).toBe(true);
+      expect(covered(map.width - 1, y), `right ${y}`).toBe(true);
     }
   });
 });

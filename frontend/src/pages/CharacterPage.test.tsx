@@ -61,7 +61,8 @@ describe('CharacterPage', () => {
 
     await user.click(screen.getByRole('button', { name: '저장' }));
 
-    await waitFor(() => expect(location()).toBe('/town'));
+    // /town은 지연 로딩(마을 레이아웃·충돌 계산 포함) → 테스트를 병렬로 돌리면 1초를 넘길 수 있다
+    await waitFor(() => expect(location()).toBe('/town'), { timeout: 4000 });
     expect(readStoredProfile()).toEqual({
       appearance: { name: '동이', skin: '#FAD9B8', hairStyle: 'bob', hairColor: '#2B2118', outfit: '#10B981', accessory: 'glasses' },
       applicant: {

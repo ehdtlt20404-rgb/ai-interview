@@ -5,19 +5,17 @@ import { TILE_SCALE } from '../config/world';
 import { EMPTY, LAYER_ORDER, composeTown, type LayerName, type TownLayout, type TownMap } from './townLayout';
 import { URBAN_SHEET } from './urbanTiles';
 
-/** above는 캐릭터(깊이 = y px)보다 항상 위 */
-export const ABOVE_DEPTH = 100_000;
+/** above(나무 잎·지붕·가로등 윗부분)는 캐릭터(깊이 = 발 y px, 맵 높이 3168 미만)보다 항상 위 */
+export const ABOVE_DEPTH = 10_000;
 const LAYER_DEPTH: Record<LayerName, number> = { ground: -40, deco: -30, objects: -20, detail: -10, above: ABOVE_DEPTH };
 
 export interface TownTilemap {
   map: TownMap;
   tilemap: Phaser.Tilemaps.Tilemap;
   layers: Record<LayerName, Phaser.Tilemaps.TilemapLayer>;
-  /** 충돌 레이어 (objects) */
-  collision: Phaser.Tilemaps.TilemapLayer;
 }
 
-/** 레이아웃 → Phaser 타일맵 (레이어마다 ×3, objects는 인덱스 목록으로 충돌) */
+/** 레이아웃 → Phaser 타일맵 (레이어마다 ×3). 그림만 — 충돌은 collision.ts의 박스로 따로 만든다 */
 export function buildTownTilemap(scene: Phaser.Scene, layout: TownLayout): TownTilemap {
   const map = composeTown(layout);
   const tilemap = scene.make.tilemap({
@@ -41,9 +39,6 @@ export function buildTownTilemap(scene: Phaser.Scene, layout: TownLayout): TownT
     layer.setScale(TILE_SCALE).setDepth(LAYER_DEPTH[name]);
     layers[name] = layer;
   }
-  const collision = layers.objects;
-  collision.setCollision(map.collideIndices);
-  const collideTiles = map.layers.objects.flat().filter((t) => map.collideIndices.includes(t)).length;
-  devLog(`[TOWN] tilemap layers=${LAYER_ORDER.length} collideTiles=${collideTiles} size=${map.width}x${map.height}`);
-  return { map, tilemap, layers, collision };
+  devLog(`[TOWN] tilemap layers=${LAYER_ORDER.length} size=${map.width}x${map.height}`);
+  return { map, tilemap, layers };
 }

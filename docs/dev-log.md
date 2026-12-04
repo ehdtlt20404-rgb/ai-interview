@@ -578,3 +578,29 @@
   - 격자 사이 칸에 바닥 장식(꽃 화분) 추가
   - 대기업 자리를 한 칸 옮기고, 문 앞 두 칸은 소품 금지
   - 확인용으로 8081 백엔드(임시 DB) + 5174 Vite(프록시 8081)를 따로 띄워 6개 지구 스크린샷 확인
+
+## STEP 5-1e - 5-1d 마무리 + 화면 크기·디자인·회사 정보·충돌 보정 (2026-12-05)
+### 0단계 - 상태 확인
+- 미커밋: galmuri 의존성, `gameFont.ts`(Galmuri11 로더), `PostingCard`(채용공고 카드, 미연결), `skillMatch.ts`, tier별 꼬리질문 문구·`PASS_SCORE` → `wip: 5-1d 중단분`으로 커밋
+- 5-1d 상태: A 카탈로그 26곳 ✅ / B 공고 → 질문 프롬프트 ✅ / C 96×66 지구 9곳 ✅ / D 게임형 화면(HUD) ❌ (씬이 `town:near`·`town:district`를 보내기만 하고 받는 쪽 없음) / E 채용공고 카드 △ (컴포넌트만, 문 앞 E는 바로 면접실)
+- 문제: `corruptedProfile_stillEntersTownWithDefaults`가 전체 실행 때만 가끔 실패 → 게임이 회사 목록 응답 뒤에 생기는데 기다리지 않음. `waitFor`로 수정
+
+### 충돌 방식 교체
+- 한 일:
+  - 타일 인덱스 충돌(`setCollision`, `collideIndices`, `isWalkable`, 건물 `collisionRects`) 전부 제거
+  - 소품마다 `kind`(building/tree/fence/lamp/bench/planter/trash/mailbox/car/sign/decor). 생울타리·돌기둥·바리케이드·분수 테두리·맵 테두리는 fence, 볼라드·라바콘은 기둥이라 sign
+  - `collision.ts`: `collisionBoxFor(kind, footprint)` 순수 함수(건물·울타리·차 전체 / 나무·벤치·화분·쓰레기통·우체통 밑 1×1 / 가로등·표지판 기둥 0.5×0.5 / decor 없음), `mergeAdjacentBoxes`(울타리만, 가로 → 세로 한 번씩), `footRectAt`
+  - 씬: Arcade `staticGroup`에 보이지 않는 zone 바디. 753개 → 합쳐서 294개. `[TOWN] collision boxes= merged= kinds={...}`
+  - 플레이어 발 박스 10×6(화면 30×18, 몸 하단 정렬), 깊이 = 발 y(`body.bottom`), NPC도 발 y. above 레이어 depth 10000
+  - 모서리: `resolveBlockedAxes` — 막힌 쪽 축만 0, 남은 축은 다시 정규화하지 않음. 막혀서 속도 0인 프레임에도 걷는 애니메이션은 입력 기준으로 유지
+  - 디버그(개발 모드만): F3 또는 `?debugCollision=1` → 충돌 박스 빨강, 발 박스 초록, 문 반경 노랑
+  - 테스트: everyPlacedObjectExceptDecorHasCollisionBox(objects 레이어에 그려진 칸은 모두 종류 있는 물체인지도 확인), decorHasNoCollisionBox, treeCollidesOnlyAtTrunk, buildingLeavesDoorApproachOpen, mergesAdjacentFenceBoxes, everyDoorReachableWithFootHitbox(6px 격자 + 누적합 BFS), noCollisionBoxOverlapsRoadOrSidewalkPath, resolveBlockedAxes, 테두리 울타리
+- 문제/발견:
+  - 헤드리스 Chrome으로 확인해 보니 꽃 화분(276·277·302·304)이 바닥보다 솟은 상자 그림인데 decor라 통과됨 → "보이는 물체는 막힘" 규칙과 어긋남
+  - 차는 대로 바깥 차선에 2칸으로 서 있어서 "차도와 겹치지 않음"을 그대로 적용할 수 없음
+  - `CharacterPage` 저장 → /town 지연 로딩이 병렬 실행 부하에서 1초를 넘겨 가끔 실패
+- 해결:
+  - 꽃 화분은 planter(1×1). decor는 입구 아치 위 전깃줄(머리 위, objects 칸 비어 있음). 횡단보도는 바닥
+  - 길 테스트 범위: 지구 둘레 인도(NPC 경로) + 횡단보도·교차로 + 문 앞 칸. 차는 바깥 차선에만
+  - 그 대기만 timeout 4초
+  - 실제 브라우저(가짜 /api/companies, 별도 Vite 5174): 광장 분수 벽 대각선 미끄러짐, 문 칸에서 멈추고 near 이벤트, 건물 벽 따라 미끄러짐 확인

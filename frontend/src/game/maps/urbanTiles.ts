@@ -182,7 +182,7 @@ export const BUSH = {
   orangeSmall: 372,
 } as const;
 
-/** 꽃 화분 (deco, 밟고 지나감) */
+/** 꽃 화분 상자 (1×1, 충돌) */
 export const FLOWERS = [276, 277, 302, 304] as const;
 
 // ===== 소품 =====

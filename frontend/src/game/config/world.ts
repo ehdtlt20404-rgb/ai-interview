@@ -24,8 +24,6 @@ export const VIEW_HEIGHT = 640;
 
 /** px/s */
 export const PLAYER_SPEED = 160;
-/** 플레이어 발밑 충돌 폭 (px) */
-export const PLAYER_SIZE = 24;
 
 /** 문 중심에서 이 반경(px) 안이면 진입 가능 */
 export const DOOR_RADIUS = 40;

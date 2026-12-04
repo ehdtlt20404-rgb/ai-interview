@@ -11,13 +11,14 @@ import {
   createNameLabel,
 } from '../character/buildCharacterTextures';
 import { ANIM, FRAME } from '../character/frames';
-import { REGISTRY_APPEARANCE, REGISTRY_COMPANIES, REGISTRY_SPAWN_FROM } from '../config/keys';
+import { REGISTRY_APPEARANCE, REGISTRY_COMPANIES, REGISTRY_DEBUG_COLLISION, REGISTRY_SPAWN_FROM } from '../config/keys';
 import { DOOR_RADIUS, MAP_HEIGHT, MAP_TILES_H, MAP_TILES_W, MAP_WIDTH, PLAYER_SPEED, TILE, TILE_SCALE } from '../config/world';
 import { findNearbyDoor } from '../logic/doors';
 import { buildingRect, doorOf, doorRect, type Door } from '../logic/geometry';
-import { facingFrom, normalizeVelocity, type Facing } from '../logic/movement';
+import { facingFrom, normalizeVelocity, resolveBlockedAxes, type Facing } from '../logic/movement';
 import { getSpawnPoint } from '../logic/spawn';
 import { ABOVE_DEPTH, buildTownTilemap } from '../maps/buildTownTilemap';
+import { FOOT, FOOT_OFFSET, TOWN_COLLISION, boxToPixels } from '../maps/collision';
 import { districtTitle, findDistrictAt, type DistrictKey } from '../maps/districts';
 import { BUILDINGS, TOWN_LAYOUT, type MapLabel } from '../maps/townLayout';
 import { PEOPLE } from '../maps/urbanTiles';
@@ -50,6 +51,8 @@ export class TownScene extends Phaser.Scene {
   private facing: Facing = 'up';
   private nearId: string | null = null;
   private district: DistrictKey | null = null;
+  /** 충돌 디버그 오버레이 (개발 모드: F3 또는 ?debugCollision=1) */
+  private debugGraphics: Phaser.GameObjects.Graphics | null = null;
 
   constructor() {
     super('TownScene');
@@ -62,14 +65,15 @@ export class TownScene extends Phaser.Scene {
     this.bubbles.clear();
     this.physics.world.setBounds(0, 0, MAP_WIDTH, MAP_HEIGHT);
 
-    const town = buildTownTilemap(this, TOWN_LAYOUT);
+    buildTownTilemap(this, TOWN_LAYOUT);
+    const obstacles = this.createObstacles();
     const catalog = (this.registry.get(REGISTRY_COMPANIES) as Company[] | null | undefined) ?? null;
     this.companies = matchBuildingsToCompanies(BUILDINGS, catalog).byId;
     devLog(
       `[TOWN] map size=${MAP_TILES_W}x${MAP_TILES_H} districts=${TOWN_LAYOUT.districts.length} buildings=${BUILDINGS.length}`,
     );
 
-    // 건물: 입구 위 간판(회사명) + 진입 말풍선. 충돌은 타일맵(문 칸 제외)
+    // 건물: 입구 위 간판(회사명) + 진입 말풍선. 충돌은 건물 외곽 전체(문도 막힘, 문 앞에서 E)
     this.doors = BUILDINGS.map(doorOf);
     for (const b of BUILDINGS) {
       const door = doorRect(b);
@@ -117,10 +121,10 @@ export class TownScene extends Phaser.Scene {
     this.player = this.physics.add.sprite(spawn.x, spawn.y, textureKey, FRAME.idle(this.facing)).setScale(TILE_SCALE);
     applyCharacterAnimations(this.player, textureKey);
     this.player.anims.play(ANIM.idle(this.facing));
-    // 충돌은 발밑만 (프레임 기준 8×3 → 화면 24×9)
-    this.player.body!.setSize(8, 3).setOffset(4, 16);
+    // 충돌은 발 영역만 (프레임 기준 10×6, 몸 하단 정렬 → 화면 30×18)
+    this.player.body!.setSize(FOOT.w, FOOT.h).setOffset(FOOT_OFFSET.x, FOOT_OFFSET.y);
     this.player.setCollideWorldBounds(true);
-    this.physics.add.collider(this.player, town.collision);
+    this.physics.add.collider(this.player, obstacles);
     this.nameLabel = createNameLabel(this, appearance.name).setDepth(LABEL_DEPTH);
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.afterPhysics, this);
     devLog(`[TOWN] spawn from=${spawn.from ?? 'default'} x=${spawn.x} y=${spawn.y}`);
@@ -154,11 +158,69 @@ export class TownScene extends Phaser.Scene {
       space: K.SPACE,
       e: K.E,
     }) as Keys;
+
+    // 충돌 디버그 (개발 모드에서만)
+    this.debugGraphics = null;
+    if (import.meta.env.DEV) {
+      this.input.keyboard!.addCapture(K.F3);
+      this.input.keyboard!.on('keydown-F3', () => this.toggleCollisionDebug());
+      if (this.registry.get(REGISTRY_DEBUG_COLLISION) === true) {
+        this.toggleCollisionDebug();
+      }
+    }
   }
 
-  /** 물리 이동이 끝난 뒤: 깊이 = y, 이름표를 머리 위로 */
+  /** 보이지 않는 zone 바디 (Arcade static). 박스는 종류별 규칙으로 계산돼 있다 */
+  private createObstacles(): Phaser.Physics.Arcade.StaticGroup {
+    const group = this.physics.add.staticGroup();
+    for (const box of TOWN_COLLISION.boxes) {
+      const r = boxToPixels(box);
+      const zone = this.add.zone(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h);
+      group.add(zone);
+    }
+    group.refresh();
+    const kinds = Object.entries(TOWN_COLLISION.kinds)
+      .map(([k, n]) => `${k}:${n}`)
+      .join(',');
+    devLog(`[TOWN] collision boxes=${TOWN_COLLISION.boxes.length} merged=${TOWN_COLLISION.raw - TOWN_COLLISION.boxes.length} kinds={${kinds}}`);
+    return group;
+  }
+
+  /** 충돌 박스(빨강)·문 진입 반경(노랑)은 한 번 그리고, 발 박스(초록)는 매 프레임 */
+  private toggleCollisionDebug(): void {
+    if (this.debugGraphics) {
+      this.debugGraphics.destroy();
+      this.debugGraphics = null;
+      return;
+    }
+    const g = this.add.graphics().setDepth(ABOVE_DEPTH + 5);
+    g.lineStyle(2, 0xff0000, 0.9);
+    for (const box of TOWN_COLLISION.boxes) {
+      const r = boxToPixels(box);
+      g.strokeRect(r.x, r.y, r.w, r.h);
+    }
+    g.lineStyle(2, 0xffff00, 0.9);
+    for (const door of this.doors) {
+      g.strokeCircle(door.x, door.y, DOOR_RADIUS);
+    }
+    const foot = this.add.graphics().setDepth(ABOVE_DEPTH + 6);
+    g.once(Phaser.GameObjects.Events.DESTROY, () => foot.destroy());
+    g.setData('foot', foot);
+    this.debugGraphics = g;
+  }
+
+  private drawFootDebug(): void {
+    const foot = this.debugGraphics?.getData('foot') as Phaser.GameObjects.Graphics | undefined;
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    if (!foot) return;
+    foot.clear().lineStyle(2, 0x00ff00, 1).strokeRect(body.x, body.y, body.width, body.height);
+  }
+
+  /** 물리 이동이 끝난 뒤: 깊이 = 발 y, 이름표를 머리 위로 */
   private afterPhysics(): void {
-    this.player.setDepth(this.player.y);
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    this.player.setDepth(body.bottom);
+    this.drawFootDebug();
     this.nameLabel.setPosition(Math.round(this.player.x), Math.round(this.player.y - LABEL_OFFSET_Y * TILE_SCALE));
   }
 
@@ -177,11 +239,14 @@ export class TownScene extends Phaser.Scene {
     const k = this.keys;
     const dx = (k.right.isDown || k.d.isDown ? 1 : 0) - (k.left.isDown || k.a.isDown ? 1 : 0);
     const dy = (k.down.isDown || k.s.isDown ? 1 : 0) - (k.up.isDown || k.w.isDown ? 1 : 0);
-    const { vx, vy } = normalizeVelocity(dx, dy, PLAYER_SPEED);
+    // 막힌 축은 0, 남은 축은 그대로 → 벽·모서리를 따라 미끄러진다
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    const { vx, vy } = resolveBlockedAxes(normalizeVelocity(dx, dy, PLAYER_SPEED), body.blocked);
     this.player.setVelocity(vx, vy);
 
     this.facing = facingFrom(dx, dy, this.facing);
-    const moving = vx !== 0 || vy !== 0;
+    // 막혀서 속도가 0인 프레임에도 걷는 모습 유지 (입력 기준)
+    const moving = dx !== 0 || dy !== 0;
     this.player.anims.play(moving ? ANIM.walk(this.facing) : ANIM.idle(this.facing), true);
 
     const near = findNearbyDoor({ x: this.player.x, y: this.player.y }, this.doors, DOOR_RADIUS);

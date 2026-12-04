@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_SPAWN, DOOR_RADIUS, MAP_HEIGHT, MAP_WIDTH, PLAYER_SIZE, SPAWN_BELOW_DOOR, TILE } from '../config/world';
+import { DEFAULT_SPAWN, MAP_HEIGHT, MAP_WIDTH, SPAWN_BELOW_DOOR, TILE, TILE_SCALE } from '../config/world';
+import { footRectAt } from '../maps/collision';
 import { BUILDINGS } from '../maps/townLayout';
 import { findNearbyDoor } from './doors';
-import { buildingRect, collisionRects, doorOf, doorRect, type Door, type Rect } from './geometry';
-import { facingFrom, normalizeVelocity } from './movement';
+import { buildingRect, doorOf, type Door, type Rect } from './geometry';
+import { facingFrom, normalizeVelocity, resolveBlockedAxes } from './movement';
 import { getSpawnPoint } from './spawn';
 
 const DOORS: Door[] = [
@@ -46,6 +47,19 @@ describe('normalizeVelocity', () => {
   });
 });
 
+describe('resolveBlockedAxes', () => {
+  const none = { left: false, right: false, up: false, down: false };
+  it('zeroesOnlyBlockedAxisAndKeepsOtherAxisAsIs', () => {
+    const diag = normalizeVelocity(1, 1, 160);
+    // 아래가 막히면 세로만 0, 가로는 정규화된 값 그대로 (다시 키우지 않는다)
+    expect(resolveBlockedAxes(diag, { ...none, down: true })).toEqual({ vx: diag.vx, vy: 0 });
+    expect(resolveBlockedAxes(diag, { ...none, right: true })).toEqual({ vx: 0, vy: diag.vy });
+    // 반대쪽이 막힌 건 상관없다
+    expect(resolveBlockedAxes(diag, { ...none, up: true, left: true })).toEqual(diag);
+    expect(resolveBlockedAxes({ vx: -160, vy: 0 }, { ...none, left: true })).toEqual({ vx: 0, vy: 0 });
+  });
+});
+
 describe('facingFrom', () => {
   it('picksFourDirectionsAndKeepsPreviousOnDiagonalOrStop', () => {
     expect(facingFrom(1, 0, 'down')).toBe('right');
@@ -64,8 +78,9 @@ describe('getSpawnPoint', () => {
       expect(spawn).toEqual({ x: door.x, y: door.y + SPAWN_BELOW_DOOR, from: b.companyId });
       // 건물 밖, 맵 안
       expect(inside(spawn, buildingRect(b))).toBe(false);
-      expect(spawn.y - PLAYER_SIZE / 2).toBeGreaterThanOrEqual(buildingRect(b).y + buildingRect(b).height);
-      expect(spawn.y + PLAYER_SIZE / 2).toBeLessThanOrEqual(MAP_HEIGHT);
+      const foot = footRectAt(spawn.x, spawn.y, TILE_SCALE);
+      expect(foot.y).toBeGreaterThanOrEqual(buildingRect(b).y + buildingRect(b).height);
+      expect(foot.y + foot.h).toBeLessThanOrEqual(MAP_HEIGHT);
     }
     // 예전 주소 ?from={tier}: 그 규모의 첫 건물 앞
     for (const tier of ['STARTUP', 'SME', 'SI', 'MID', 'LARGE'] as const) {
@@ -83,21 +98,6 @@ describe('getSpawnPoint', () => {
 });
 
 describe('layout', () => {
-  it('doorIsExcludedFromCollisionAndReachable', () => {
-    for (const b of BUILDINGS) {
-      const door = doorOf(b);
-      const rects = collisionRects(b);
-      // 문 칸은 충돌 사각형에 안 들어간다
-      expect(rects.some((r) => inside(door, r))).toBe(false);
-      // 충돌 사각형 + 문 칸 = 건물 전체 넓이
-      const area = rects.reduce((sum, r) => sum + r.width * r.height, 0) + TILE * TILE;
-      expect(area).toBe(b.widthTiles * b.heightTiles * TILE * TILE);
-      // 문 바로 아래에 서면 진입 반경 안
-      const standing = { x: door.x, y: doorRect(b).y + TILE + PLAYER_SIZE / 2 };
-      expect(findNearbyDoor(standing, [door], DOOR_RADIUS)?.tier).toBe(b.tier);
-    }
-  });
-
   it('buildingsInsideMapAndNotOverlapping', () => {
     const rects = BUILDINGS.map(buildingRect);
     for (const r of rects) {

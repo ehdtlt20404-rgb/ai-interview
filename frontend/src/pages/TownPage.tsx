@@ -48,6 +48,8 @@ function TownGame({ appearance, companies }: { appearance: CharacterAppearance; 
   const from = params.get('from');
   // 개발 모드에서만: /town?debugTiles=1 → 타일 카탈로그
   const debugTiles = import.meta.env.DEV && params.get('debugTiles') === '1';
+  // 개발 모드에서만: /town?debugCollision=1 → 충돌 박스 오버레이 (F3로도 켜고 끔)
+  const debugCollision = import.meta.env.DEV && params.get('debugCollision') === '1';
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -59,7 +61,7 @@ function TownGame({ appearance, companies }: { appearance: CharacterAppearance; 
     if (!container) {
       return undefined;
     }
-    const game = new Phaser.Game(createTownGameConfig(container, { spawnFrom: from, appearance, companies, debugTiles }));
+    const game = new Phaser.Game(createTownGameConfig(container, { spawnFrom: from, appearance, companies, debugTiles, debugCollision }));
     const onInteract = ({ tier }: InteractPayload) => {
       navigate(`/room/new?tier=${encodeURIComponent(tier)}`);
     };
@@ -69,7 +71,7 @@ function TownGame({ appearance, companies }: { appearance: CharacterAppearance; 
       EventBus.off(TOWN_EVENTS.interact, onInteract);
       game.destroy(true);
     };
-  }, [from, navigate, appearance, companies, debugTiles]);
+  }, [from, navigate, appearance, companies, debugTiles, debugCollision]);
 
   return (
     <main className={styles.page}>
