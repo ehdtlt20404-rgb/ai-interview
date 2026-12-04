@@ -23,6 +23,7 @@ class LlmJsonCallerTest {
     record Sample(String name, int score) {
     }
 
+    private static final int MAX = 2000;
     private static final String VALID = "{\"name\":\"kim\",\"score\":7}";
     private static final String BROKEN = "죄송합니다, JSON을 만들 수 없습니다.";
 
@@ -37,73 +38,91 @@ class LlmJsonCallerTest {
     }
 
     private static LlmResult result(String text) {
-        return new LlmResult(text, 10, 20, 5);
+        return new LlmResult(text, 10, 20, 5, "end_turn");
+    }
+
+    private void verifyCallCount(int n) {
+        verify(client, times(n)).call(anyString(), anyString(), anyInt(), anyString(), anyString(), anyInt());
     }
 
     @Test
     void callForJson_firstSuccess_noRetry() {
-        when(client.call("start", "m", "SYS", "USER", 0)).thenReturn(result(VALID));
+        when(client.call("start", "m", MAX, "SYS", "USER", 0)).thenReturn(result(VALID));
 
-        Sample s = caller.callForJson("start", "m", "SYS", "USER", Sample.class);
+        Sample s = caller.callForJson("start", "m", MAX, "SYS", "USER", Sample.class);
 
         assertThat(s).isEqualTo(new Sample("kim", 7));
-        verify(client, times(1)).call(anyString(), anyString(), anyString(), anyString(), anyInt());
+        verifyCallCount(1);
     }
 
     @Test
     void callForJson_brokenThenValid_retriesOnce() {
-        when(client.call("start", "m", "SYS", "USER", 0)).thenReturn(result(BROKEN));
-        when(client.call("start", "m", "SYS", "USER" + LlmJsonCaller.RETRY_SUFFIX, 1)).thenReturn(result(VALID));
+        when(client.call("start", "m", MAX, "SYS", "USER", 0)).thenReturn(result(BROKEN));
+        when(client.call("start", "m", MAX, "SYS", "USER" + LlmJsonCaller.RETRY_SUFFIX, 1)).thenReturn(result(VALID));
 
-        Sample s = caller.callForJson("start", "m", "SYS", "USER", Sample.class);
+        Sample s = caller.callForJson("start", "m", MAX, "SYS", "USER", Sample.class);
 
         assertThat(s).isEqualTo(new Sample("kim", 7));
-        verify(client, times(2)).call(anyString(), anyString(), anyString(), anyString(), anyInt());
-        verify(client).call(eq("start"), eq("m"), eq("SYS"), eq("USER\n\n반드시 JSON만 출력하라."), eq(1));
+        verifyCallCount(2);
+        verify(client).call(eq("start"), eq("m"), eq(MAX), eq("SYS"), eq("USER\n\n반드시 JSON만 출력하라."), eq(1));
     }
 
     @Test
     void callForJson_brokenTwice_throwsParseError() {
-        when(client.call(anyString(), anyString(), anyString(), anyString(), anyInt())).thenReturn(result(BROKEN));
+        when(client.call(anyString(), anyString(), anyInt(), anyString(), anyString(), anyInt()))
+                .thenReturn(result(BROKEN));
 
-        assertThatThrownBy(() -> caller.callForJson("finish", "m", "SYS", "USER", Sample.class))
+        assertThatThrownBy(() -> caller.callForJson("finish", "m", MAX, "SYS", "USER", Sample.class))
                 .isInstanceOf(LlmException.class)
                 .satisfies(e -> {
                     assertThat(((LlmException) e).getType()).isEqualTo(LlmException.Type.LLM_PARSE_ERROR);
                     assertThat(e.getMessage()).doesNotContain(BROKEN);
                 });
-        verify(client, times(2)).call(anyString(), anyString(), anyString(), anyString(), anyInt());
+        verifyCallCount(2);
     }
 
     @Test
     void callForJson_validatorFails_retriesOnce() {
-        when(client.call("finish", "m", "SYS", "USER", 0)).thenReturn(result("{\"name\":\"kim\",\"score\":-1}"));
-        when(client.call("finish", "m", "SYS", "USER" + LlmJsonCaller.RETRY_SUFFIX, 1)).thenReturn(result(VALID));
+        when(client.call("finish", "m", MAX, "SYS", "USER", 0)).thenReturn(result("{\"name\":\"kim\",\"score\":-1}"));
+        when(client.call("finish", "m", MAX, "SYS", "USER" + LlmJsonCaller.RETRY_SUFFIX, 1)).thenReturn(result(VALID));
         LlmJsonCaller.Validator<Sample> nonNegative = s -> s.score() < 0 ? "score < 0" : null;
 
-        Sample s = caller.callForJson("finish", "m", "SYS", "USER", Sample.class, nonNegative);
+        Sample s = caller.callForJson("finish", "m", MAX, "SYS", "USER", Sample.class, nonNegative);
 
         assertThat(s.score()).isEqualTo(7);
-        verify(client, times(2)).call(anyString(), anyString(), anyString(), anyString(), anyInt());
+        verifyCallCount(2);
+    }
+
+    @Test
+    void callForJson_truncated_retriesOnce() {
+        // 1차: JSON 자체는 파싱 가능해 보여도 max_tokens로 잘렸으면 신뢰하지 않고 재시도
+        when(client.call("finish", "m", MAX, "SYS", "USER", 0))
+                .thenReturn(new LlmResult(VALID, 10, MAX, 5, LlmResult.STOP_MAX_TOKENS));
+        when(client.call("finish", "m", MAX, "SYS", "USER" + LlmJsonCaller.RETRY_SUFFIX, 1)).thenReturn(result(VALID));
+
+        Sample s = caller.callForJson("finish", "m", MAX, "SYS", "USER", Sample.class);
+
+        assertThat(s).isEqualTo(new Sample("kim", 7));
+        verifyCallCount(2);
     }
 
     @Test
     void callForJson_apiError_noRetry() {
         LlmException apiError = new LlmException(LlmException.Type.LLM_API_ERROR, "api");
-        when(client.call(anyString(), anyString(), anyString(), anyString(), anyInt())).thenThrow(apiError);
+        when(client.call(anyString(), anyString(), anyInt(), anyString(), anyString(), anyInt())).thenThrow(apiError);
 
-        assertThatThrownBy(() -> caller.callForJson("start", "m", "SYS", "USER", Sample.class))
+        assertThatThrownBy(() -> caller.callForJson("start", "m", MAX, "SYS", "USER", Sample.class))
                 .isSameAs(apiError);
-        verify(client, times(1)).call(anyString(), anyString(), anyString(), anyString(), anyInt());
+        verifyCallCount(1);
     }
 
     @Test
     void callForJson_rateLimited_noRetry() {
         LlmException rateLimited = new LlmException(LlmException.Type.LLM_RATE_LIMITED, "429");
-        when(client.call(anyString(), anyString(), anyString(), anyString(), anyInt())).thenThrow(rateLimited);
+        when(client.call(anyString(), anyString(), anyInt(), anyString(), anyString(), anyInt())).thenThrow(rateLimited);
 
-        assertThatThrownBy(() -> caller.callForJson("start", "m", "SYS", "USER", Sample.class))
+        assertThatThrownBy(() -> caller.callForJson("start", "m", MAX, "SYS", "USER", Sample.class))
                 .isSameAs(rateLimited);
-        verify(client, times(1)).call(anyString(), anyString(), anyString(), anyString(), anyInt());
+        verifyCallCount(1);
     }
 }

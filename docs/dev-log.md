@@ -1,0 +1,84 @@
+# 개발 로그 — AI 모의면접 1단계 (LLM 면접 API)
+
+## STEP 1 - LlmProperties + application.yml + 키 누락 시 기동 실패 (2026-12-04)
+- 한 일:
+  - `application.properties` → `application.yml` 전환 (`spring.application.name` 이전)
+  - `config/LlmProperties` (record, `@ConfigurationProperties("interview.llm")`): api-key / quick-model / eval-model / max-tokens 바인딩
+  - api-key가 null·빈 값·공백·미해석(`${...}` 그대로 남음)이면 기동 시점에 `ANTHROPIC_API_KEY 환경변수가 설정되지 않았습니다`로 실패
+  - `toString()`에서 api-key 마스킹
+  - test 프로필(`application-test.yml`)에 더미 값, 기존 `contextLoads`에 `@ActiveProfiles("test")`
+- 문제/발견:
+  - 첫 지시 때 전체 명세가 누락되어 max-tokens를 임의값(1024)으로 넣었음
+  - `${ANTHROPIC_API_KEY}`를 기본값 없이 쓰면, 환경변수가 없을 때 Spring이 예외 대신 `${ANTHROPIC_API_KEY}` 문자열을 그대로 바인딩함
+  - 명세에는 "환경변수 등록 완료"로 되어 있었지만 실제로는 User/Machine/Process 어디에도 `ANTHROPIC_API_KEY`가 없었음
+- 해결:
+  - 명세 수신 후 max-tokens 2000으로 수정, yml도 명세대로 `${ANTHROPIC_API_KEY}`로 맞춤
+  - 미해석 placeholder는 record 생성자에서 `${` 포함 여부로 검사해 같은 메시지로 실패시킴
+  - 실제 키는 마지막에 등록하기로 하고, 그 전까지 bootRun은 `ANTHROPIC_API_KEY=dummy` 주입으로 확인
+
+## STEP 2 - LlmClient + AnthropicLlmClient + 호출 로그 (2026-12-04)
+- 한 일:
+  - `llm/LlmClient`, `llm/LlmResult`(text, inputTokens, outputTokens, elapsedMs)
+  - `llm/AnthropicLlmClient`: RestClient로 Messages API 직접 호출, 헤더 `x-api-key` / `anthropic-version: 2023-06-01` / `content-type: application/json`, connect 5s / read 60s (JDK HttpClient)
+  - 호출마다(성공·실패 모두) `[LLM] op= model= inTok= outTok= ms= retry= ok=` 1줄 로그
+  - `exception/LlmException` (Type: API 오류 / 429 / 파싱 실패). 메시지에 키·원문 응답 미포함
+  - MockRestServiceServer 기반 테스트 (네트워크 호출 없음)
+- 문제/발견:
+  - 명세의 `call(op, model, system, user)` 시그니처로는 로그의 `retry=` 값을 알 수 없음
+  - 프로젝트 폴더가 git 저장소가 아니었음
+- 해결:
+  - `call(..., int retry)` 오버로드 추가, 기존 시그니처는 retry=0 default 메서드로 유지
+  - `git init -b main` 후 첫 커밋 (`8b092d0`) — STEP 1+2가 한 커밋에 포함됨
+
+## STEP 3 - LlmJsonParser + LlmJsonCaller(1회 재시도) (2026-12-04)
+- 한 일:
+  - `llm/LlmJsonParser`: LlmClient 의존 없는 순수 파서. 공백 검사 → 코드 펜스 제거 → 첫 `{`/`[` ~ 대응하는 마지막 `}`/`]` 추출 → Jackson 3 변환 (`FAIL_ON_UNKNOWN_PROPERTIES` off)
+  - 실패 시 내부용 `LlmJsonParseException`, 메시지에는 원문 앞 200자까지만
+  - `llm/LlmJsonCaller`: 파싱/검증 실패 시 user 끝에 `"\n\n반드시 JSON만 출력하라."` 붙여 정확히 1회 재시도, 재실패 시 `LLM_PARSE_ERROR`. API 오류/429는 재시도 없이 전파
+  - `Validator<T>` 함수형 인터페이스 (실패 사유 문자열 반환, 통과면 null)
+- 문제/발견:
+  - `Validator`라는 이름이 `jakarta.validation.Validator`와 겹쳐 import 혼동 우려
+  - 2번의 enum 값 이름(`API_ERROR` 등)이 명세 에러 코드(`LLM_API_ERROR` 등)와 달라 7번 핸들러에서 매핑이 번거로움
+- 해결:
+  - `LlmJsonCaller.Validator`로 중첩 정의
+  - `LlmException.Type` 값을 `LLM_API_ERROR` / `LLM_RATE_LIMITED` / `LLM_PARSE_ERROR`로 변경 (동작 변화 없음)
+  - (커밋은 STEP 4 커밋 `ef58f83`에 함께 포함됨)
+
+## STEP 4 - start API (2026-12-04)
+- 한 일:
+  - dto: `InterviewContext`(검증 포함), `Career`/`InterviewType`/`Level` enum(한글 라벨), `StartRequest`, `Question`, `StartResponse`, `LlmQuestion`, `LlmStartResult`
+  - `llm/PromptFactory.startPrompt` → `StartPrompt(system, user)`: 면접관 역할, 난이도 톤, 유형 비율, 원리·트레이드오프 중심, 이력 기반 1/3, 인젝션 방어 문구, JSON 스키마
+  - `service/InterviewService.start`: validator(질문 수 ≥ count, 빈 질문 없음) → count개 절삭 → 서버 id `q1..qN` → 허용 외 category는 `기타`
+  - `controller/InterviewController`: `POST /api/interview/start`
+  - `build.gradle`에 `spring-boot-starter-webmvc-test` 추가 (Boot 4에서 `@WebMvcTest`가 `org.springframework.boot.webmvc.test.autoconfigure`로 이동)
+- 문제/발견:
+  1. **dummy 키로 `/start` 1회 호출 시 응답이 502가 아니라 500**
+     - 401 → `LlmException(LLM_API_ERROR)` 변환과 `[LLM] op=start model=claude-haiku-5-5 inTok=0 outTok=0 ms=543 retry=0 ok=false` 로그는 정상
+     - 하지만 `GlobalExceptionHandler`가 아직 없어 Spring 기본 처리로 500이 나가고, ERROR 로그에 스택 트레이스가 그대로 찍힘 (키 값은 미포함)
+  2. **Git Bash에서 curl 인자로 한글 JSON을 보내면 400**
+     - 서버 로그: `JSON parse error: Invalid UTF-8 start byte 0xb9` — 한글이 CP949로 전달됨
+     - JSON `\uXXXX` 이스케이프로 바꿔 보내도 같은 오류 재현 (실행 환경에서 다시 변환된 것으로 보임)
+  - 이력에 `</resume>`를 넣어 태그 밖으로 탈출하는 인젝션 가능성
+- 해결:
+  1. 502 `{code, message}` 매핑은 우선순위 7번 `GlobalExceptionHandler`에서 처리 예정 (서버는 죽지 않음 — 직후 요청 정상 응답 확인)
+  2. 요청 본문을 **UTF-8 파일로 저장한 뒤 `curl --data-binary @file`** 로 전송 → 정상 도달 확인. README의 curl 예시도 이 방식으로 작성 예정
+  - 이력 내 `</resume>`를 `&lt;/resume&gt;`로 무력화 (STEP 5에서 전각 치환 방식으로 교체 예정)
+
+## STEP 5 - finish API (pass 재계산, clamp) (2026-12-04)
+- 한 일:
+  - dto: `QaItem`(question ≤500, answer ≤2000, follow, category), `FinishRequest`(qaList 1~20), `ItemEvaluation`, `FinishResponse`, 내부용 `LlmFinishResult`(pass 필드는 받아도 무시)
+  - `PromptFactory.finishPrompt` → `FinishPrompt`: 면접 위원장 역할, 5개 루브릭(정확성·구체성·논리 구조·직무 적합성·태도), 점수 앵커(0~2 / 3~4 / 5~6 / 7~8 / 9~10), "모르겠습니다"·무의미 문자열 2점 이하, 난이도별 기준 강도, `<answer>` 인젝션 방어(요구 문장은 태도 감점), items 순서·개수 고정, JSON 스키마
+  - user 메시지: 컨텍스트 + `<resume>` + `[n] (카테고리[, 꼬리질문])` + `<question>` / `<answer>`
+  - `InterviewService.finish`: validator(total 존재, items 개수 == 문항 수) → score 0~10 / total 0~100 clamp → **pass는 서버에서 `total >= interview.pass-score`(기본 70)로 재계산** → null 리스트/문자열은 빈 값
+  - `config/InterviewProperties`(`interview.pass-score`, 기본 70) — LlmProperties와 분리
+  - `LlmProperties.evalMaxTokens`(`interview.llm.eval-max-tokens: 4000`, finish 전용)
+  - `LlmResult.stopReason` 추가. `stop_reason == "max_tokens"`이면 `[LLM] ... ok=true truncated=true` 로그, `LlmJsonCaller`에서 파싱 실패와 동일하게 1회 재시도
+  - `POST /api/interview/finish`
+- 문제/발견:
+  - finish는 문항 20개 × 피드백으로 응답이 길어 max-tokens 2000에서 잘릴 위험 → 잘린 JSON이 우연히 파싱되면 일부 문항 평가가 누락될 수 있음
+  - LlmClient가 max-tokens를 직접 정하던 구조라 op별로 다르게 줄 수 없었음
+  - STEP 4의 `</resume>` → `&lt;/resume&gt;` 방식은 `</resume>`만 막고, `<answer>` 같은 다른 태그 위조는 못 막음
+- 해결:
+  - finish 전용 `eval-max-tokens: 4000` 분리 + `stop_reason`이 `max_tokens`면 파싱 성공 여부와 무관하게 재시도 대상
+  - `LlmClient.call` / `LlmJsonCaller.callForJson`에 `maxTokens` 인자 추가 (start는 `max-tokens`, finish는 `eval-max-tokens`)
+  - 사용자 입력(question / answer / resume / category)의 `<` `>`를 전각 `＜` `＞`로 일괄 치환 후 태그로 감쌈 (startPrompt의 resume도 같은 방식으로 교체)

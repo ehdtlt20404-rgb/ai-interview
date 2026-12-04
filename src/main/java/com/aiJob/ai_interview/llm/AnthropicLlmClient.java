@@ -39,7 +39,6 @@ public class AnthropicLlmClient implements LlmClient {
     static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
     static final Duration READ_TIMEOUT = Duration.ofSeconds(60);
 
-    private final LlmProperties properties;
     private final RestClient restClient;
     private final JsonMapper jsonMapper;
 
@@ -50,7 +49,6 @@ public class AnthropicLlmClient implements LlmClient {
 
     /** 테스트에서 MockRestServiceServer를 붙인 builder를 넘기기 위한 생성자. */
     AnthropicLlmClient(LlmProperties properties, RestClient.Builder builder, JsonMapper jsonMapper) {
-        this.properties = properties;
         this.jsonMapper = jsonMapper;
         this.restClient = builder
                 .baseUrl(BASE_URL)
@@ -69,22 +67,23 @@ public class AnthropicLlmClient implements LlmClient {
     }
 
     @Override
-    public LlmResult call(String op, String model, String system, String user, int retry) {
+    public LlmResult call(String op, String model, int maxTokens, String system, String user, int retry) {
         long startNs = System.nanoTime();
         try {
-            LlmResult result = doCall(model, system, user, startNs);
-            logCall(op, model, result.inputTokens(), result.outputTokens(), result.elapsedMs(), retry, true);
+            LlmResult result = doCall(model, maxTokens, system, user, startNs);
+            logCall(op, model, result.inputTokens(), result.outputTokens(), result.elapsedMs(), retry, true,
+                    result.truncated());
             return result;
         } catch (LlmException e) {
-            logCall(op, model, 0, 0, elapsedMs(startNs), retry, false);
+            logCall(op, model, 0, 0, elapsedMs(startNs), retry, false, false);
             throw e;
         }
     }
 
-    private LlmResult doCall(String model, String system, String user, long startNs) {
+    private LlmResult doCall(String model, int maxTokens, String system, String user, long startNs) {
         Map<String, Object> body = Map.of(
                 "model", model,
-                "max_tokens", properties.maxTokens(),
+                "max_tokens", maxTokens,
                 "system", system,
                 "messages", List.of(Map.of("role", "user", "content", user)));
 
@@ -132,19 +131,27 @@ public class AnthropicLlmClient implements LlmClient {
             }
         }
         JsonNode usage = root.path("usage");
+        JsonNode stop = root.path("stop_reason");
         return new LlmResult(
                 text.toString(),
                 usage.path("input_tokens").asInt(0),
                 usage.path("output_tokens").asInt(0),
-                ms);
+                ms,
+                stop.isString() ? stop.asString() : null);
     }
 
     private static long elapsedMs(long startNs) {
         return (System.nanoTime() - startNs) / 1_000_000;
     }
 
-    private static void logCall(String op, String model, int inTok, int outTok, long ms, int retry, boolean ok) {
-        log.info("[LLM] op={} model={} inTok={} outTok={} ms={} retry={} ok={}",
-                op, model, inTok, outTok, ms, retry, ok);
+    private static void logCall(String op, String model, int inTok, int outTok, long ms, int retry, boolean ok,
+                                boolean truncated) {
+        if (truncated) {
+            log.info("[LLM] op={} model={} inTok={} outTok={} ms={} retry={} ok={} truncated=true",
+                    op, model, inTok, outTok, ms, retry, ok);
+        } else {
+            log.info("[LLM] op={} model={} inTok={} outTok={} ms={} retry={} ok={}",
+                    op, model, inTok, outTok, ms, retry, ok);
+        }
     }
 }

@@ -25,6 +25,7 @@ class LlmPropertiesTest {
         assertThat(properties.quickModel()).isEqualTo("test-quick-model");
         assertThat(properties.evalModel()).isEqualTo("test-eval-model");
         assertThat(properties.maxTokens()).isEqualTo(512);
+        assertThat(properties.evalMaxTokens()).isEqualTo(1024);
     }
 
     @ParameterizedTest
@@ -36,7 +37,8 @@ class LlmPropertiesTest {
                         "interview.llm.api-key=" + apiKey,
                         "interview.llm.quick-model=q",
                         "interview.llm.eval-model=e",
-                        "interview.llm.max-tokens=100")
+                        "interview.llm.max-tokens=100",
+                        "interview.llm.eval-max-tokens=200")
                 .run(context -> {
                     assertThat(context).hasFailed();
                     assertThat(context.getStartupFailure())

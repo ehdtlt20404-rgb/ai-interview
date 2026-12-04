@@ -42,7 +42,7 @@ class AnthropicLlmClientTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        LlmProperties props = new LlmProperties(DUMMY_KEY, "quick-m", "eval-m", 2000);
+        LlmProperties props = new LlmProperties(DUMMY_KEY, "quick-m", "eval-m", 2000, 4000);
         client = new AnthropicLlmClient(props, builder, JsonMapper.builder().build());
     }
 
@@ -63,7 +63,7 @@ class AnthropicLlmClientTest {
                          "usage":{"input_tokens":12,"output_tokens":34}}
                         """, MediaType.APPLICATION_JSON));
 
-        LlmResult result = client.call("start", "quick-m", "SYS", "USER");
+        LlmResult result = client.call("start", "quick-m", 2000, "SYS", "USER");
 
         assertThat(result.text()).isEqualTo("{\"a\":1}");
         assertThat(result.inputTokens()).isEqualTo(12);
@@ -79,16 +79,46 @@ class AnthropicLlmClientTest {
                 "{\"content\":[{\"type\":\"text\",\"text\":\"x\"}],\"usage\":{\"input_tokens\":1,\"output_tokens\":2}}",
                 MediaType.APPLICATION_JSON));
 
-        client.call("finish", "eval-m", "S", "U", 1);
+        client.call("finish", "eval-m", 4000, "S", "U", 1);
 
         assertThat(output.getOut()).containsPattern("\\[LLM] op=finish model=eval-m .* retry=1 ok=true");
+    }
+
+    @Test
+    void call_stopReasonMaxTokens_flaggedTruncated(CapturedOutput output) {
+        server.expect(requestTo(URL))
+                .andExpect(jsonPath("$.max_tokens").value(4000))
+                .andRespond(withSuccess("""
+                        {"content":[{"type":"text","text":"{\\"total\\": 7"}],
+                         "stop_reason":"max_tokens",
+                         "usage":{"input_tokens":100,"output_tokens":4000}}
+                        """, MediaType.APPLICATION_JSON));
+
+        LlmResult result = client.call("finish", "eval-m", 4000, "S", "U");
+
+        assertThat(result.stopReason()).isEqualTo("max_tokens");
+        assertThat(result.truncated()).isTrue();
+        assertThat(output.getOut()).containsPattern(
+                "\\[LLM] op=finish model=eval-m inTok=100 outTok=4000 ms=\\d+ retry=0 ok=true truncated=true");
+    }
+
+    @Test
+    void call_stopReasonEndTurn_notTruncated(CapturedOutput output) {
+        server.expect(requestTo(URL)).andRespond(withSuccess(
+                "{\"content\":[{\"type\":\"text\",\"text\":\"{}\"}],\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}",
+                MediaType.APPLICATION_JSON));
+
+        LlmResult result = client.call("start", "quick-m", 2000, "S", "U");
+
+        assertThat(result.truncated()).isFalse();
+        assertThat(output.getOut()).doesNotContain("truncated");
     }
 
     @Test
     void call_status429_throwsRateLimited(CapturedOutput output) {
         server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
 
-        assertThatThrownBy(() -> client.call("answer", "quick-m", "S", "U"))
+        assertThatThrownBy(() -> client.call("answer", "quick-m", 2000, "S", "U"))
                 .isInstanceOf(LlmException.class)
                 .extracting(e -> ((LlmException) e).getType())
                 .isEqualTo(LlmException.Type.LLM_RATE_LIMITED);
@@ -102,7 +132,7 @@ class AnthropicLlmClientTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .body("{\"error\":{\"message\":\"SECRET_RAW_BODY\"}}"));
 
-        assertThatThrownBy(() -> client.call("start", "quick-m", "S", "U"))
+        assertThatThrownBy(() -> client.call("start", "quick-m", 2000, "S", "U"))
                 .isInstanceOf(LlmException.class)
                 .satisfies(e -> {
                     assertThat(((LlmException) e).getType()).isEqualTo(LlmException.Type.LLM_API_ERROR);
@@ -114,7 +144,7 @@ class AnthropicLlmClientTest {
     void call_timeout_throwsApiError() {
         server.expect(requestTo(URL)).andRespond(withException(new SocketTimeoutException("read timed out")));
 
-        assertThatThrownBy(() -> client.call("start", "quick-m", "S", "U"))
+        assertThatThrownBy(() -> client.call("start", "quick-m", 2000, "S", "U"))
                 .isInstanceOf(LlmException.class)
                 .extracting(e -> ((LlmException) e).getType())
                 .isEqualTo(LlmException.Type.LLM_API_ERROR);
@@ -124,7 +154,7 @@ class AnthropicLlmClientTest {
     void call_malformedResponse_throwsApiError() {
         server.expect(requestTo(URL)).andRespond(withSuccess("not json", MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> client.call("start", "quick-m", "S", "U"))
+        assertThatThrownBy(() -> client.call("start", "quick-m", 2000, "S", "U"))
                 .isInstanceOf(LlmException.class)
                 .extracting(e -> ((LlmException) e).getType())
                 .isEqualTo(LlmException.Type.LLM_API_ERROR);

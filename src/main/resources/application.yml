@@ -3,9 +3,12 @@ spring:
     name: ai-interview
 
 interview:
+  # 합격 기준 총점 (total >= pass-score 이면 pass=true, 서버에서 재계산)
+  pass-score: 70
   llm:
     # 키는 환경변수로만 주입. 미설정/미해석 시 LlmProperties에서 기동 실패 처리
     api-key: ${ANTHROPIC_API_KEY}
     quick-model: claude-haiku-5-5
     eval-model: claude-sonnet-5-5
     max-tokens: 2000
+    eval-max-tokens: 4000

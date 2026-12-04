@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -15,13 +16,18 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.aiJob.ai_interview.config.InterviewProperties;
 import com.aiJob.ai_interview.config.LlmProperties;
 import com.aiJob.ai_interview.dto.Career;
+import com.aiJob.ai_interview.dto.FinishResponse;
 import com.aiJob.ai_interview.dto.InterviewContext;
 import com.aiJob.ai_interview.dto.InterviewType;
+import com.aiJob.ai_interview.dto.ItemEvaluation;
 import com.aiJob.ai_interview.dto.Level;
+import com.aiJob.ai_interview.dto.LlmFinishResult;
 import com.aiJob.ai_interview.dto.LlmQuestion;
 import com.aiJob.ai_interview.dto.LlmStartResult;
+import com.aiJob.ai_interview.dto.QaItem;
 import com.aiJob.ai_interview.dto.Question;
 import com.aiJob.ai_interview.dto.StartResponse;
 import com.aiJob.ai_interview.llm.LlmJsonCaller;
@@ -37,13 +43,15 @@ class InterviewServiceTest {
 
     @BeforeEach
     void setUp() {
-        LlmProperties props = new LlmProperties("dummy", "quick-m", "eval-m", 2000);
-        service = new InterviewService(llmJsonCaller, new PromptFactory(), props);
+        LlmProperties llm = new LlmProperties("dummy", "quick-m", "eval-m", 2000, 4000);
+        service = new InterviewService(llmJsonCaller, new PromptFactory(), llm, new InterviewProperties(70));
     }
 
     private static InterviewContext ctx(int count) {
         return new InterviewContext("백엔드", Career.NEW, InterviewType.MIX, Level.NORMAL, count, null);
     }
+
+    // ===== start =====
 
     private static LlmStartResult questions(int n, String category) {
         return new LlmStartResult(IntStream.rangeClosed(1, n)
@@ -52,14 +60,14 @@ class InterviewServiceTest {
     }
 
     @SuppressWarnings("unchecked")
-    private void llmReturns(LlmStartResult result) {
-        when(llmJsonCaller.callForJson(eq("start"), eq("quick-m"), anyString(), anyString(),
+    private void startReturns(LlmStartResult result) {
+        when(llmJsonCaller.callForJson(eq("start"), eq("quick-m"), eq(2000), anyString(), anyString(),
                 eq(LlmStartResult.class), any(LlmJsonCaller.Validator.class))).thenReturn(result);
     }
 
     @Test
     void start_assignsServerIds_q1ToQn() {
-        llmReturns(new LlmStartResult(List.of(
+        startReturns(new LlmStartResult(List.of(
                 new LlmQuestion("기술", "A", "a"),
                 new LlmQuestion("인성", "B", "b"),
                 new LlmQuestion("경험", "C", "c"))));
@@ -72,7 +80,7 @@ class InterviewServiceTest {
 
     @Test
     void start_moreQuestionsThanCount_trimmed() {
-        llmReturns(questions(7, "기술"));
+        startReturns(questions(7, "기술"));
 
         StartResponse res = service.start(ctx(5));
 
@@ -83,7 +91,7 @@ class InterviewServiceTest {
 
     @Test
     void start_unknownCategory_replacedWithEtc() {
-        llmReturns(new LlmStartResult(List.of(
+        startReturns(new LlmStartResult(List.of(
                 new LlmQuestion("기술", "A", "a"),
                 new LlmQuestion("Technical", "B", "b"),
                 new LlmQuestion(null, "C", "c"))));
@@ -105,5 +113,95 @@ class InterviewServiceTest {
                 new LlmQuestion("기술", "E", ""))))).as("빈 질문 포함").isNotNull();
         assertThat(validator.validate(questions(5, "기술"))).isNull();
         assertThat(validator.validate(questions(6, "기술"))).isNull();
+    }
+
+    // ===== finish =====
+
+    private static List<QaItem> qaList(int n) {
+        return IntStream.rangeClosed(1, n)
+                .mapToObj(i -> new QaItem("질문" + i, "답변" + i, false, "기술"))
+                .toList();
+    }
+
+    private static List<ItemEvaluation> items(int... scores) {
+        return Arrays.stream(scores).mapToObj(s -> new ItemEvaluation(s, "fb", "better")).toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private void finishReturns(LlmFinishResult result) {
+        when(llmJsonCaller.callForJson(eq("finish"), eq("eval-m"), eq(4000), anyString(), anyString(),
+                eq(LlmFinishResult.class), any(LlmJsonCaller.Validator.class))).thenReturn(result);
+    }
+
+    @Test
+    void finish_passRecalculatedFromTotal() {
+        finishReturns(new LlmFinishResult(50, true, "요약", List.of("s"), List.of("w"), items(5, 5)));
+
+        FinishResponse res = service.finish(ctx(3), qaList(2));
+
+        assertThat(res.total()).isEqualTo(50);
+        assertThat(res.pass()).as("LLM이 pass=true를 줘도 total 50이면 불합격").isFalse();
+    }
+
+    @Test
+    void finish_passTrueWhenTotalAtThreshold() {
+        finishReturns(new LlmFinishResult(70, false, "요약", List.of(), List.of(), items(7, 7)));
+
+        FinishResponse res = service.finish(ctx(3), qaList(2));
+
+        assertThat(res.pass()).isTrue();
+    }
+
+    @Test
+    void finish_scoreOutOfRange_clamped() {
+        finishReturns(new LlmFinishResult(60, null, "요약", List.of(), List.of(), items(15, -3, 7)));
+
+        FinishResponse res = service.finish(ctx(3), qaList(3));
+
+        assertThat(res.items()).extracting(ItemEvaluation::score).containsExactly(10, 0, 7);
+    }
+
+    @Test
+    void finish_totalOutOfRange_clamped() {
+        finishReturns(new LlmFinishResult(130, null, "요약", List.of(), List.of(), items(10)));
+        assertThat(service.finish(ctx(3), qaList(1)).total()).isEqualTo(100);
+    }
+
+    @Test
+    void finish_totalNegative_clampedToZero() {
+        finishReturns(new LlmFinishResult(-20, true, "요약", List.of(), List.of(), items(0)));
+        FinishResponse res = service.finish(ctx(3), qaList(1));
+        assertThat(res.total()).isZero();
+        assertThat(res.pass()).isFalse();
+    }
+
+    @Test
+    void finish_nullLists_becomeEmpty() {
+        finishReturns(new LlmFinishResult(40, null, null, null, null,
+                List.of(new ItemEvaluation(4, null, null))));
+
+        FinishResponse res = service.finish(ctx(3), qaList(1));
+
+        assertThat(res.summary()).isEmpty();
+        assertThat(res.strengths()).isNotNull().isEmpty();
+        assertThat(res.weaknesses()).isNotNull().isEmpty();
+        assertThat(res.items().get(0).feedback()).isEmpty();
+        assertThat(res.items().get(0).better()).isEmpty();
+    }
+
+    @Test
+    void finish_validatorRejectsItemCountMismatch() {
+        LlmJsonCaller.Validator<LlmFinishResult> validator = InterviewService.finishValidator(3);
+
+        assertThat(validator.validate(new LlmFinishResult(50, null, "", List.of(), List.of(), items(5, 5))))
+                .as("items 2개 vs 문항 3개").isNotNull();
+        assertThat(validator.validate(new LlmFinishResult(50, null, "", List.of(), List.of(), items(5, 5, 5, 5))))
+                .as("items 4개 vs 문항 3개").isNotNull();
+        assertThat(validator.validate(new LlmFinishResult(50, null, "", List.of(), List.of(), null)))
+                .as("items null").isNotNull();
+        assertThat(validator.validate(new LlmFinishResult(null, null, "", List.of(), List.of(), items(5, 5, 5))))
+                .as("total null").isNotNull();
+        assertThat(validator.validate(new LlmFinishResult(50, null, "", List.of(), List.of(), items(5, 5, 5))))
+                .isNull();
     }
 }
