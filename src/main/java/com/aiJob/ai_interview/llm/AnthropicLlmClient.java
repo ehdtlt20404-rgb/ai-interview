@@ -101,15 +101,15 @@ public class AnthropicLlmClient implements LlmClient {
             int status = e.getStatusCode().value();
             log.warn("[LLM] API error status={}", status);
             if (status == HttpStatus.TOO_MANY_REQUESTS.value()) {
-                throw new LlmException(LlmException.Type.RATE_LIMITED, "LLM API 요청 한도를 초과했습니다", e);
+                throw new LlmException(LlmException.Type.LLM_RATE_LIMITED, "LLM API 요청 한도를 초과했습니다", e);
             }
-            throw new LlmException(LlmException.Type.API_ERROR, "LLM API 호출에 실패했습니다 (status=" + status + ")", e);
+            throw new LlmException(LlmException.Type.LLM_API_ERROR, "LLM API 호출에 실패했습니다 (status=" + status + ")", e);
         } catch (ResourceAccessException e) {
             log.warn("[LLM] API I/O error: {}", e.getClass().getSimpleName());
-            throw new LlmException(LlmException.Type.API_ERROR, "LLM API 연결 실패 또는 타임아웃", e);
+            throw new LlmException(LlmException.Type.LLM_API_ERROR, "LLM API 연결 실패 또는 타임아웃", e);
         } catch (RestClientException e) {
             log.warn("[LLM] API client error: {}", e.getClass().getSimpleName());
-            throw new LlmException(LlmException.Type.API_ERROR, "LLM API 호출에 실패했습니다", e);
+            throw new LlmException(LlmException.Type.LLM_API_ERROR, "LLM API 호출에 실패했습니다", e);
         }
         long ms = elapsedMs(startNs);
         return toResult(responseBody, ms);
@@ -120,10 +120,10 @@ public class AnthropicLlmClient implements LlmClient {
         try {
             root = jsonMapper.readTree(responseBody == null ? "" : responseBody);
         } catch (JacksonException e) {
-            throw new LlmException(LlmException.Type.API_ERROR, "LLM API 응답 형식이 올바르지 않습니다", e);
+            throw new LlmException(LlmException.Type.LLM_API_ERROR, "LLM API 응답 형식이 올바르지 않습니다", e);
         }
         if (root == null || !root.path("content").isArray()) {
-            throw new LlmException(LlmException.Type.API_ERROR, "LLM API 응답 형식이 올바르지 않습니다");
+            throw new LlmException(LlmException.Type.LLM_API_ERROR, "LLM API 응답 형식이 올바르지 않습니다");
         }
         StringBuilder text = new StringBuilder();
         for (JsonNode block : root.path("content")) {

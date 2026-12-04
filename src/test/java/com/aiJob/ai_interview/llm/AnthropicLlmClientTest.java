@@ -91,7 +91,7 @@ class AnthropicLlmClientTest {
         assertThatThrownBy(() -> client.call("answer", "quick-m", "S", "U"))
                 .isInstanceOf(LlmException.class)
                 .extracting(e -> ((LlmException) e).getType())
-                .isEqualTo(LlmException.Type.RATE_LIMITED);
+                .isEqualTo(LlmException.Type.LLM_RATE_LIMITED);
         assertThat(output.getOut()).containsPattern(
                 "\\[LLM] op=answer model=quick-m inTok=0 outTok=0 ms=\\d+ retry=0 ok=false");
     }
@@ -105,7 +105,7 @@ class AnthropicLlmClientTest {
         assertThatThrownBy(() -> client.call("start", "quick-m", "S", "U"))
                 .isInstanceOf(LlmException.class)
                 .satisfies(e -> {
-                    assertThat(((LlmException) e).getType()).isEqualTo(LlmException.Type.API_ERROR);
+                    assertThat(((LlmException) e).getType()).isEqualTo(LlmException.Type.LLM_API_ERROR);
                     assertThat(e.getMessage()).doesNotContain(DUMMY_KEY).doesNotContain("SECRET_RAW_BODY");
                 });
     }
@@ -117,7 +117,7 @@ class AnthropicLlmClientTest {
         assertThatThrownBy(() -> client.call("start", "quick-m", "S", "U"))
                 .isInstanceOf(LlmException.class)
                 .extracting(e -> ((LlmException) e).getType())
-                .isEqualTo(LlmException.Type.API_ERROR);
+                .isEqualTo(LlmException.Type.LLM_API_ERROR);
     }
 
     @Test
@@ -127,6 +127,6 @@ class AnthropicLlmClientTest {
         assertThatThrownBy(() -> client.call("start", "quick-m", "S", "U"))
                 .isInstanceOf(LlmException.class)
                 .extracting(e -> ((LlmException) e).getType())
-                .isEqualTo(LlmException.Type.API_ERROR);
+                .isEqualTo(LlmException.Type.LLM_API_ERROR);
     }
 }

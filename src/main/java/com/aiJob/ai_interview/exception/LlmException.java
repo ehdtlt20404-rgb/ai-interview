@@ -6,12 +6,12 @@ package com.aiJob.ai_interview.exception;
 public class LlmException extends RuntimeException {
 
     public enum Type {
-        /** LLM API 오류/타임아웃 → 502 LLM_API_ERROR */
-        API_ERROR,
-        /** 429 → 503 LLM_RATE_LIMITED */
-        RATE_LIMITED,
-        /** 응답 JSON 파싱 실패 → 502 LLM_PARSE_ERROR */
-        PARSE_ERROR
+        /** LLM API 오류/타임아웃 → 502 */
+        LLM_API_ERROR,
+        /** 429 → 503 */
+        LLM_RATE_LIMITED,
+        /** 응답 JSON 파싱/검증 실패 → 502 */
+        LLM_PARSE_ERROR
     }
 
     private final Type type;
