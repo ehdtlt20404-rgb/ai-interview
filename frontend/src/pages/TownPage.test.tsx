@@ -1,58 +1,15 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppRoutes } from '../App';
 import { EventBus, TOWN_EVENTS } from '../game/EventBus';
-import { REGISTRY_SPAWN_FROM } from '../game/config/keys';
+import { REGISTRY_APPEARANCE, REGISTRY_SPAWN_FROM } from '../game/config/keys';
+import { mockGames, previewGames, townGames } from '../test/phaserMock';
+import { SAMPLE_PROFILE, storeProfile } from '../test/profile';
 import TownPage from './TownPage';
 
-/** 생성된 가짜 Phaser.Game 목록 */
-const mock = vi.hoisted(() => ({
-  games: [] as Array<{ config: Record<string, unknown>; destroy: ReturnType<typeof vi.fn> }>,
-}));
-
-vi.mock('phaser', () => {
-  type Listener = (...args: unknown[]) => void;
-  class EventEmitter {
-    private listeners = new Map<string, Set<Listener>>();
-    on(event: string, fn: Listener) {
-      const set = this.listeners.get(event) ?? new Set<Listener>();
-      set.add(fn);
-      this.listeners.set(event, set);
-      return this;
-    }
-    off(event: string, fn: Listener) {
-      this.listeners.get(event)?.delete(fn);
-      return this;
-    }
-    emit(event: string, ...args: unknown[]) {
-      const set = this.listeners.get(event);
-      set?.forEach((fn) => fn(...args));
-      return (set?.size ?? 0) > 0;
-    }
-    listenerCount(event: string) {
-      return this.listeners.get(event)?.size ?? 0;
-    }
-  }
-  class Scene {}
-  class Game {
-    config: Record<string, unknown>;
-    destroy = vi.fn();
-    constructor(config: Record<string, unknown>) {
-      this.config = config;
-      mock.games.push(this);
-    }
-  }
-  return {
-    AUTO: 0,
-    Scale: { FIT: 3, CENTER_HORIZONTALLY: 2 },
-    Scene,
-    Game,
-    Events: { EventEmitter },
-    Input: { Keyboard: { KeyCodes: {}, JustDown: () => false } },
-  };
-});
+vi.mock('phaser', async () => (await import('../test/phaserMock')).phaserModule);
 
 function LocationDisplay() {
   const loc = useLocation();
@@ -60,7 +17,7 @@ function LocationDisplay() {
 }
 
 function renderTown(path = '/town') {
-  mock.games.length = 0;
+  mockGames.length = 0;
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
@@ -72,23 +29,27 @@ function renderTown(path = '/town') {
   );
 }
 
-/** preBoot 콜백이 registry에 넣는 ?from= 값 */
-function spawnFromOf(game: (typeof mock.games)[number]): unknown {
-  const set = vi.fn();
-  const callbacks = game.config.callbacks as { preBoot: (g: unknown) => void };
-  callbacks.preBoot({ registry: { set } });
-  expect(set).toHaveBeenCalledTimes(1);
-  expect(set.mock.calls[0]?.[0]).toBe(REGISTRY_SPAWN_FROM);
-  return set.mock.calls[0]?.[1];
+function renderApp(path: string) {
+  mockGames.length = 0;
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <AppRoutes />
+      <LocationDisplay />
+    </MemoryRouter>,
+  );
 }
 
 const location = () => screen.getByTestId('location').textContent;
 
 describe('TownPage', () => {
+  beforeEach(() => {
+    storeProfile();
+  });
+
   it('navigatesToSetupWithTierOnEnterBuilding', async () => {
     renderTown();
-    expect(mock.games).toHaveLength(1);
-    const game = mock.games[0]!;
+    expect(mockGames).toHaveLength(1);
+    const game = mockGames[0]!;
     expect(game.config.parent).toBe(screen.getByTestId('town-game'));
     expect(game.config.width).toBe(960);
     expect(game.config.height).toBe(640);
@@ -104,7 +65,7 @@ describe('TownPage', () => {
 
   it('destroysGameOnUnmount', () => {
     const view = renderTown();
-    const game = mock.games[0]!;
+    const game = mockGames[0]!;
     expect(EventBus.listenerCount(TOWN_EVENTS.enterBuilding)).toBe(1);
 
     view.unmount();
@@ -116,32 +77,47 @@ describe('TownPage', () => {
 
   it('revisit_createsSingleGameAndSingleListener', () => {
     renderTown().unmount();
-    const first = mock.games[0]!;
+    const first = mockGames[0]!;
     renderTown();
 
     expect(first.destroy).toHaveBeenCalledTimes(1);
-    expect(mock.games).toHaveLength(1);
-    expect(mock.games[0]!.destroy).not.toHaveBeenCalled();
+    expect(mockGames).toHaveLength(1);
+    expect(mockGames[0]!.destroy).not.toHaveBeenCalled();
     expect(EventBus.listenerCount(TOWN_EVENTS.enterBuilding)).toBe(1);
   });
 
-  it('passesFromQueryToSpawn', () => {
+  it('passesFromQueryAndAppearanceToGame', () => {
     renderTown('/town?from=MID').unmount();
-    expect(spawnFromOf(mock.games[0]!)).toBe('MID');
+    expect(mockGames[0]!.registry.get(REGISTRY_SPAWN_FROM)).toBe('MID');
+    expect(mockGames[0]!.registry.get(REGISTRY_APPEARANCE)).toEqual(SAMPLE_PROFILE.appearance);
 
     renderTown('/town');
-    expect(spawnFromOf(mock.games[0]!)).toBeNull();
+    expect(mockGames[0]!.registry.get(REGISTRY_SPAWN_FROM)).toBeNull();
   });
 
   it('townRoute_lazyLoadsPage', async () => {
-    mock.games.length = 0;
-    render(
-      <MemoryRouter initialEntries={['/town']}>
-        <AppRoutes />
-      </MemoryRouter>,
-    );
+    renderApp('/town');
 
     expect(await screen.findByTestId('town-game')).toBeInTheDocument();
-    expect(mock.games).toHaveLength(1);
+    expect(townGames()).toHaveLength(1);
+  });
+
+  it('redirectsToCharacterWhenProfileMissing', async () => {
+    window.localStorage.clear();
+    renderApp('/town?from=SME');
+
+    expect(await screen.findByRole('heading', { name: '내 캐릭터' })).toBeInTheDocument();
+    expect(location()).toBe('/character');
+    // 마을 게임은 만들지 않고, 캐릭터 미리보기만 뜬다
+    expect(townGames()).toHaveLength(0);
+    expect(previewGames()).toHaveLength(1);
+  });
+
+  it('corruptedProfile_stillEntersTownWithDefaults', async () => {
+    window.localStorage.setItem('ai-interview.profile.v1', '{broken');
+    renderApp('/town');
+
+    expect(await screen.findByTestId('town-game')).toBeInTheDocument();
+    expect(townGames()[0]!.registry.get(REGISTRY_APPEARANCE)).toMatchObject({ name: '지원자', hairStyle: 'short' });
   });
 });

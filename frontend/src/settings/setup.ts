@@ -8,30 +8,20 @@ import {
   type CreateInterviewRequest,
   type Level,
 } from '../api/types';
+import { DEFAULT_APPLICANT, validateApplicant, type ApplicantProfile } from '../game/profile/ApplicantProfile';
 
-/** 설정 화면 입력값. companyTier는 사용자가 고르기 전까지 null */
-export interface SetupValues {
+export { validateSkill } from '../game/profile/ApplicantProfile';
+
+/** 설정 화면(빠른 모드) 입력값 = 지원자 정보 + 회사 규모·회사명. companyTier는 고르기 전까지 null */
+export type SetupValues = ApplicantProfile & {
   companyTier: CompanyTier | null;
-  career: Career;
-  skills: string[];
-  role: string;
   companyName: string;
-  level: Level;
-  count: number;
-  includeAiQuestion: boolean;
-  resume: string;
-}
+};
 
 export const DEFAULT_SETUP: SetupValues = {
+  ...DEFAULT_APPLICANT,
   companyTier: null,
-  career: 'NEW',
-  skills: [],
-  role: '백엔드 개발자',
   companyName: '',
-  level: 'NORMAL',
-  count: 5,
-  includeAiQuestion: true,
-  resume: '',
 };
 
 export const RECOMMENDED_SKILLS = [
@@ -49,51 +39,14 @@ export const RECOMMENDED_SKILLS = [
 
 export type SetupErrors = Partial<Record<keyof SetupValues, string>>;
 
-/** 기술 스택 1개 추가 가능 여부. 가능하면 null, 아니면 사유 */
-export function validateSkill(skill: string, existing: readonly string[]): string | null {
-  const s = skill.trim();
-  if (!s) {
-    return '기술 이름을 입력하세요';
-  }
-  if (s.length > LIMITS.skillMax) {
-    return `기술 이름은 ${LIMITS.skillMax}자 이하로 입력하세요`;
-  }
-  if (existing.some((e) => e.toLowerCase() === s.toLowerCase())) {
-    return '이미 추가한 기술입니다';
-  }
-  if (existing.length >= LIMITS.skillsMax) {
-    return `기술 스택은 최대 ${LIMITS.skillsMax}개까지 추가할 수 있습니다`;
-  }
-  return null;
-}
-
 /** 백엔드 InterviewContext 검증과 같은 규칙 */
 export function validateSetup(v: SetupValues): SetupErrors {
-  const errors: SetupErrors = {};
+  const errors: SetupErrors = validateApplicant(v);
   if (v.companyTier === null) {
     errors.companyTier = '회사 규모를 선택하세요';
   }
-  if (v.skills.length < LIMITS.skillsMin) {
-    errors.skills = `기술 스택을 ${LIMITS.skillsMin}개 이상 추가하세요`;
-  } else if (v.skills.length > LIMITS.skillsMax) {
-    errors.skills = `기술 스택은 최대 ${LIMITS.skillsMax}개입니다`;
-  } else if (v.skills.some((s) => !s.trim() || s.trim().length > LIMITS.skillMax)) {
-    errors.skills = `기술 이름은 1~${LIMITS.skillMax}자여야 합니다`;
-  }
-  const role = v.role.trim();
-  if (!role) {
-    errors.role = '직무를 입력하세요';
-  } else if (role.length > LIMITS.roleMax) {
-    errors.role = `직무는 ${LIMITS.roleMax}자 이하로 입력하세요`;
-  }
   if (v.companyName.trim().length > LIMITS.companyNameMax) {
     errors.companyName = `회사명은 ${LIMITS.companyNameMax}자 이하로 입력하세요`;
-  }
-  if (!Number.isInteger(v.count) || v.count < LIMITS.countMin || v.count > LIMITS.countMax) {
-    errors.count = `질문 수는 ${LIMITS.countMin}~${LIMITS.countMax} 사이로 입력하세요`;
-  }
-  if (v.resume.length > LIMITS.resumeMax) {
-    errors.resume = `이력 요약은 ${LIMITS.resumeMax}자 이하로 입력하세요`;
   }
   return errors;
 }

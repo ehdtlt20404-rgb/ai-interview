@@ -285,8 +285,10 @@ frontend/src/
 ├── settings/     # 설정값 검증(백엔드 제한과 동일)·localStorage 저장/복원
 ├── hooks/        # useInterview(면접 진행 상태), 경과 시간, beforeunload
 ├── components/   # SetupForm, InterviewChat, TypingText, WaitingDots, Toast
-├── pages/        # Setup / Interview / Result / History / Stats / Town
-├── game/         # 마을(Phaser): config(건물·수치), logic(순수 함수), scenes(Boot·Town), EventBus
+├── pages/        # Setup(빠른 모드) / Interview / Result / History / Stats / Town / Character
+├── game/         # Phaser: config(건물·수치), logic(순수 함수), scenes(Boot·Town·Preview), EventBus
+│   ├── character/  # 외형 타입·옵션, 텍스처 빌더(Graphics → RenderTexture 스프라이트시트), 면접관 프리셋
+│   └── profile/    # 지원자 정보(이력서) 타입·검증, localStorage 저장
 └── test/         # MSW 서버, 픽스처, 테스트 설정
 ```
 
@@ -327,6 +329,16 @@ frontend/src/
 - 결과 화면 "마을로 돌아가기" → `/town?from={tier}` → 그 건물 문 48px 아래에서 시작
 - 이미지 에셋 없음: BootScene이 Graphics로 텍스처 생성. phaser는 /town 지연 로딩 청크에만 들어간다
 - 개발 모드 콘솔: `[TOWN] spawn from= x= y=`, `[TOWN] near tier= dist=`, `[TOWN] enter tier=`
+
+### 내 캐릭터 (/character)
+- [외형] 탭: 이름(1~10자, 머리 위 이름표), 피부색 4 / 헤어 4(짧은머리·단발·긴머리·까까머리) / 헤어색 6 / 옷색 8 / 소품 4(없음·안경·넥타이·후드), 랜덤. 왼쪽 미리보기는 Phaser 작은 인스턴스(200×240)로 회전·걷기·앉기(앞/뒤)
+- [이력서] 탭: 빠른 모드와 같은 `ApplicantFields` (경력·기술 스택·직무·면접관 말투·질문 수·AI 활용 질문·이력 요약). 회사 규모·회사명은 건물이 정함
+- 저장: localStorage `ai-interview.profile.v1` = { appearance, applicant }. 백엔드와 같은 제한으로 검증, 깨진 값은 항목별 기본값
+- /town은 저장된 프로필이 없으면 /character로. 건물에 들어가면 설정 화면에 회사 규모 + 이력서가 채워진다 (5-2에서 면접실로 교체 예정)
+- 캐릭터 프레임(32×48, 높이 40px·머리 24px): 4방향 × (idle 1 + walk 4) + sit-front + sit-back + 반응(nod, tilt) = 24. 텍스처 키 `char-{hash}` (같은 외형은 재사용)
+- 애니메이션(스프라이트 로컬): `walk-{dir}`(8fps), `idle-{dir}`, `sit-front`, `sit-back`, `react-nod`, `react-tilt`
+- 면접관 프리셋(`interviewerPresets.ts`): 박대표(스타트업)·김팀장(중소)·이부장(SI)·최실장(중견)·정상무(대기업)
+- 개발 모드 콘솔: `[CHAR] load ok= reason=`, `[CHAR] save name= hair= acc=`, `[CHAR] texture key= cached=`
 
 ## 개발 기록
 단계별 작업 내용과 문제·해결은 [docs/dev-log.md](docs/dev-log.md) 참고.

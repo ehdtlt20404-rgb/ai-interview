@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useParams } from 'react-router';
 import { describe, expect, it } from 'vitest';
 
 import { SETUP_STORAGE_KEY } from '../settings/setup';
+import { SAMPLE_PROFILE, storeProfile } from '../test/profile';
 import { api, errorResponse } from '../test/fixtures';
 import { server } from '../test/server';
 import { SetupForm } from './SetupForm';
@@ -242,5 +243,54 @@ describe('SetupForm', () => {
 
     expect(screen.getByRole('radio', { name: /중견기업/ })).toHaveAttribute('aria-checked', 'true');
     expect(screen.queryByTestId('town-tier-badge')).not.toBeInTheDocument();
+  });
+
+  it('quickModeStillStartsInterview', async () => {
+    // 내 캐릭터가 있어도 빠른 모드(/)는 자기 설정만 쓴다
+    storeProfile();
+    window.localStorage.setItem(SETUP_STORAGE_KEY, JSON.stringify({ companyTier: 'SME', skills: ['JSP'], count: 3 }));
+    let body: unknown;
+    server.use(
+      api.create((b) => {
+        body = b;
+        return HttpResponse.json({ interviewId: 'iv-quick', questions: [] });
+      }),
+    );
+    const { user } = renderForm();
+
+    expect(screen.getByRole('radio', { name: /중소기업/ })).toHaveAttribute('aria-checked', 'true');
+    await user.type(screen.getByLabelText(/회사명/), '동네회사');
+    await user.click(startButton());
+
+    expect(await screen.findByText('interview page iv-quick')).toBeInTheDocument();
+    expect(body).toMatchObject({ companyTier: 'SME', companyName: '동네회사', skills: ['JSP'], count: 3, type: 'MIX' });
+  });
+
+  it('townEntryPrefillsApplicantFromProfile', async () => {
+    storeProfile();
+    let body: unknown;
+    server.use(
+      api.create((b) => {
+        body = b;
+        return HttpResponse.json({ interviewId: 'iv-town', questions: [] });
+      }),
+    );
+    const { user } = renderForm('/?tier=MID');
+
+    expect(screen.getByRole('button', { name: 'Spring Boot 삭제' })).toBeInTheDocument();
+    await user.click(startButton());
+
+    expect(await screen.findByText('interview page iv-town')).toBeInTheDocument();
+    const a = SAMPLE_PROFILE.applicant;
+    expect(body).toMatchObject({
+      companyTier: 'MID',
+      career: a.career,
+      skills: a.skills,
+      role: a.role,
+      level: a.level,
+      count: a.count,
+      includeAiQuestion: a.includeAiQuestion,
+      resume: a.resume,
+    });
   });
 });

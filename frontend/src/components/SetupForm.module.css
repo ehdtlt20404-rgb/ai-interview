@@ -254,3 +254,8 @@
   background: var(--color-primary-soft);
   border-radius: 999px;
 }
+
+/* ApplicantFields: 폼 안에서 칸 간격을 그대로 이어 간다 */
+.applicant {
+  display: contents;
+}

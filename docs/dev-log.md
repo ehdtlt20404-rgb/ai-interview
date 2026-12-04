@@ -466,3 +466,27 @@
 - 해결:
   - 중소기업을 길 오른쪽으로 옮기고 문 → 아래 가로길 연결로 추가. 길과 건물이 겹치지 않는지 보는 테스트(`roadsDoNotRunUnderBuildings`) 추가
   - 청크 경고는 /town 지연 로딩 청크라 메인 번들에 영향 없음. 경고 한도는 바꾸지 않음
+
+## STEP 5-1b - 치비 캐릭터 + 이력서(지원자 정보) + 면접관 외형 (2026-12-04)
+- 한 일:
+  - 외형(`game/character/CharacterAppearance.ts`): 옵션 상수(피부 4·헤어 4·헤어색 6·옷색 8·소품 4), 이름 1~10자 검증, `randomAppearance`
+  - 텍스처 빌더 `buildCharacterTextures(scene, appearance)`: Graphics에 24프레임을 그려 RenderTexture → `saveTexture('char-{hash}')` → 프레임 등록. 같은 외형은 재사용. right는 left를 뒤집지 않고 따로 그림
+    - 프레임 32×48: 4방향 × (idle 1 + walk 4) + sit-front + sit-back + nod + tilt
+    - 걷기 8fps, 다리 교차 + 몸 bob 1px. 앉기는 다리 숨김 + 몸 2px 아래. tilt는 목 기준으로 머리만 5° 회전(rotateCanvas)
+    - 애니메이션은 스프라이트 로컬(`sprite.anims.create`)이라 캐릭터마다 같은 키(`walk-down` 등)를 쓴다
+  - 마을 플레이어를 꾸민 캐릭터로 교체. 충돌은 발밑 16×8, 이름표는 Phaser Text로 POST_UPDATE에서 머리 위로
+  - 이력서(`game/profile/ApplicantProfile.ts`): 면접 생성 DTO에서 회사 규모·회사명을 뺀 타입 + `validateApplicant`(백엔드 제한). 빠른 모드 `SetupValues`도 이 타입 + 회사 규모·회사명으로 바꿈
+  - 저장(`profileStorage.ts`): `ai-interview.profile.v1`. 읽을 때 항목별 검사, 깨진 값은 기본값(reason: missing/parse/shape/fields:...)
+  - 설정 폼 칸을 `ApplicantFields`로 분리해 빠른 모드와 이력서 탭이 공유 (라벨·동작 그대로, 기존 테스트 수정 없음)
+  - `/character`(지연 로딩): [외형]·[이력서] 탭, Phaser 미리보기(회전·걷기·앉기), 저장 후 /town. `/town`은 프로필이 없으면 /character로
+  - 마을에서 건물로 들어가면 설정 화면에 회사 규모 + 내 이력서를 채움 (빠른 모드 /는 기존처럼 자기 설정만)
+  - 네비: "새 면접" → "빠른 모드", "내 캐릭터" 추가
+  - 면접관 프리셋 5개. 정상무는 소품이 1개라 넥타이만(안경 없음)
+  - 테스트용 phaser 대역을 `test/phaserMock.ts`로 공용화
+- 문제/발견:
+  - 헤드리스 Chrome(DevTools Protocol)으로 실제 렌더 확인 중 /town이 빈 모듈로 로드됨 → 사용자가 띄워 둔 dev 서버가 파일을 다시 쓰는 순간(빈 파일)을 읽어 변환 결과를 캐시한 것. 파일을 touch해서 재변환 (코드 문제 아님)
+  - 긴머리가 뒷모습에서 몸통을 거의 다 덮음
+  - phaser 청크가 마을·캐릭터 화면 공용 청크가 되면서 이름이 `buildCharacterTextures-*.js`로 잡힘 (메인 번들에는 phaser 없음)
+- 해결:
+  - 긴머리를 어깨 길이로 줄임 (스크린샷으로 재확인)
+  - 실제 브라우저에서 확인: 프로필 없음 → /character, 저장 검증(스택 없음 안내) → 저장 → /town, SME 앞 스폰 → 걷기 → E 진입 → /?tier=SME, 깨진 localStorage → 기본값으로 마을(캔버스 1개)

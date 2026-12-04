@@ -3,8 +3,17 @@ import * as Phaser from 'phaser';
 import type { CompanyTier } from '../../api/types';
 import { EventBus, TOWN_EVENTS, type EnterBuildingPayload } from '../EventBus';
 import { BUILDINGS } from '../config/buildings';
-import { REGISTRY_SPAWN_FROM, TEXTURES } from '../config/keys';
-import { DOOR_RADIUS, MAP_HEIGHT, MAP_WIDTH, PLAYER_SIZE, PLAYER_SPEED, ROADS, TILE } from '../config/world';
+import { devLog } from '../../lib/devLog';
+import { DEFAULT_APPEARANCE, isValidAppearance } from '../character/CharacterAppearance';
+import {
+  LABEL_OFFSET_Y,
+  applyCharacterAnimations,
+  buildCharacterTextures,
+  createNameLabel,
+} from '../character/buildCharacterTextures';
+import { ANIM, FRAME } from '../character/frames';
+import { REGISTRY_APPEARANCE, REGISTRY_SPAWN_FROM, TEXTURES } from '../config/keys';
+import { DOOR_RADIUS, MAP_HEIGHT, MAP_WIDTH, PLAYER_SPEED, ROADS, TILE } from '../config/world';
 import { findNearbyDoor } from '../logic/doors';
 import { buildingRect, collisionRects, doorOf, type Door } from '../logic/geometry';
 import { facingFrom, normalizeVelocity, type Facing } from '../logic/movement';
@@ -12,14 +21,9 @@ import { getSpawnPoint } from '../logic/spawn';
 
 type Keys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'space' | 'e', Phaser.Input.Keyboard.Key>;
 
-function devLog(message: string): void {
-  if (import.meta.env.DEV) {
-    console.log(message);
-  }
-}
-
 export class TownScene extends Phaser.Scene {
   private player!: Phaser.Physics.Arcade.Sprite;
+  private nameLabel!: Phaser.GameObjects.Text;
   private keys!: Keys;
   private doors: Door[] = [];
   private bubbles = new Map<CompanyTier, Phaser.GameObjects.Text>();
@@ -83,10 +87,18 @@ export class TownScene extends Phaser.Scene {
 
     // 플레이어
     const spawn = getSpawnPoint(this.registry.get(REGISTRY_SPAWN_FROM) as string | null);
-    this.player = this.physics.add.sprite(spawn.x, spawn.y, TEXTURES.player(this.facing)).setDepth(5);
+    const stored: unknown = this.registry.get(REGISTRY_APPEARANCE);
+    const appearance = isValidAppearance(stored) ? stored : DEFAULT_APPEARANCE;
+    const textureKey = buildCharacterTextures(this, appearance);
+    this.player = this.physics.add.sprite(spawn.x, spawn.y, textureKey, FRAME.idle(this.facing)).setDepth(5);
+    applyCharacterAnimations(this.player, textureKey);
+    this.player.anims.play(ANIM.idle(this.facing));
+    // 충돌은 발밑만 (머리는 건물 앞에 겹쳐 보여도 된다)
+    this.player.body!.setSize(16, 8).setOffset(8, 37);
     this.player.setCollideWorldBounds(true);
-    this.player.setCircle(PLAYER_SIZE / 2);
     this.physics.add.collider(this.player, walls);
+    this.nameLabel = createNameLabel(this, appearance.name).setDepth(6);
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.followLabel, this);
     devLog(`[TOWN] spawn from=${spawn.from ?? 'default'} x=${spawn.x} y=${spawn.y}`);
 
     // 카메라: 플레이어 추적, 맵 경계에서 멈춤
@@ -109,6 +121,11 @@ export class TownScene extends Phaser.Scene {
     }) as Keys;
   }
 
+  /** 물리 이동이 끝난 뒤 이름표를 머리 위로 */
+  private followLabel(): void {
+    this.nameLabel.setPosition(Math.round(this.player.x), Math.round(this.player.y - LABEL_OFFSET_Y));
+  }
+
   update(): void {
     if (this.entered) {
       return;
@@ -119,11 +136,9 @@ export class TownScene extends Phaser.Scene {
     const { vx, vy } = normalizeVelocity(dx, dy, PLAYER_SPEED);
     this.player.setVelocity(vx, vy);
 
-    const facing = facingFrom(dx, dy, this.facing);
-    if (facing !== this.facing) {
-      this.facing = facing;
-      this.player.setTexture(TEXTURES.player(facing));
-    }
+    this.facing = facingFrom(dx, dy, this.facing);
+    const moving = vx !== 0 || vy !== 0;
+    this.player.anims.play(moving ? ANIM.walk(this.facing) : ANIM.idle(this.facing), true);
 
     const near = findNearbyDoor({ x: this.player.x, y: this.player.y }, this.doors, DOOR_RADIUS);
     const nearTier = near?.tier ?? null;
@@ -143,6 +158,7 @@ export class TownScene extends Phaser.Scene {
     if (near && pressed) {
       this.entered = true;
       this.player.setVelocity(0, 0);
+      this.player.anims.play(ANIM.idle(this.facing), true);
       devLog(`[TOWN] enter tier=${near.tier}`);
       const payload: EnterBuildingPayload = { tier: near.tier };
       EventBus.emit(TOWN_EVENTS.enterBuilding, payload);

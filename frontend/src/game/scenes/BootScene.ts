@@ -2,12 +2,11 @@ import * as Phaser from 'phaser';
 
 import { BUILDINGS } from '../config/buildings';
 import { TEXTURES } from '../config/keys';
-import { PLAYER_SIZE, TILE } from '../config/world';
+import { TILE } from '../config/world';
 import { shade } from '../logic/color';
 import { buildingRect, doorRect } from '../logic/geometry';
-import type { Facing } from '../logic/movement';
 
-/** 외부 이미지 없이 Graphics로 텍스처를 만든다 (스프라이트 교체는 6단계) */
+/** 외부 이미지 없이 Graphics로 마을 텍스처를 만든다 (캐릭터는 buildCharacterTextures, 스프라이트 교체는 6단계) */
 export class BootScene extends Phaser.Scene {
   constructor() {
     super('BootScene');
@@ -18,9 +17,6 @@ export class BootScene extends Phaser.Scene {
     this.makeRoad();
     for (const b of BUILDINGS) {
       this.makeBuilding(b.tier, b.color, buildingRect(b), doorRect(b));
-    }
-    for (const facing of ['up', 'down', 'left', 'right'] as const) {
-      this.makePlayer(facing);
     }
     this.scene.start('TownScene');
   }
@@ -86,22 +82,6 @@ export class BootScene extends Phaser.Scene {
       g.fillStyle(0xf5d06f).fillRect(dx + door.width - 11, dy + door.height / 2, 3, 3);
       // 외곽선
       g.lineStyle(2, shade(color, 0.45)).strokeRect(1, 1, w - 2, h - 2);
-    });
-  }
-
-  private makePlayer(facing: Facing): void {
-    const s = PLAYER_SIZE;
-    const r = s / 2;
-    const dot: Record<Facing, [number, number]> = {
-      up: [r, 4],
-      down: [r, s - 4],
-      left: [4, r],
-      right: [s - 4, r],
-    };
-    this.bake(TEXTURES.player(facing), s, s, (g) => {
-      g.fillStyle(0x1f2937).fillCircle(r, r, r);
-      g.fillStyle(0xfde68a).fillCircle(r, r, r - 2);
-      g.fillStyle(0x1f2937).fillCircle(dot[facing][0], dot[facing][1], 3);
     });
   }
 }

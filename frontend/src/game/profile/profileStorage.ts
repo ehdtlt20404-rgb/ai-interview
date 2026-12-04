@@ -1,0 +1,216 @@
+import { CAREERS, LEVELS, LIMITS } from '../../api/types';
+import { devLog } from '../../lib/devLog';
+import {
+  ACCESSORIES,
+  DEFAULT_APPEARANCE,
+  HAIR_COLORS,
+  HAIR_STYLES,
+  OUTFIT_COLORS,
+  SKIN_TONES,
+  isOneOf,
+  validateName,
+  type CharacterAppearance,
+} from '../character/CharacterAppearance';
+import { DEFAULT_APPLICANT, validateApplicant, type ApplicantErrors, type ApplicantProfile } from './ApplicantProfile';
+
+export const PROFILE_STORAGE_KEY = 'ai-interview.profile.v1';
+
+export interface StoredProfile {
+  appearance: CharacterAppearance;
+  applicant: ApplicantProfile;
+}
+
+export const DEFAULT_PROFILE: StoredProfile = {
+  appearance: { ...DEFAULT_APPEARANCE },
+  applicant: { ...DEFAULT_APPLICANT, skills: [] },
+};
+
+export interface ProfileLoadResult {
+  /** 저장 키가 있었는지 (없으면 캐릭터를 먼저 만들게 한다) */
+  exists: boolean;
+  /** 기본값으로 바꾼 항목 없이 그대로 읽었는지 */
+  ok: boolean;
+  /** ok가 아닐 때 사유: missing | parse | shape | fields:a,b */
+  reason: string;
+  profile: StoredProfile;
+}
+
+export interface ProfileErrors {
+  name?: string;
+  appearance?: string;
+  applicant: ApplicantErrors;
+}
+
+function cloneDefault(): StoredProfile {
+  return { appearance: { ...DEFAULT_PROFILE.appearance }, applicant: { ...DEFAULT_PROFILE.applicant, skills: [] } };
+}
+
+function sanitizeAppearance(raw: unknown, invalid: string[]): CharacterAppearance {
+  const r = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+  if (r !== raw) {
+    invalid.push('appearance');
+  }
+  const field = <T extends string>(key: string, allowed: readonly T[], fallback: T): T => {
+    const value = r[key];
+    if (isOneOf(value, allowed)) {
+      return value;
+    }
+    invalid.push(key);
+    return fallback;
+  };
+  const name = typeof r.name === 'string' && validateName(r.name) === null ? r.name.trim() : null;
+  if (name === null) {
+    invalid.push('name');
+  }
+  const d = DEFAULT_APPEARANCE;
+  return {
+    name: name ?? d.name,
+    skin: field('skin', SKIN_TONES, d.skin),
+    hairStyle: field('hairStyle', HAIR_STYLES, d.hairStyle),
+    hairColor: field('hairColor', HAIR_COLORS, d.hairColor),
+    outfit: field('outfit', OUTFIT_COLORS, d.outfit),
+    accessory: field('accessory', ACCESSORIES, d.accessory),
+  };
+}
+
+function sanitizeApplicant(raw: unknown, invalid: string[]): ApplicantProfile {
+  const r = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+  if (r !== raw) {
+    invalid.push('applicant');
+  }
+  const d = DEFAULT_APPLICANT;
+  const take = <T>(key: string, ok: boolean, value: T, fallback: T): T => {
+    if (ok) {
+      return value;
+    }
+    invalid.push(key);
+    return fallback;
+  };
+
+  let skills: string[] = [];
+  if (Array.isArray(r.skills)) {
+    const seen = new Set<string>();
+    for (const s of r.skills) {
+      const t = typeof s === 'string' ? s.trim() : '';
+      if (t && t.length <= LIMITS.skillMax && !seen.has(t.toLowerCase()) && skills.length < LIMITS.skillsMax) {
+        seen.add(t.toLowerCase());
+        skills.push(t);
+      }
+    }
+    if (skills.length !== r.skills.length) {
+      invalid.push('skills');
+    }
+  } else {
+    invalid.push('skills');
+    skills = [...d.skills];
+  }
+
+  const role = typeof r.role === 'string' ? r.role.trim() : '';
+  const count = r.count;
+  return {
+    career: take('career', isOneOf(r.career, CAREERS), r.career as ApplicantProfile['career'], d.career),
+    skills,
+    role: take('role', role.length > 0 && role.length <= LIMITS.roleMax, role, d.role),
+    level: take('level', isOneOf(r.level, LEVELS), r.level as ApplicantProfile['level'], d.level),
+    count: take(
+      'count',
+      typeof count === 'number' && Number.isInteger(count) && count >= LIMITS.countMin && count <= LIMITS.countMax,
+      count as number,
+      d.count,
+    ),
+    includeAiQuestion: take(
+      'includeAiQuestion',
+      typeof r.includeAiQuestion === 'boolean',
+      r.includeAiQuestion as boolean,
+      d.includeAiQuestion,
+    ),
+    resume: take(
+      'resume',
+      typeof r.resume === 'string' && r.resume.length <= LIMITS.resumeMax,
+      r.resume as string,
+      d.resume,
+    ),
+  };
+}
+
+function readStorage(): string | null {
+  try {
+    return window.localStorage.getItem(PROFILE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function finish(result: ProfileLoadResult): ProfileLoadResult {
+  devLog(`[CHAR] load ok=${result.ok} reason=${result.reason}`);
+  return result;
+}
+
+/** 저장된 프로필을 읽는다. 깨진 JSON·잘못된 값은 항목별로 기본값으로 바꾼다 (예외를 던지지 않음) */
+export function loadProfile(): ProfileLoadResult {
+  const text = readStorage();
+  if (text === null) {
+    return finish({ exists: false, ok: false, reason: 'missing', profile: cloneDefault() });
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return finish({ exists: true, ok: false, reason: 'parse', profile: cloneDefault() });
+  }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return finish({ exists: true, ok: false, reason: 'shape', profile: cloneDefault() });
+  }
+  const r = raw as Record<string, unknown>;
+  const invalid: string[] = [];
+  const profile = { appearance: sanitizeAppearance(r.appearance, invalid), applicant: sanitizeApplicant(r.applicant, invalid) };
+  const ok = invalid.length === 0;
+  return finish({ exists: true, ok, reason: ok ? '-' : `fields:${invalid.join(',')}`, profile });
+}
+
+/** 저장 전 검증 (백엔드와 같은 제한 + 이름 1~10자 + 옵션 허용 목록) */
+export function validateProfile(p: StoredProfile): ProfileErrors {
+  const errors: ProfileErrors = { applicant: validateApplicant(p.applicant) };
+  const nameError = validateName(p.appearance.name);
+  if (nameError) {
+    errors.name = nameError;
+  }
+  const a = p.appearance;
+  const optionsOk =
+    isOneOf(a.skin, SKIN_TONES) &&
+    isOneOf(a.hairStyle, HAIR_STYLES) &&
+    isOneOf(a.hairColor, HAIR_COLORS) &&
+    isOneOf(a.outfit, OUTFIT_COLORS) &&
+    isOneOf(a.accessory, ACCESSORIES);
+  if (!optionsOk) {
+    errors.appearance = '허용되지 않은 외형 옵션입니다';
+  }
+  return errors;
+}
+
+export function hasProfileErrors(e: ProfileErrors): boolean {
+  return Boolean(e.name || e.appearance) || Object.keys(e.applicant).length > 0;
+}
+
+export type SaveProfileResult = { ok: true; profile: StoredProfile } | { ok: false; errors: ProfileErrors };
+
+/** 검증 후 저장. 저장값은 다듬어서(trim) 넣는다 */
+export function saveProfile(p: StoredProfile): SaveProfileResult {
+  const errors = validateProfile(p);
+  if (hasProfileErrors(errors)) {
+    return { ok: false, errors };
+  }
+  const profile: StoredProfile = {
+    appearance: { ...p.appearance, name: p.appearance.name.trim() },
+    applicant: { ...p.applicant, role: p.applicant.role.trim(), skills: p.applicant.skills.map((s) => s.trim()) },
+  };
+  try {
+    window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
+  } catch {
+    return { ok: false, errors: { applicant: {}, appearance: '브라우저 저장소에 저장하지 못했습니다' } };
+  }
+  devLog(
+    `[CHAR] save name=${profile.appearance.name} hair=${profile.appearance.hairStyle} acc=${profile.appearance.accessory}`,
+  );
+  return { ok: true, profile };
+}
