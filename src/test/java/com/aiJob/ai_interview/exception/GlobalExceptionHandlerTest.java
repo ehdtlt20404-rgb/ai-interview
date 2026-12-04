@@ -44,6 +44,9 @@ class GlobalExceptionHandlerTest {
     @MockitoBean
     private InterviewService interviewService;
 
+    @MockitoBean
+    private com.aiJob.ai_interview.service.InterviewQueryService interviewQueryService;
+
     private ResultActions postStart(String body) throws Exception {
         return mockMvc.perform(post("/api/interviews")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -137,7 +140,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void wrongMethod_returns405_notInternalError() throws Exception {
-        mockMvc.perform(get("/api/interviews"))
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/interviews"))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
     }

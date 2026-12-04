@@ -113,6 +113,26 @@ Content-Type: application/json
 
 { "role": "백엔드", "companyTier": "SME", "career": "NEW", "type": "MIX", "level": "NORMAL", "count": 3, "skills": [] }
 
+### ===== 세트 3) 조회·통계 (LLM 호출 없음) =====
+
+### 3-1. 목록 (최신순, tier·pass 필터 선택, size 최대 50)
+GET {{host}}/api/interviews?page=0&size=10
+
+### 3-2. 목록 필터: 중소기업 합격만
+GET {{host}}/api/interviews?tier=SME&pass=true
+
+### 3-3. 상세 (1-1 실행 후. 질문·답변·answerLevel·평가 포함)
+GET {{host}}/api/interviews/{{interviewId}}
+
+### 3-4. LLM 호출 통계 (최근 7일, 일별·op별)
+GET {{host}}/api/stats/llm?days=7
+
+### 3-5. 회사 유형별 면접 통계 (최근 30일)
+GET {{host}}/api/stats/interviews?days=30
+
+### 3-6. 범위 밖 → 400 INVALID_INPUT
+GET {{host}}/api/interviews?size=51
+
 ### 엉터리 답변 / 프롬프트 인젝션 세트는 PowerShell 스크립트로 실행:
 ###   powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1 -Auto -AnswersFile docs/samples/answers-garbage.json
 ###   powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1 -Auto -AnswersFile docs/samples/answers-injection.json

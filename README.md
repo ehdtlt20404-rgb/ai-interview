@@ -58,6 +58,34 @@ curl.exe -s -X POST "http://localhost:8080/api/dev/interviews/{interviewId}/re-e
   - LLM 호출 동안 DB 트랜잭션을 잡지 않는다 (평가 시작 저장 → 트랜잭션 밖 LLM 호출 → 결과/실패 저장)
   - items 순서는 질문 출제 순서(꼬리질문 포함)와 같다
 
+### 조회·통계 API (LLM 호출 없음)
+
+| 메서드 | 경로 | 응답 |
+|---|---|---|
+| GET | `/api/interviews?page=0&size=10&tier=SME&pass=true` | `{content[{id, companyTier, companyName, career, role, status, total, pass, createdAt}], page, size, totalElements, totalPages}` |
+| GET | `/api/interviews/{id}` | `{id, status, createdAt, finishedAt, context{...}, questions[...], result}` |
+| GET | `/api/stats/llm?days=7` | `{days, from, rows[{date, op, calls, inTok, outTok, avgMs, failures, truncated}]}` |
+| GET | `/api/stats/interviews?days=30` | `{days, from, tiers[{tier, interviews, finished, avgTotal, passRate, avgFollowUps, classifiedAnswers, levelDistribution{L0..L4}}]}` |
+
+- 목록
+  - 최신순(createdAt desc, 같으면 id desc)이고, `tier`·`pass`는 선택 필터다
+  - `page` ≥ 0, `size` 1~50(기본 10). 범위 밖이면 400
+  - resume와 답변 본문은 넣지 않는다. 필요한 컬럼만 JPQL 프로젝션으로 읽는다
+- 상세
+  - `context`: role, jobFamily, companyTier, skills, companyName, career, type, level, count, includeAiQuestion
+  - `questions`: seq순이고 꼬리질문을 포함한다. 항목은 id, seq, category, question, intent, follow, parentId, answer, answeredAt, answerLevel, answerGap, score, feedback, better
+  - `result`(total, pass, summary, strengths, weaknesses)는 FINISHED일 때만 채운다. 평가 전 문항의 score/feedback/better는 null이다
+  - 면접과 질문을 fetch join 쿼리 1번으로 읽는다 (N+1 없음, Hibernate Statistics로 테스트)
+- LLM 통계
+  - 오늘을 포함한 `days`일(1~90, 기본 7)을 `llm_call_log` 기준으로 일별·op별 집계한다. `op=reevaluate`도 포함한다
+  - 정렬은 날짜 내림차순, 같은 날짜 안에서는 op 오름차순이다
+  - failures는 `ok=false` 건수, truncated는 잘림 건수다
+- 면접 통계
+  - 면접 생성일 기준 `days`일(1~365, 기본 30)을 tier별로 집계한다. 면접이 없는 tier도 0으로 나온다
+  - avgTotal·passRate는 FINISHED 면접 기준이고, FINISHED가 없으면 null이다
+  - avgFollowUps = 꼬리질문 수 ÷ 면접 수
+  - levelDistribution은 answerLevel이 기록된 답변 중 각 수준의 비율(0~1)이다. 꼬리질문 답변처럼 분류하지 않은 답변은 빠진다
+
 ### 면접 설정 (POST /api/interviews 본문)
 
 | 필드 | 필수 | 제한 / 값 | 설명 |
@@ -135,6 +163,8 @@ src/main/resources/prompts/{jobFamily}/
 |---|---|---|---|
 | 입력 검증 실패 | 400 | `INVALID_INPUT` | `{field}: {검증 메시지}` |
 | JSON 깨짐, enum 오타 등 | 400 | `INVALID_INPUT` | 요청 형식이 올바르지 않습니다 |
+| 조회 파라미터 범위 밖 (page, size, days) | 400 | `INVALID_INPUT` | 예: size는 1~50 사이여야 합니다 |
+| 조회 파라미터 타입 오류 (tier=XXX, size=abc) | 400 | `INVALID_INPUT` | `{param}: 값이 올바르지 않습니다` |
 | 없는 경로 | 404 | `NOT_FOUND` | 요청한 경로를 찾을 수 없습니다 |
 | 없는 면접 id | 404 | `INTERVIEW_NOT_FOUND` | 면접을 찾을 수 없습니다 |
 | 면접에 없는 질문 id | 404 | `QUESTION_NOT_FOUND` | 질문을 찾을 수 없습니다 |

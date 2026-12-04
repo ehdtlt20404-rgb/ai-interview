@@ -11,6 +11,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import com.aiJob.ai_interview.dto.ErrorResponse;
 
@@ -43,6 +44,21 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleNotReadable(HttpMessageNotReadableException e, HttpServletRequest req) {
         log.debug("[ERR] code={} path={} cause={}", INVALID_INPUT, req.getRequestURI(), summarize(e));
         return ResponseEntity.badRequest().body(new ErrorResponse(INVALID_INPUT, "요청 형식이 올바르지 않습니다"));
+    }
+
+    /** 조회 파라미터 범위 오류. 메시지는 서버가 만든 고정 문구라 그대로 응답한다 */
+    @ExceptionHandler(InvalidQueryException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidQuery(InvalidQueryException e, HttpServletRequest req) {
+        log.debug("[ERR] code={} path={} cause={}", INVALID_INPUT, req.getRequestURI(), e.getMessage());
+        return ResponseEntity.badRequest().body(new ErrorResponse(INVALID_INPUT, e.getMessage()));
+    }
+
+    /** 쿼리 파라미터 타입 불일치 (tier=XXX, size=abc 등) */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException e,
+                                                            HttpServletRequest req) {
+        log.debug("[ERR] code={} path={} cause={}", INVALID_INPUT, req.getRequestURI(), summarize(e));
+        return ResponseEntity.badRequest().body(new ErrorResponse(INVALID_INPUT, e.getName() + ": 값이 올바르지 않습니다"));
     }
 
     // ===== 면접 상태 (404 / 409) =====

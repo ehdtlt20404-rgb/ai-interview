@@ -3,6 +3,10 @@ spring:
     url: jdbc:h2:mem:testdb;MODE=MySQL;DB_CLOSE_DELAY=-1
     username: sa
     password:
+  jpa:
+    properties:
+      # 상세 조회 쿼리 수 검증용 (InterviewQueryApiTest)
+      hibernate.generate_statistics: true
 
 interview:
   pass-score: 70
@@ -18,3 +22,8 @@ interview:
       start: 450
       answer: 120
       finish: 900
+
+logging:
+  level:
+    # generate_statistics가 세션마다 남기는 INFO 지표 로그 억제
+    org.hibernate.engine.internal.StatisticalLoggingSessionEventListener: WARN

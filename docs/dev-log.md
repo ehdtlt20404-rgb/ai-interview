@@ -315,3 +315,37 @@
   - 꼬리질문 답변 미분류는 명세 유지 (평가 LLM이 원 질문과 함께 판단). 필요하면 이후 분류 추가 검토
   - 비용 증가는 실제 호출 후 llm_call_log의 op=answer 건수·토큰으로 확인 필요
   - bootRun(18080, dummy 키): V4 마이그레이션 적용, 기동 정상
+
+## STEP 2-3 - 조회·통계 API (2026-12-04)
+- 한 일:
+  - `GET /api/interviews`
+    - 최신순 목록이고 tier·pass 필터는 선택이다
+    - `InterviewSummary` JPQL 생성자 프로젝션으로 resume·답변 컬럼은 읽지도 않는다
+    - 정렬은 createdAt desc, id desc. 응답은 `PageResponse`(content, page, size, totalElements, totalPages)
+  - `GET /api/interviews/{id}`
+    - 기존 `findWithQuestionsById`(fetch join) 1번으로 컨텍스트, seq순 질문(answerLevel·answerGap·점수·피드백 포함), 결과를 응답한다
+    - result는 FINISHED일 때만 넣는다
+  - `GET /api/stats/llm`: `llm_call_log`를 `cast(createdAt as LocalDate)`, op로 group by
+    - 집계 항목: 호출 수, inTok/outTok 합, 평균 ms, 실패(ok=false) 수, 잘림 수. op=reevaluate 포함
+  - `GET /api/stats/interviews`: tier별 집계 쿼리 3개
+    - 기본 지표(면접 수, FINISHED 수, 평균 total, 합격 수), 꼬리질문 수, answerLevel 수
+    - 서비스에서 비율로 바꾸고, 면접이 없는 tier도 0으로 채운다
+  - 범위 검증
+    - page ≥ 0, size 1~50, llm days 1~90, interviews days 1~365. 범위 밖이면 `InvalidQueryException`으로 400 `INVALID_INPUT`
+    - 파라미터 타입 오류(`tier=XXX`, `size=abc`)도 `MethodArgumentTypeMismatchException` 핸들러로 400
+  - 읽기 전용 `InterviewQueryService`(`@Transactional(readOnly = true)`)와 `StatsController`
+  - 테스트 프로필에 `hibernate.generate_statistics: true`를 켜고, 세션 지표 INFO 로그는 WARN으로 억제했다
+  - 테스트
+    - 요청된 10개는 모두 `InterviewQueryApiTest`에 있다
+    - 목록 기본값·필터 조합, 상세 FINISHED 결과·점수, 통계 days 범위 400도 함께 검증한다
+  - README 조회·통계 섹션과 에러 표, requests.http 세트 3 갱신
+- 문제/발견:
+  - `@WebMvcTest` 테스트 2개가 `InterviewController`의 새 의존성(`InterviewQueryService`) 때문에 컨텍스트 로딩에 실패했다
+  - `GlobalExceptionHandlerTest.wrongMethod_returns405_notInternalError`가 `GET /api/interviews`를 "지원하지 않는 메서드" 예로 쓰고 있었는데, 이제 실제 엔드포인트가 돼 200이 됐다
+  - days, size 상한은 명세에 숫자가 없었다
+  - IN_PROGRESS 면접은 pass가 null이라 `pass=false` 필터에 포함되지 않는다 (평가 완료 불합격만)
+- 해결:
+  - 두 `@WebMvcTest`에 `@MockitoBean InterviewQueryService` 추가
+  - 405 테스트는 `DELETE /api/interviews`로 변경
+  - days 상한은 llm 90일, interviews 365일로 정했다 (size 50은 명세대로)
+  - bootRun(18080, dummy 키): 기존 파일 DB 데이터로 5개 GET 응답 확인 (400, 404 포함), LLM 호출 없음

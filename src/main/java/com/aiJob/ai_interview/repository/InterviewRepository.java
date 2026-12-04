@@ -1,6 +1,11 @@
 package com.aiJob.ai_interview.repository;
 
 import com.aiJob.ai_interview.domain.Interview;
+import com.aiJob.ai_interview.domain.InterviewStatus;
+import com.aiJob.ai_interview.dto.CompanyTier;
+import com.aiJob.ai_interview.dto.query.InterviewSummary;
+import java.time.LocalDateTime;
+import java.util.List;
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -26,4 +31,53 @@ public interface InterviewRepository extends JpaRepository<Interview, String> {
     Optional<Interview> findForUpdateById(@Param("id") String id);
 
     Page<Interview> findAllByOrderByCreatedAtDesc(Pageable pageable);
+
+    // ===== 조회·통계 (2-3) =====
+
+    /** 목록: 필요한 컬럼만 프로젝션 (resume·답변 본문은 읽지 않음). tier·pass는 null이면 필터 없음 */
+    @Query(value = """
+            select new com.aiJob.ai_interview.dto.query.InterviewSummary(
+                i.id, i.companyTier, i.companyName, i.career, i.role, i.status, i.total, i.pass, i.createdAt)
+            from Interview i
+            where (:tier is null or i.companyTier = :tier)
+              and (:pass is null or i.pass = :pass)
+            order by i.createdAt desc, i.id desc
+            """,
+            countQuery = """
+            select count(i) from Interview i
+            where (:tier is null or i.companyTier = :tier)
+              and (:pass is null or i.pass = :pass)
+            """)
+    Page<InterviewSummary> findSummaries(@Param("tier") CompanyTier tier, @Param("pass") Boolean pass,
+                                         Pageable pageable);
+
+    /** tier별 [tier, 면접 수, FINISHED 수, FINISHED 평균 total, FINISHED 합격 수] */
+    @Query("""
+            select i.companyTier, count(i),
+                   sum(case when i.status = :finished then 1 else 0 end),
+                   avg(case when i.status = :finished then i.total else null end),
+                   sum(case when i.status = :finished and i.pass = true then 1 else 0 end)
+            from Interview i
+            where i.createdAt >= :from
+            group by i.companyTier
+            """)
+    List<Object[]> statsByTier(@Param("from") LocalDateTime from, @Param("finished") InterviewStatus finished);
+
+    /** tier별 [tier, 꼬리질문 수] */
+    @Query("""
+            select i.companyTier, count(q)
+            from InterviewQuestion q join q.interview i
+            where i.createdAt >= :from and q.follow = true
+            group by i.companyTier
+            """)
+    List<Object[]> followUpCountsByTier(@Param("from") LocalDateTime from);
+
+    /** tier·answerLevel별 [tier, level, 답변 수] (분류된 답변만) */
+    @Query("""
+            select i.companyTier, q.answerLevel, count(q)
+            from InterviewQuestion q join q.interview i
+            where i.createdAt >= :from and q.answerLevel is not null
+            group by i.companyTier, q.answerLevel
+            """)
+    List<Object[]> answerLevelCountsByTier(@Param("from") LocalDateTime from);
 }

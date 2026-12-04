@@ -31,6 +31,7 @@ import com.aiJob.ai_interview.dto.ItemEvaluation;
 import com.aiJob.ai_interview.dto.Question;
 import com.aiJob.ai_interview.dto.SubmitAnswerRequest;
 import com.aiJob.ai_interview.dto.SubmitAnswerResponse;
+import com.aiJob.ai_interview.service.InterviewQueryService;
 import com.aiJob.ai_interview.service.InterviewService;
 
 @WebMvcTest(InterviewController.class)
@@ -42,6 +43,9 @@ class InterviewControllerTest {
 
     @MockitoBean
     private InterviewService interviewService;
+
+    @MockitoBean
+    private InterviewQueryService interviewQueryService;
 
     // ===== POST /api/interviews =====
 
