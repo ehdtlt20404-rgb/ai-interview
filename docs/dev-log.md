@@ -160,3 +160,29 @@
 - 해결:
   - 측정은 `Select-String` 정규식으로 `total`/`pass`만 추출해서 진행
   - 미기록 항목(answer/finish 소요시간·토큰, 문항별 점수, 꼬리질문 내용)은 `-`로 표시
+
+---
+
+# 2단계 — DB 기반 면접 저장
+
+## STEP 2-1 - DB 스키마 + 엔티티 + 리포지토리 (2026-12-04)
+- 한 일:
+  - 의존성: `spring-boot-starter-data-jpa`, `spring-boot-starter-flyway` + `flyway-core`, `runtimeOnly h2`, 테스트 `spring-boot-starter-data-jpa-test` (Boot 4에서 `@DataJpaTest`는 `org.springframework.boot.data.jpa.test.autoconfigure`, `@AutoConfigureTestDatabase`는 `...jdbc.test.autoconfigure`, `TestEntityManager`는 `...jpa.test.autoconfigure`)
+  - 설정: `jdbc:h2:file:./data/interview;MODE=MySQL`, `ddl-auto: validate`, `open-in-view: false` / test 프로필 `jdbc:h2:mem:testdb;MODE=MySQL;DB_CLOSE_DELAY=-1` / `.gitignore`에 `data/`
+  - `db/migration/V1__init.sql`: `interview`, `interview_question`(UNIQUE(interview_id, qid), FK, (interview_id, seq) 인덱스), `llm_call_log`((created_at), (interview_id) 인덱스, FK 없음)
+  - `domain/`: `Interview`, `InterviewQuestion`, `LlmCallLog`, `InterviewStatus`, `QuestionEvaluation`, `StringListJsonConverter`(Jackson 3)
+    - `Interview.create` / `addQuestion` / `insertFollowUpAfter`(부모 뒤 seq 밀기) / `answer` / `startEvaluating` / `finish` / `fail` / `followUpCount` / `findQuestion`
+    - Lombok은 `@Getter` + `@NoArgsConstructor(PROTECTED)`만. 컬렉션 getter는 수정 불가 리스트 반환
+    - `@Version Long version`(null이면 신규 → `save()`가 persist)
+  - 도메인 예외(`exception/`): `QuestionNotFoundException`, `AlreadyAnsweredException`, `InterviewNotInProgressException`, `InterviewIncompleteException` — 핸들러 매핑은 2-2에서
+  - `InterviewRepository.findWithQuestionsById`(fetch join), `findAllByOrderByCreatedAtDesc(Pageable)`, `LlmCallLogRepository`
+  - 테스트: `@DataJpaTest`(replace=NONE, test 프로필로 MySQL 모드 H2 사용) 5개 + 엔티티 단위 7개
+- 문제/발견:
+  - TEXT 컬럼을 `@Lob`으로 매핑했더니 validate 실패: `found [character varying (Types#VARCHAR)], but expecting [text (Types#CLOB)]` — H2 MySQL 모드에서는 TEXT가 VARCHAR로 잡힘
+  - bootRun 시 8080을 다른 프로세스(PID 6568)가 쓰고 있어서 기동 실패 (Flyway 마이그레이션은 그 전에 적용됨)
+  - Flyway 경고: H2 2.5.252는 Flyway 검증 버전(2.3.232)보다 새 버전 (동작에는 문제 없음)
+  - `level`, `pass`, `role` 컬럼명은 H2 MySQL 모드에서 예약어 충돌 없음
+  - API 사용 전이라 아직 TEXT 컬럼에 길이 검증이 없음 — 2-2에서 기존 DTO 검증(answer ≤2000 등)으로 막음
+- 해결:
+  - `@Lob` 제거, `@Column(columnDefinition = "TEXT")` + String(VARCHAR 타입 코드)으로 통일. MySQL로 옮길 때 validate 타입 비교를 다시 확인해야 함
+  - 기존 프로세스는 건드리지 않고 `--server.port=18080`으로 기동 확인 (`Schema "PUBLIC" is up to date`, `Started AiInterviewApplication`)
