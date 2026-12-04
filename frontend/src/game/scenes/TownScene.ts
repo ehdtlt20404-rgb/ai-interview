@@ -2,7 +2,15 @@ import * as Phaser from 'phaser';
 
 import type { Company } from '../../api/types';
 import { devLog } from '../../lib/devLog';
-import { EventBus, TOWN_EVENTS, type DistrictPayload, type InteractPayload, type NearPayload } from '../EventBus';
+import {
+  EventBus,
+  TOWN_EVENTS,
+  type DistrictPayload,
+  type InteractPayload,
+  type NearPayload,
+  type PausePayload,
+  type PositionPayload,
+} from '../EventBus';
 import { DEFAULT_APPEARANCE, isValidAppearance } from '../character/CharacterAppearance';
 import {
   LABEL_OFFSET_Y,
@@ -14,9 +22,10 @@ import { ANIM, FRAME } from '../character/frames';
 import { REGISTRY_APPEARANCE, REGISTRY_COMPANIES, REGISTRY_DEBUG_COLLISION, REGISTRY_SPAWN_FROM } from '../config/keys';
 import { DOOR_RADIUS, MAP_HEIGHT, MAP_TILES_H, MAP_TILES_W, MAP_WIDTH, PLAYER_SPEED, TILE, TILE_SCALE } from '../config/world';
 import { findNearbyDoor } from '../logic/doors';
-import { buildingRect, doorOf, doorRect, type Door } from '../logic/geometry';
+import { doorOf, doorRect, type Door } from '../logic/geometry';
 import { facingFrom, normalizeVelocity, resolveBlockedAxes, type Facing } from '../logic/movement';
 import { getSpawnPoint } from '../logic/spawn';
+import { townZoomFor, worldToScreen } from '../logic/viewport';
 import { ABOVE_DEPTH, buildTownTilemap } from '../maps/buildTownTilemap';
 import { FOOT, FOOT_OFFSET, TOWN_COLLISION, boxToPixels } from '../maps/collision';
 import { districtTitle, findDistrictAt, type DistrictKey } from '../maps/districts';
@@ -27,10 +36,11 @@ import { NOT_READY_LABEL, matchBuildingsToCompanies } from '../town/companyMap';
 
 type Keys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'space' | 'e', Phaser.Input.Keyboard.Key>;
 
-/** 간판·말풍선·이름표는 above(지붕·나무 윗부분)보다 위 */
+/** 간판·이름표는 above(지붕·나무 윗부분)보다 위. 문 앞 말풍선은 React 오버레이 */
 const SIGN_DEPTH = ABOVE_DEPTH + 10;
 const LABEL_DEPTH = ABOVE_DEPTH + 20;
-const BUBBLE_DEPTH = ABOVE_DEPTH + 30;
+/** 미니맵 위치 이벤트 간격(ms) */
+const POSITION_INTERVAL = 100;
 
 const FONT = 'sans-serif';
 
@@ -46,7 +56,10 @@ export class TownScene extends Phaser.Scene {
   private keys!: Keys;
   private doors: Door[] = [];
   private companies = new Map<string, Company>();
-  private bubbles = new Map<string, Phaser.GameObjects.Text>();
+  /** 문 칸 위쪽 가운데 (말풍선 기준점, 월드 px) */
+  private doorTops = new Map<string, { x: number; y: number }>();
+  private lastHint: NearPayload | null = null;
+  private positionElapsed = 0;
   private npcs: Npc[] = [];
   private facing: Facing = 'up';
   private nearId: string | null = null;
@@ -62,7 +75,9 @@ export class TownScene extends Phaser.Scene {
     this.nearId = null;
     this.district = null;
     this.npcs = [];
-    this.bubbles.clear();
+    this.doorTops.clear();
+    this.lastHint = null;
+    this.positionElapsed = POSITION_INTERVAL;
     this.physics.world.setBounds(0, 0, MAP_WIDTH, MAP_HEIGHT);
 
     buildTownTilemap(this, TOWN_LAYOUT);
@@ -73,7 +88,7 @@ export class TownScene extends Phaser.Scene {
       `[TOWN] map size=${MAP_TILES_W}x${MAP_TILES_H} districts=${TOWN_LAYOUT.districts.length} buildings=${BUILDINGS.length}`,
     );
 
-    // 건물: 입구 위 간판(회사명) + 진입 말풍선. 충돌은 건물 외곽 전체(문도 막힘, 문 앞에서 E)
+    // 건물: 입구 위 간판(회사명). 충돌은 건물 외곽 전체(문도 막힘, 문 앞에서 E)
     this.doors = BUILDINGS.map(doorOf);
     for (const b of BUILDINGS) {
       const door = doorRect(b);
@@ -89,20 +104,8 @@ export class TownScene extends Phaser.Scene {
         })
         .setOrigin(0.5, 1)
         .setDepth(SIGN_DEPTH);
-      const rect = buildingRect(b);
-      const bubble = this.add
-        .text(rect.x + rect.width / 2, door.y - 26, `[E] 들어가기 · ${name}`, {
-          fontFamily: FONT,
-          fontSize: '13px',
-          color: '#1d2129',
-          backgroundColor: '#ffffffee',
-          padding: { x: 8, y: 5 },
-          align: 'center',
-        })
-        .setOrigin(0.5, 1)
-        .setDepth(BUBBLE_DEPTH)
-        .setVisible(false);
-      this.bubbles.set(b.companyId, bubble);
+      // 말풍선은 간판 위에 뜬다
+      this.doorTops.set(b.companyId, { x: door.x + door.width / 2, y: door.y - 26 });
     }
 
     // 지구 입구 간판, 광장 표지판·이정표
@@ -140,9 +143,19 @@ export class TownScene extends Phaser.Scene {
     }
     devLog(`[TOWN] npc spawned=${this.npcs.length} count=${this.npcs.length}`);
 
-    // 카메라: 플레이어 추적(lerp 0.1), 맵 경계에서 멈춤
-    this.cameras.main.setBounds(0, 0, MAP_WIDTH, MAP_HEIGHT);
+    // 카메라: 플레이어 추적(lerp 0.1), 맵 경계에서 멈춤. 캔버스는 창 크기를 따른다 (Scale.RESIZE)
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+    this.applyViewport(this.scale.gameSize.width, this.scale.gameSize.height);
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.onResize, this);
+
+    // React(채용공고 카드)가 멈춤을 보낸다. 씬이 끝나면 꼭 떼기 (파괴된 씬이 이벤트를 받지 않게)
+    EventBus.on(TOWN_EVENTS.pause, this.onPause, this);
+    const cleanup = () => {
+      EventBus.off(TOWN_EVENTS.pause, this.onPause, this);
+      this.scale.off(Phaser.Scale.Events.RESIZE, this.onResize, this);
+    };
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    this.events.once(Phaser.Scenes.Events.DESTROY, cleanup);
 
     // 입력: 방향키 + WASD, 상호작용은 Space / E
     const K = Phaser.Input.Keyboard.KeyCodes;
@@ -167,6 +180,35 @@ export class TownScene extends Phaser.Scene {
       if (this.registry.get(REGISTRY_DEBUG_COLLISION) === true) {
         this.toggleCollisionDebug();
       }
+    }
+  }
+
+  private onResize(gameSize: Phaser.Structs.Size): void {
+    this.applyViewport(gameSize.width, gameSize.height);
+  }
+
+  /** 화면 크기 → 카메라 크기·줌·경계 다시 계산 (작은 화면은 0.75배로 더 넓게) */
+  private applyViewport(width: number, height: number): void {
+    const cam = this.cameras.main;
+    const zoom = townZoomFor(width, height);
+    cam.setSize(width, height);
+    cam.setZoom(zoom);
+    cam.setBounds(0, 0, MAP_WIDTH, MAP_HEIGHT);
+    // 말풍선 위치도 다음 프레임에 다시 보낸다
+    this.lastHint = null;
+    devLog(`[TOWN] resize w=${Math.round(width)} h=${Math.round(height)} zoom=${zoom}`);
+  }
+
+  private onPause({ paused }: PausePayload): void {
+    const keyboard = this.input.keyboard;
+    if (!keyboard) return;
+    keyboard.enabled = !paused;
+    // 눌린 채로 남은 키를 풀고, 카드가 열린 동안은 Space·방향키를 가로채지 않는다 (버튼·스크롤이 동작하게)
+    keyboard.resetKeys();
+    if (paused) {
+      keyboard.disableGlobalCapture();
+    } else {
+      keyboard.enableGlobalCapture();
     }
   }
 
@@ -229,6 +271,12 @@ export class TownScene extends Phaser.Scene {
       npc.update(delta);
     }
     this.updateDistrict();
+    this.positionElapsed += delta;
+    if (this.positionElapsed >= POSITION_INTERVAL) {
+      this.positionElapsed = 0;
+      const payload: PositionPayload = { x: Math.round(this.player.x), y: Math.round(this.player.y) };
+      EventBus.emit(TOWN_EVENTS.position, payload);
+    }
 
     // 채용공고 카드가 열려 있으면 React가 키 입력을 꺼 둔다 → 멈춰 서 있기
     if (!this.input.keyboard?.enabled) {
@@ -250,19 +298,7 @@ export class TownScene extends Phaser.Scene {
     this.player.anims.play(moving ? ANIM.walk(this.facing) : ANIM.idle(this.facing), true);
 
     const near = findNearbyDoor({ x: this.player.x, y: this.player.y }, this.doors, DOOR_RADIUS);
-    const nearId = near?.companyId ?? null;
-    if (nearId !== this.nearId) {
-      if (this.nearId) {
-        this.bubbles.get(this.nearId)?.setVisible(false);
-      }
-      if (near) {
-        this.bubbles.get(near.companyId)?.setVisible(true);
-        devLog(`[TOWN] near companyId=${near.companyId} dist=${Math.round(near.distance)}`);
-      }
-      this.nearId = nearId;
-      const payload: NearPayload = { companyId: nearId };
-      EventBus.emit(TOWN_EVENTS.near, payload);
-    }
+    this.updateDoorHint(near?.companyId ?? null);
 
     // JustDown: 누르고 있어도 한 번만
     const pressed = Phaser.Input.Keyboard.JustDown(k.space) || Phaser.Input.Keyboard.JustDown(k.e);
@@ -273,6 +309,37 @@ export class TownScene extends Phaser.Scene {
       const payload: InteractPayload = { companyId: near.companyId, tier: near.tier };
       EventBus.emit(TOWN_EVENTS.interact, payload);
     }
+  }
+
+  /**
+   * 문 앞 말풍선(React)용: 반경 안이면 문 위 화면 좌표를 보낸다 (카메라가 움직여 1px 이상 바뀔 때마다).
+   * 반경을 벗어나면 far 한 번
+   */
+  private updateDoorHint(nearId: string | null): void {
+    if (nearId === null) {
+      if (this.nearId !== null) {
+        this.nearId = null;
+        this.lastHint = null;
+        EventBus.emit(TOWN_EVENTS.far);
+      }
+      return;
+    }
+    const top = this.doorTops.get(nearId);
+    if (!top) return;
+    const cam = this.cameras.main;
+    const screen = worldToScreen(top.x, top.y, { x: cam.worldView.x, y: cam.worldView.y, zoom: cam.zoom });
+    const payload: NearPayload = { companyId: nearId, screenX: Math.round(screen.x), screenY: Math.round(screen.y) };
+    const last = this.lastHint;
+    if (last && last.companyId === nearId && last.screenX === payload.screenX && last.screenY === payload.screenY) {
+      return;
+    }
+    if (this.nearId !== nearId) {
+      const company = this.companies.get(nearId);
+      devLog(`[TOWN] near companyId=${nearId} tier=${company?.tier ?? '-'} skills=${company?.requiredSkills.join('|') ?? '-'}`);
+    }
+    this.nearId = nearId;
+    this.lastHint = payload;
+    EventBus.emit(TOWN_EVENTS.near, payload);
   }
 
   /** 지구 경계를 넘으면 배너용 이벤트 (대로 위에서는 직전 지구 유지) */

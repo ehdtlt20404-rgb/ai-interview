@@ -1,44 +1,26 @@
+/* 마을: 네비 아래 전체를 채운다 (페이지 제목·안내는 HUD로) */
 .page {
-  max-width: 992px;
-  margin: 0 auto;
-  padding: var(--space-4);
+  position: relative;
+  width: 100vw;
+  height: calc(100vh - var(--nav-height));
+  overflow: hidden;
+  background: var(--c-bg);
+  animation: town-enter 0.6s ease-out both;
 }
 
-.header {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: var(--space-3);
-}
+@keyframes town-enter {
+  from {
+    opacity: 0;
+  }
 
-.title {
-  margin: 0;
-  font-size: 22px;
-}
-
-.help {
-  margin: 0;
-  font-size: 13px;
-  color: var(--color-text-muted);
-}
-
-.help kbd {
-  padding: 0 4px;
-  font-family: inherit;
-  font-size: 12px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
+  to {
+    opacity: 1;
+  }
 }
 
 .game {
-  overflow: hidden;
-  background: #5d9c4f;
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
-  aspect-ratio: 3 / 2;
+  position: absolute;
+  inset: 0;
 }
 
 .game canvas {
@@ -47,5 +29,6 @@
 
 .notice {
   padding: var(--space-5);
-  color: var(--color-text-muted);
+  font-family: var(--font-pixel);
+  color: var(--c-text-muted);
 }

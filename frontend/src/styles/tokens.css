@@ -1,0 +1,73 @@
+/* 디자인 토큰 (5-1e 다크 게임 테마). 색은 여기에만 쓰고, CSS Modules는 var()로 참조한다 */
+:root {
+  /* 기본 팔레트 */
+  --c-bg: #0b1020;
+  --c-bg-deep: #070b17;
+  --c-panel: #141b2e;
+  --c-panel-raised: #1b2440;
+  --c-border: #2a3655;
+  --c-border-strong: #3b4a72;
+  --c-violet: #7c5cff;
+  --c-violet-deep: #4c33c9;
+  --c-violet-soft: rgb(124 92 255 / 18%);
+  --c-cyan: #22d3ee;
+  --c-cyan-soft: rgb(34 211 238 / 16%);
+  --c-text: #e5e7eb;
+  --c-text-muted: #9aa3b8;
+  --c-text-dim: #6b7591;
+  --c-text-on-accent: #ffffff;
+  --c-success: #34d399;
+  --c-success-deep: #0f766e;
+  --c-danger: #f87171;
+  --c-danger-deep: #991b1b;
+  --c-warning: #fbbf24;
+  --c-overlay: rgb(3 6 16 / 65%);
+  --c-nav: rgb(11 16 32 / 85%);
+  --c-shadow: rgb(0 0 0 / 45%);
+  --c-glow-violet: rgb(124 92 255 / 55%);
+  --c-glow-cyan: rgb(34 211 238 / 55%);
+
+  /* 회사 규모 배지 */
+  --tier-startup: #f59e0b;
+  --tier-sme: #10b981;
+  --tier-si: #6366f1;
+  --tier-mid: #3b82f6;
+  --tier-large: #ef4444;
+  --tier-text: #0b1020;
+
+  /* 글꼴: 제목·게임 UI는 Galmuri(픽셀), 본문은 Pretendard */
+  --font-pixel: 'Galmuri11', 'Pretendard', 'Malgun Gothic', sans-serif;
+  --font-body: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+
+  /* 크기 */
+  --nav-height: 56px;
+  --pixel: 2px;
+
+  /* 모서리 각진 픽셀 테두리 (계단식 2px) */
+  --pixel-border:
+    calc(var(--pixel) * -1) 0 0 0 var(--c-border),
+    var(--pixel) 0 0 0 var(--c-border),
+    0 calc(var(--pixel) * -1) 0 0 var(--c-border),
+    0 var(--pixel) 0 0 var(--c-border);
+  --pixel-border-accent:
+    calc(var(--pixel) * -1) 0 0 0 var(--c-violet),
+    var(--pixel) 0 0 0 var(--c-violet),
+    0 calc(var(--pixel) * -1) 0 0 var(--c-violet),
+    0 var(--pixel) 0 0 var(--c-violet);
+  --pixel-drop: 0 calc(var(--pixel) * 3) 0 0 var(--c-shadow);
+}
+
+/* Galmuri11 (SIL OFL 1.1) — 쓰는 두 굵기만 */
+@font-face {
+  font-family: Galmuri11;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../../node_modules/galmuri/dist/Galmuri11.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: Galmuri11;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../../node_modules/galmuri/dist/Galmuri11-Bold.woff2') format('woff2');
+}

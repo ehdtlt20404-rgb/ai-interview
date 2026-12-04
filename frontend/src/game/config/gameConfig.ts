@@ -6,7 +6,6 @@ import { DebugTilesScene } from '../scenes/DebugTilesScene';
 import { TownScene } from '../scenes/TownScene';
 import type { CharacterAppearance } from '../character/CharacterAppearance';
 import { REGISTRY_APPEARANCE, REGISTRY_COMPANIES, REGISTRY_DEBUG_COLLISION, REGISTRY_DEBUG_TILES, REGISTRY_SPAWN_FROM } from './keys';
-import { VIEW_HEIGHT, VIEW_WIDTH } from './world';
 
 export interface TownGameOptions {
   /** ?from= 값 그대로 (검증은 getSpawnPoint가 함) */
@@ -25,13 +24,14 @@ export function createTownGameConfig(parent: HTMLElement, options: TownGameOptio
   return {
     type: Phaser.AUTO,
     parent,
-    width: VIEW_WIDTH,
-    height: VIEW_HEIGHT,
+    // 캔버스 = 부모(네비 아래 전체) 크기. 창이 바뀌면 Scale.RESIZE가 따라가고 씬이 카메라를 다시 맞춘다
+    width: '100%',
+    height: '100%',
     backgroundColor: '#3f4a5a',
     pixelArt: true,
     roundPixels: true,
     physics: { default: 'arcade', arcade: { debug: false } },
-    scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_HORIZONTALLY },
+    scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
     scene: [BootScene, TownScene, DebugTilesScene],
     callbacks: {
       preBoot: (game) => {

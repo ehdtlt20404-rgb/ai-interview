@@ -1,0 +1,243 @@
+/* 마을 HUD: 캔버스 위 오버레이. 색은 tokens.css 변수만 */
+.panel {
+  font-family: var(--font-pixel);
+  color: var(--c-text);
+  background: var(--c-panel);
+  box-shadow: var(--pixel-border), var(--pixel-drop);
+}
+
+/* ----- 플레이어 패널 (왼쪽 위) ----- */
+.player {
+  composes: panel;
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 5;
+  width: 220px;
+  padding: 12px 14px;
+  font-size: 12px;
+  line-height: 1.6;
+  pointer-events: auto;
+}
+
+.playerName {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--c-text);
+}
+
+.playerPlace {
+  margin-top: 2px;
+  color: var(--c-cyan);
+}
+
+.skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  margin: 8px 0 0;
+  list-style: none;
+}
+
+.skills li {
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--c-text);
+  background: var(--c-violet-soft);
+  box-shadow: 0 0 0 1px var(--c-violet);
+}
+
+.skills .more {
+  color: var(--c-text-muted);
+  background: transparent;
+  box-shadow: 0 0 0 1px var(--c-border);
+}
+
+.noSkills {
+  margin: 8px 0 0;
+  font-size: 11px;
+}
+
+.noSkills a,
+.customize {
+  color: var(--c-cyan);
+}
+
+.keys {
+  margin: 8px 0 4px;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--c-text-muted);
+}
+
+.keys kbd,
+.hintAction kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 4px;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--c-text);
+  text-align: center;
+  background: var(--c-panel-raised);
+  box-shadow: 0 2px 0 0 var(--c-border-strong);
+}
+
+.customize {
+  font-size: 11px;
+}
+
+/* ----- 미니맵 (오른쪽 아래) ----- */
+.minimap {
+  composes: panel;
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 5;
+  width: 210px;
+  padding: 6px;
+  margin: 0;
+  pointer-events: none;
+}
+
+.minimap svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.mapGround {
+  fill: var(--c-bg-deep);
+}
+
+.mapDistrict {
+  opacity: 0.35;
+}
+
+.mapBuilding {
+  fill: var(--c-text-dim);
+}
+
+.mapBuilding[data-tier='STARTUP'] {
+  fill: var(--tier-startup);
+}
+
+.mapBuilding[data-tier='SME'] {
+  fill: var(--tier-sme);
+}
+
+.mapBuilding[data-tier='SI'] {
+  fill: var(--tier-si);
+}
+
+.mapBuilding[data-tier='MID'] {
+  fill: var(--tier-mid);
+}
+
+.mapBuilding[data-tier='LARGE'] {
+  fill: var(--tier-large);
+}
+
+.mapBuilding[data-near='true'] {
+  stroke: var(--c-text);
+  stroke-width: 0.8;
+}
+
+.mapPlayer {
+  fill: var(--c-cyan);
+  stroke: var(--c-bg-deep);
+  stroke-width: 0.6;
+}
+
+/* ----- 지구 배너 (위 가운데) ----- */
+.banner {
+  composes: panel;
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  z-index: 6;
+  padding: 8px 20px;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: var(--pixel-border-accent), 0 0 18px var(--c-glow-violet);
+  transform: translateX(-50%);
+  animation: banner 2.8s ease-out forwards;
+}
+
+@keyframes banner {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+
+  12%,
+  80% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -4px);
+  }
+}
+
+/* ----- 문 앞 말풍선 ----- */
+.hint {
+  composes: panel;
+  position: absolute;
+  z-index: 7;
+  min-width: 160px;
+  max-width: 300px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  pointer-events: none;
+  box-shadow: var(--pixel-border-accent), var(--pixel-drop);
+  transform: translate(-50%, calc(-100% - 10px));
+}
+
+/* 말꼬리 */
+.hint::after {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  width: 0;
+  height: 0;
+  content: '';
+  border-top: 8px solid var(--c-violet);
+  border-right: 7px solid transparent;
+  border-left: 7px solid transparent;
+  transform: translateX(-50%);
+}
+
+.hintTitle {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.hintAction {
+  margin-top: 4px;
+  color: var(--c-cyan);
+}
+
+/* 작은 화면: 패널을 줄인다 */
+.compact .player {
+  width: 180px;
+  padding: 8px 10px;
+}
+
+.compact .minimap {
+  width: 150px;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}

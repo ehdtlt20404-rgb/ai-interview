@@ -604,3 +604,19 @@
   - 길 테스트 범위: 지구 둘레 인도(NPC 경로) + 횡단보도·교차로 + 문 앞 칸. 차는 바깥 차선에만
   - 그 대기만 timeout 4초
   - 실제 브라우저(가짜 /api/companies, 별도 Vite 5174): 광장 분수 벽 대각선 미끄러짐, 문 칸에서 멈추고 near 이벤트, 건물 벽 따라 미끄러짐 확인
+
+### 화면 크기 + HUD
+- 한 일:
+  - Phaser `Scale.RESIZE` + 부모 100%: 마을은 네비 아래 전체(100vw × calc(100vh − 56px)). 페이지 제목·안내 줄 삭제 → HUD
+  - 리사이즈마다 카메라 크기·줌·경계 재계산. `townZoomFor`: 1024×640 미만(가로·세로 중 하나라도)이면 0.75. `[TOWN] resize w= h= zoom=`
+  - HUD는 React 오버레이: 플레이어 패널(이름·현재 지구·내 스택 4개·조작법), 미니맵(SVG: 지구 색·건물 규모 색·내 위치), 지구 배너(CSS 애니메이션만), 문 앞 말풍선
+  - 이벤트: `town:near {companyId, screenX, screenY}`(들어올 때 + 화면 위치가 1px 이상 바뀔 때), `town:far`, `town:position`(0.1초), React → 씬 `town:pause`(키 입력·가로채기 끔, 눌린 키 해제). 씬 리스너는 SHUTDOWN·DESTROY 둘 다에서 해제
+  - Phaser 말풍선 텍스트 삭제, `src/styles/tokens.css`(다크 토큰·Galmuri11 @font-face 2개) 추가, 네비 높이 토큰 `--nav-height`
+  - 테스트: townCanvasFillsViewportAndResizes, showsHudEventsFromScene, zoomsOutBelowMinimumViewport
+- 문제/발견:
+  - 마을 게임 구분(phaserMock `townGames`)이 너비 960 기준이라 RESIZE로 바꾸면 못 찾음
+  - 좁은 화면에서 조작법 줄이 줄바꿈됨
+- 해결:
+  - spawnFrom 레지스트리 키로만 구분
+  - 조작법 문구 줄이고 nowrap
+  - 실제 브라우저: 1280×800 → 캔버스 1280×744, 900×600 → 900×544 · zoom 0.75, 1600×1000 → zoom 1. 말풍선이 문 위에 붙어 따라다님

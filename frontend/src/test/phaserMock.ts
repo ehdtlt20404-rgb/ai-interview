@@ -64,7 +64,7 @@ class Scene {}
 
 export const phaserModule = {
   AUTO: 0,
-  Scale: { FIT: 3, CENTER_HORIZONTALLY: 2 },
+  Scale: { FIT: 3, RESIZE: 5, CENTER_HORIZONTALLY: 2, Events: { RESIZE: 'resize' } },
   Scene,
   Game,
   Events: { EventEmitter },
@@ -72,7 +72,6 @@ export const phaserModule = {
   Scenes: { Events: { POST_UPDATE: 'postupdate', SHUTDOWN: 'shutdown', DESTROY: 'destroy' } },
 };
 
-/** 미리보기 게임(200×240)과 마을 게임 구분 (면접실도 960×640이라 마을은 spawn 값으로 구분) */
-export const townGames = () =>
-  mockGames.filter((g) => g.config.width === 960 && g.registry.values.has('spawnFrom'));
+/** 미리보기 게임(200×240)과 마을 게임 구분 (마을은 창 크기를 따르므로 spawn 값으로 구분) */
+export const townGames = () => mockGames.filter((g) => g.registry.values.has('spawnFrom'));
 export const previewGames = () => mockGames.filter((g) => g.config.width === 200);

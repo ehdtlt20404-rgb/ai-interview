@@ -131,3 +131,15 @@ describe('roads', () => {
     }
   });
 });
+
+describe('viewport', () => {
+  it('zoomsOutBelowMinimumViewport', async () => {
+    const { townZoomFor, worldToScreen } = await import('./viewport');
+    expect(townZoomFor(1280, 800)).toBe(1);
+    expect(townZoomFor(1024, 640)).toBe(1); // 경계는 그대로
+    expect(townZoomFor(1023, 800)).toBe(0.75);
+    expect(townZoomFor(1280, 639)).toBe(0.75);
+    // 월드 → 화면: 카메라 왼쪽 위를 빼고 줌을 곱한다
+    expect(worldToScreen(600, 500, { x: 200, y: 100, zoom: 0.75 })).toEqual({ x: 300, y: 300 });
+  });
+});
