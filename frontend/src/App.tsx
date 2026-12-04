@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { NavLink, Navigate, Route, Routes, useParams } from 'react-router';
 
-import { resultPathOf } from './hooks/useInterview';
+import { resultPathOf } from './hooks/useInterviewSession';
 import { HistoryPage } from './pages/HistoryPage';
 import { InterviewPage } from './pages/InterviewPage';
 import { ResultPage } from './pages/ResultPage';
@@ -12,6 +12,7 @@ import styles from './App.module.css';
 /** phaser가 메인 번들에 들어가지 않게 마을은 지연 로딩 */
 const TownPage = lazy(() => import('./pages/TownPage'));
 const CharacterPage = lazy(() => import('./pages/CharacterPage'));
+const RoomPage = lazy(() => import('./pages/RoomPage'));
 
 /** 3-1의 /result/:id 주소 호환 */
 function LegacyResultRedirect() {
@@ -34,6 +35,14 @@ export function AppRoutes() {
         element={
           <Suspense fallback={<p style={{ padding: 24 }}>캐릭터를 불러오는 중…</p>}>
             <CharacterPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/room/:id"
+        element={
+          <Suspense fallback={<p style={{ padding: 24 }}>면접실을 불러오는 중…</p>}>
+            <RoomPage />
           </Suspense>
         }
       />

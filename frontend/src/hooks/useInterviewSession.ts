@@ -4,7 +4,13 @@ import { useNavigate } from 'react-router';
 import { isApiError } from '../api/client';
 import { isConnectionError, toUserMessage } from '../api/errors';
 import { interviewApi } from '../api/interviews';
-import type { InterviewDetail, SubmitAnswerRequest } from '../api/types';
+import type {
+  CompanyTier,
+  FollowUp,
+  InterviewDetail,
+  InterviewStatus,
+  SubmitAnswerRequest,
+} from '../api/types';
 
 export const DONT_KNOW_TEXT = '모르겠습니다';
 
@@ -38,6 +44,16 @@ export interface InterviewToast {
 
 export type BusyKind = 'answer' | 'finish' | null;
 
+/** 답변 제출 결과. 실패해도 토스트는 훅이 띄운다 */
+export type AnswerOutcome =
+  | { ok: true; questionId: string; answer: string; followUp: FollowUp | null }
+  | { ok: false; questionId: string; error: unknown };
+
+export interface InterviewSessionOptions {
+  /** 종료 API 성공 후 결과 화면으로 바로 갈지 (기본 navigate). 면접실은 평가 연출 후 직접 이동 */
+  afterFinish?: 'navigate' | 'stay';
+}
+
 export interface InterviewProgress {
   /** 현재 기본 질문 번호 (꼬리질문이면 부모 번호, 전부 답했으면 total) */
   current: number;
@@ -69,13 +85,19 @@ function computeProgress(questions: ChatQuestion[], current: ChatQuestion | null
 }
 
 /**
- * 면접 진행 상태. 서버(GET 상세)가 기준이고, 화면은 질문 목록 + 첫 미답변 질문으로 그린다.
- * 새로고침·충돌 시 resync()로 서버 상태를 다시 읽는다.
+ * 면접 진행 상태 (빠른 모드 채팅과 면접실이 같이 쓴다).
+ * 서버(GET 상세)가 기준이고, 화면은 질문 목록 + 첫 미답변 질문으로 그린다.
+ * 새로고침·충돌 시 resync()로 서버 상태를 다시 읽는다. interviewId가 null이면(면접 생성 전) 아무것도 읽지 않는다.
  */
-export function useInterview(interviewId: string) {
+export function useInterviewSession(interviewId: string | null, options: InterviewSessionOptions = {}) {
+  const afterFinish = options.afterFinish ?? 'navigate';
   const navigate = useNavigate();
   const [questions, setQuestions] = useState<ChatQuestion[]>([]);
-  const [loading, setLoading] = useState(true);
+  /** 마지막으로 첫 로드가 끝난 id. 지금 id와 다르면 로딩 중 */
+  const [loadedId, setLoadedId] = useState<string | null>(null);
+  const loading = interviewId !== null && loadedId !== interviewId;
+  const [tier, setTier] = useState<CompanyTier | null>(null);
+  const [status, setStatus] = useState<InterviewStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<BusyKind>(null);
   const [draft, setDraft] = useState('');
@@ -84,7 +106,8 @@ export function useInterview(interviewId: string) {
   const [scrollTarget, setScrollTarget] = useState<string | null>(null);
   const busyRef = useRef(false);
 
-  const resultPath = resultPathOf(interviewId);
+  const id = interviewId ?? '';
+  const resultPath = resultPathOf(id);
 
   const applyDetail = useCallback(
     (detail: InterviewDetail): ChatQuestion[] | null => {
@@ -94,6 +117,8 @@ export function useInterview(interviewId: string) {
       }
       const next = toChatQuestions(detail);
       setQuestions(next);
+      setTier(detail.context.companyTier);
+      setStatus(detail.status);
       setLoadError(null);
       return next;
     },
@@ -103,15 +128,18 @@ export function useInterview(interviewId: string) {
   /** 서버 상세로 상태 재구성. 실패하면 토스트만 */
   const resync = useCallback(async (): Promise<ChatQuestion[] | null> => {
     try {
-      return applyDetail(await interviewApi.detail(interviewId));
+      return applyDetail(await interviewApi.detail(id));
     } catch (e) {
       setToast({ message: toUserMessage(e) });
       return null;
     }
-  }, [applyDetail, interviewId]);
+  }, [applyDetail, id]);
 
   // 진입 시 1회 로드 (새로고침 복구)
   useEffect(() => {
+    if (interviewId === null) {
+      return undefined;
+    }
     const controller = new AbortController();
     const cancelled = () => controller.signal.aborted;
     interviewApi
@@ -128,7 +156,7 @@ export function useInterview(interviewId: string) {
       })
       .finally(() => {
         if (!cancelled()) {
-          setLoading(false);
+          setLoadedId(interviewId);
         }
       });
     return () => controller.abort();
@@ -183,15 +211,15 @@ export function useInterview(interviewId: string) {
   );
 
   const sendAnswer = useCallback(
-    async (body: SubmitAnswerRequest): Promise<void> => {
+    async (body: SubmitAnswerRequest): Promise<AnswerOutcome | null> => {
       if (busyRef.current) {
-        return;
+        return null;
       }
       busyRef.current = true;
       setBusy('answer');
       setToast(null);
       try {
-        const res = await interviewApi.answer(interviewId, body);
+        const res = await interviewApi.answer(id, body);
         setQuestions((prev) => {
           const answered = prev.map((q) => (q.id === body.questionId ? { ...q, answer: body.answer } : q));
           const followUp = res.followUp;
@@ -211,49 +239,54 @@ export function useInterview(interviewId: string) {
           return [...answered.slice(0, index + 1), inserted, ...answered.slice(index + 1)];
         });
         setDraft('');
+        busyRef.current = false;
+        setBusy(null);
+        return { ok: true, questionId: body.questionId, answer: body.answer, followUp: res.followUp };
       } catch (e) {
         busyRef.current = false;
         setBusy(null);
         await handleError(e, { kind: 'answer', body });
-        return;
+        return { ok: false, questionId: body.questionId, error: e };
       }
-      busyRef.current = false;
-      setBusy(null);
     },
-    [handleError, interviewId],
+    [handleError, id],
   );
 
   /** 현재 질문에 답변 제출. text가 없으면 입력창 내용(draft) */
   const submitAnswer = useCallback(
-    (text?: string) => {
+    async (text?: string): Promise<AnswerOutcome | null> => {
       const answer = (text ?? draft).trim();
       if (!current || !answer) {
-        return;
+        return null;
       }
-      void sendAnswer({ questionId: current.id, answer });
+      return sendAnswer({ questionId: current.id, answer });
     },
     [current, draft, sendAnswer],
   );
 
-  const finish = useCallback(async (): Promise<void> => {
+  /** 면접 종료(평가). 성공하면 true */
+  const finish = useCallback(async (): Promise<boolean> => {
     if (busyRef.current) {
-      return;
+      return false;
     }
     busyRef.current = true;
     setBusy('finish');
     setToast(null);
     try {
-      await interviewApi.finish(interviewId);
-      navigate(resultPath);
+      await interviewApi.finish(id);
     } catch (e) {
       busyRef.current = false;
       setBusy(null);
       await handleError(e, { kind: 'finish' });
-      return;
+      return false;
     }
     busyRef.current = false;
     setBusy(null);
-  }, [handleError, interviewId, navigate, resultPath]);
+    if (afterFinish === 'navigate') {
+      navigate(resultPath);
+    }
+    return true;
+  }, [afterFinish, handleError, id, navigate, resultPath]);
 
   /** 토스트의 "다시 시도": 실패한 요청을 같은 본문으로 재전송 */
   const retry = useCallback(() => {
@@ -275,6 +308,8 @@ export function useInterview(interviewId: string) {
   return {
     loading,
     loadError,
+    tier,
+    status,
     questions,
     current,
     progress,

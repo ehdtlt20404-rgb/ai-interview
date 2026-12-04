@@ -17,7 +17,7 @@ export default function TownPage() {
   return <TownGame appearance={profile.profile.appearance} />;
 }
 
-/** 건물 문 앞에서 E/Space → 그 회사 규모로 면접 설정 화면 */
+/** 건물 문 앞에서 E/Space → 그 회사 면접실 (빠른 모드 /는 그대로) */
 function TownGame({ appearance }: { appearance: CharacterAppearance }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -31,7 +31,7 @@ function TownGame({ appearance }: { appearance: CharacterAppearance }) {
     }
     const game = new Phaser.Game(createTownGameConfig(container, from, appearance));
     const onEnter = ({ tier }: EnterBuildingPayload) => {
-      navigate(`/?tier=${encodeURIComponent(tier)}`);
+      navigate(`/room/new?tier=${encodeURIComponent(tier)}`);
     };
     EventBus.on(TOWN_EVENTS.enterBuilding, onEnter);
     return () => {

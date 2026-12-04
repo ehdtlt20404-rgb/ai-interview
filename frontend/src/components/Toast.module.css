@@ -15,6 +15,12 @@
   transform: translateX(-50%);
 }
 
+.top {
+  top: 72px;
+  bottom: auto;
+  z-index: 40;
+}
+
 .message {
   flex: 1;
 }

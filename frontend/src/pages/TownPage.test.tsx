@@ -46,7 +46,7 @@ describe('TownPage', () => {
     storeProfile();
   });
 
-  it('navigatesToSetupWithTierOnEnterBuilding', async () => {
+  it('townEnterNavigatesToRoomNew', async () => {
     renderTown();
     expect(mockGames).toHaveLength(1);
     const game = mockGames[0]!;
@@ -58,7 +58,8 @@ describe('TownPage', () => {
       EventBus.emit(TOWN_EVENTS.enterBuilding, { tier: 'SME' });
     });
 
-    await waitFor(() => expect(location()).toBe('/?tier=SME'));
+    // 면접실로 (빠른 모드 /?tier= 가 아님)
+    await waitFor(() => expect(location()).toBe('/room/new?tier=SME'));
     // 마을을 떠나면 게임 정리
     expect(game.destroy).toHaveBeenCalledWith(true);
   });

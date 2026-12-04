@@ -60,10 +60,13 @@ export class PreviewScene extends Phaser.Scene {
     const onMode = () => this.refresh();
     this.registry.events.on(`changedata-${REGISTRY_APPEARANCE}`, onAppearance);
     this.registry.events.on(`changedata-${REGISTRY_PREVIEW_MODE}`, onMode);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+    // game.destroy(true)는 SHUTDOWN 없이 DESTROY만 보내므로 둘 다에서 해제
+    const unsubscribe = () => {
       this.registry.events.off(`changedata-${REGISTRY_APPEARANCE}`, onAppearance);
       this.registry.events.off(`changedata-${REGISTRY_PREVIEW_MODE}`, onMode);
-    });
+    };
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
+    this.events.once(Phaser.Scenes.Events.DESTROY, unsubscribe);
 
     this.time.addEvent({
       delay: TURN_MS,

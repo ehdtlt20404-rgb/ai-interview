@@ -1,3 +1,4 @@
+import { fnv1a } from '../../lib/hash';
 import type { CharacterAppearance } from './CharacterAppearance';
 
 /** 스프라이트시트 한 칸 (캐릭터 높이 40px + 위쪽 여유·그림자) */
@@ -50,10 +51,5 @@ export const WALK_BOB = [1, 0, 1, 0] as const;
  */
 export function textureKeyOf(a: CharacterAppearance): string {
   const source = [a.skin, a.hairStyle, a.hairColor, a.outfit, a.accessory].join('|');
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < source.length; i++) {
-    hash ^= source.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return `char-${hash.toString(16).padStart(8, '0')}`;
+  return `char-${fnv1a(source).toString(16).padStart(8, '0')}`;
 }

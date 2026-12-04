@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { LIMITS } from '../api/types';
 import { useBeforeUnload } from '../hooks/useBeforeUnload';
 import { formatElapsed, useElapsedSeconds } from '../hooks/useElapsedSeconds';
-import { DONT_KNOW_TEXT, useInterview, type ChatQuestion } from '../hooks/useInterview';
+import { DONT_KNOW_TEXT, useInterviewSession, type ChatQuestion } from '../hooks/useInterviewSession';
 import { Toast } from './Toast';
 import { TypingText } from './TypingText';
 import { WaitingDots } from './WaitingDots';
@@ -54,7 +54,7 @@ export function InterviewChat({ interviewId }: { interviewId: string }) {
     clearScrollTarget,
     submitAnswer,
     finish,
-  } = useInterview(interviewId);
+  } = useInterviewSession(interviewId);
   const elapsed = useElapsedSeconds(current?.id ?? null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);

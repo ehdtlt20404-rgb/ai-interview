@@ -92,6 +92,7 @@ export function applyCharacterAnimations(sprite: Phaser.GameObjects.Sprite, text
 export function createNameLabel(scene: Phaser.Scene, name: string): Phaser.GameObjects.Text {
   return scene.add
     .text(0, 0, name, {
+      resolution: 2,
       fontFamily: 'sans-serif',
       fontSize: '12px',
       fontStyle: 'bold',

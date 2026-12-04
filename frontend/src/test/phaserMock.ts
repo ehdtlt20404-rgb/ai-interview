@@ -69,9 +69,10 @@ export const phaserModule = {
   Game,
   Events: { EventEmitter },
   Input: { Keyboard: { KeyCodes: {}, JustDown: () => false } },
-  Scenes: { Events: { POST_UPDATE: 'postupdate', SHUTDOWN: 'shutdown' } },
+  Scenes: { Events: { POST_UPDATE: 'postupdate', SHUTDOWN: 'shutdown', DESTROY: 'destroy' } },
 };
 
-/** 미리보기 게임(200×240)과 마을 게임(960×640) 구분 */
-export const townGames = () => mockGames.filter((g) => g.config.width === 960);
+/** 미리보기 게임(200×240)과 마을 게임 구분 (면접실도 960×640이라 마을은 spawn 값으로 구분) */
+export const townGames = () =>
+  mockGames.filter((g) => g.config.width === 960 && g.registry.values.has('spawnFrom'));
 export const previewGames = () => mockGames.filter((g) => g.config.width === 200);

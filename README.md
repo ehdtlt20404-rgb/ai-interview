@@ -325,7 +325,7 @@ frontend/src/
 ### 마을 (/town, Phaser 4.2.1)
 - 40×30 타일(32px) 맵을 960×640 화면으로, 카메라가 플레이어를 따라가고 맵 경계에서 멈춘다. 방향키·WASD 160px/s(대각선 정규화)
 - 건물 5개: 아래(스폰 근처) 스타트업·중소기업·SI/SM → 위 중견기업 → 맨 위 대기업. 문 칸은 충돌에서 빠져 있다
-- 문 중심 40px 안에서 말풍선 "[E] 들어가기 · {회사명}" → E/Space로 `/?tier={tier}` (설정 화면에 회사 규모가 미리 선택되고 "마을에서 선택됨" 표시, 변경 가능)
+- 문 중심 40px 안에서 말풍선 "[E] 들어가기 · {회사명}" → E/Space로 면접실 `/room/new?tier={tier}` (빠른 모드 `/`와 `/?tier=` 프리필은 그대로)
 - 결과 화면 "마을로 돌아가기" → `/town?from={tier}` → 그 건물 문 48px 아래에서 시작
 - 이미지 에셋 없음: BootScene이 Graphics로 텍스처 생성. phaser는 /town 지연 로딩 청크에만 들어간다
 - 개발 모드 콘솔: `[TOWN] spawn from= x= y=`, `[TOWN] near tier= dist=`, `[TOWN] enter tier=`
@@ -334,13 +334,27 @@ frontend/src/
 - [외형] 탭: 이름(1~10자, 머리 위 이름표), 피부색 4 / 헤어 4(짧은머리·단발·긴머리·까까머리) / 헤어색 6 / 옷색 8 / 소품 4(없음·안경·넥타이·후드), 랜덤. 왼쪽 미리보기는 Phaser 작은 인스턴스(200×240)로 회전·걷기·앉기(앞/뒤)
 - [이력서] 탭: 빠른 모드와 같은 `ApplicantFields` (경력·기술 스택·직무·면접관 말투·질문 수·AI 활용 질문·이력 요약). 회사 규모·회사명은 건물이 정함
 - 저장: localStorage `ai-interview.profile.v1` = { appearance, applicant }. 백엔드와 같은 제한으로 검증, 깨진 값은 항목별 기본값
-- /town은 저장된 프로필이 없으면 /character로. 건물에 들어가면 설정 화면에 회사 규모 + 이력서가 채워진다 (5-2에서 면접실로 교체 예정)
+- /town은 저장된 프로필이 없으면 /character로. 건물에 들어가면 면접실에서 회사 규모 + 저장된 이력서로 면접을 만든다
 - 캐릭터 프레임(32×48, 높이 40px·머리 24px): 4방향 × (idle 1 + walk 4) + sit-front + sit-back + 반응(nod, tilt) = 24. 텍스처 키 `char-{hash}` (같은 외형은 재사용)
 - 애니메이션(스프라이트 로컬): `walk-{dir}`(8fps), `idle-{dir}`, `sit-front`, `sit-back`, `react-nod`, `react-tilt`
 - 면접관 프리셋(`interviewerPresets.ts`): 박대표(스타트업)·김팀장(중소)·이부장(SI)·최실장(중견)·정상무(대기업)
 - 면접관 패널(`interviewerPanels.ts`, 5-2용): 스타트업·중소·SI 2명, 중견 3명, 대기업 4명. 역할 TECH / MANAGER / LEAD_EXEC / HR
   - 질문 카테고리별 담당: 기술 → TECH(없으면 MANAGER), 경험·상황 → MANAGER·LEAD_EXEC, AI활용 → TECH·MANAGER, 그 외(인성 등)·매칭 없음 → 패널 전원
 - 개발 모드 콘솔: `[CHAR] load ok= reason=`, `[CHAR] save name= hair= acc=`, `[CHAR] texture key= cached=`
+
+### 면접실 (/room)
+- `/room/new?tier=`: 인사("안녕하세요, {이름}님. 앉으세요.") → 서류 검토 중 → 면접 생성 → URL만 `/room/{id}`로 교체(장면 유지). 잘못된 tier → /town, 프로필 없음 → /character
+- `/room/{id}`: 새로고침하면 상세 API로 복구해 남은 질문부터 (인사 생략)
+- 화면(960×640): 위 40% 벽(창문 2·회사 간판), 책상(인원 × 150px) 뒤 면접관(앉은 앞모습 2배, 명패 "이름 · 역할"), 아래 의자에 내 캐릭터(뒷모습). 질문자가 아닌 면접관은 4~7초마다 메모
+- 말풍선: 화자 머리 위, 꼬리가 화자를 가리킴. 최대 폭 380px · 8줄(머리 위 공간이 모자라면 그만큼 줄임), 넘치면 "…" + [전체 보기](대화기록 열기). 태그는 카테고리 또는 꼬리질문. 30ms/글자로 타이핑, 화면 클릭·Enter로 즉시 완성. 내 답변은 앞 60자를 3초
+- 하단 입력: Enter 제출, Shift+Enter 줄바꿈, 2000자. [모르겠습니다]·[답변 제출]은 질문 타이핑이 끝난 뒤에만. 진행 "기본 질문 N / M · 꼬리질문 k개", 오른쪽 대화기록 패널
+- 상태: ENTERING → GREETING → LOADING → ASKING → WAITING_ANSWER → SUBMITTING → REACTING → (ASKING | FINISH_READY) → EVALUATING → DONE(결과 화면). 생성/복구 실패는 LOAD_FAILED([다시 시도])
+- 질문자 배정(`assignInterviewer`, 저장 안 함·결정적): 꼬리질문 → 부모 질문의 질문자 / 기본 질문 → 카테고리 규칙에 맞는 사람 중 `hash(질문id) % 인원`, 2명 이상이면 직전 질문자 연속 회피 / 맞는 사람이 없으면 전원
+- 반응: 답변 수준 L3·L4 끄덕임, L0·L1 갸웃, L2·없음 그대로. 답변 응답에 수준이 없어 답변 후 상세를 다시 읽는다(꼬리질문 답변은 분류하지 않아 생략)
+- 에러: 토스트(`toUserMessage`) + 면접관 말풍선 "잠시 문제가 생겼네요. 다시 시도해 주세요.", 입력은 그대로 두고 다시 답변 가능
+- [나가기]: 확인 모달 → `/town?from={tier}` (면접은 IN_PROGRESS로 이력에 남음)
+- 상태는 React가 갖고 Phaser는 이벤트(`room:say/think/react/player-say/skip-typing` → 씬, `room:ready/typing-done/open-history` → React)로 보여 주기만 한다. API 호출은 React에서만
+- 개발 모드 콘솔: `[ROOM] state from= to= event=`, `[ROOM] assign qid= category= speaker= reason=`, `[ROOM] react speaker= kind= level=`, `[ROOM] restore id= status= answered= total=`
 
 ## 개발 기록
 단계별 작업 내용과 문제·해결은 [docs/dev-log.md](docs/dev-log.md) 참고.
