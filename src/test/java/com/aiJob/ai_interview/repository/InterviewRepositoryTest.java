@@ -127,7 +127,7 @@ class InterviewRepositoryTest {
     @Test
     void flyway_schemaValidatesAgainstEntities() {
         // ddl-auto=validate로 컨텍스트가 떴다면 Flyway 스키마와 엔티티 매핑이 일치한다
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("4");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("5");
         llmCallLogRepository.save(LlmCallLog.of("iv-1", "start", "model", 10, 20, 300, 100, 0, true, false));
         assertThat(interviewRepository.findAllByOrderByCreatedAtDesc(PageRequest.of(0, 10))).isEmpty();
         assertThat(llmCallLogRepository.count()).isEqualTo(1);

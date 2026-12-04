@@ -13,6 +13,7 @@ import com.aiJob.ai_interview.dto.FinishResponse;
 import com.aiJob.ai_interview.dto.InterviewContext;
 import com.aiJob.ai_interview.dto.SubmitAnswerRequest;
 import com.aiJob.ai_interview.dto.SubmitAnswerResponse;
+import com.aiJob.ai_interview.dto.CompanyDomain;
 import com.aiJob.ai_interview.dto.CompanyTier;
 import com.aiJob.ai_interview.dto.query.InterviewDetail;
 import com.aiJob.ai_interview.dto.query.InterviewSummary;
@@ -34,13 +35,14 @@ public class InterviewController {
         this.queryService = queryService;
     }
 
-    /** 목록 (최신순). size 1~50, tier·pass 필터 선택 */
+    /** 목록 (최신순). size 1~50, tier·pass·domain 필터 선택 */
     @GetMapping
     public PageResponse<InterviewSummary> list(@RequestParam(name = "page", defaultValue = "0") int page,
                                                @RequestParam(name = "size", defaultValue = "10") int size,
                                                @RequestParam(name = "tier", required = false) CompanyTier tier,
-                                               @RequestParam(name = "pass", required = false) Boolean pass) {
-        return queryService.list(page, size, tier, pass);
+                                               @RequestParam(name = "pass", required = false) Boolean pass,
+                                               @RequestParam(name = "domain", required = false) CompanyDomain domain) {
+        return queryService.list(page, size, tier, pass, domain);
     }
 
     /** 상세: 컨텍스트 + 질문·답변·평가 + 결과 */

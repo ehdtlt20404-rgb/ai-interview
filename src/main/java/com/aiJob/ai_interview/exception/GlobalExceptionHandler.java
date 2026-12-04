@@ -71,6 +71,12 @@ public class GlobalExceptionHandler {
     static final String INTERVIEW_ALREADY_FINISHED = "INTERVIEW_ALREADY_FINISHED";
     static final String INTERVIEW_NOT_FINISHED = "INTERVIEW_NOT_FINISHED";
     static final String CONCURRENT_UPDATE = "CONCURRENT_UPDATE";
+    static final String COMPANY_NOT_FOUND = "COMPANY_NOT_FOUND";
+
+    @ExceptionHandler(CompanyNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleCompanyNotFound(CompanyNotFoundException e, HttpServletRequest req) {
+        return clientError(HttpStatus.NOT_FOUND, COMPANY_NOT_FOUND, "회사를 찾을 수 없습니다", e, req);
+    }
 
     @ExceptionHandler(InterviewNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleInterviewNotFound(InterviewNotFoundException e, HttpServletRequest req) {

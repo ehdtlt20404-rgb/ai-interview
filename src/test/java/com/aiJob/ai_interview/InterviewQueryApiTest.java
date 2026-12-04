@@ -386,4 +386,41 @@ class InterviewQueryApiTest {
         getJson("/api/stats/interviews?days=366").andExpect(status().isBadRequest());
         getJson("/api/stats/interviews?days=0").andExpect(status().isBadRequest());
     }
+
+    // ===== 분야 필터 (5-1d) =====
+
+    private String saveWithCompany(String companyId, LocalDateTime createdAt) {
+        String id = tx.execute(status -> {
+            InterviewContext base = ctx(CompanyTier.SME);
+            Interview i = Interview.create(companyId == null ? base : base.withCompany(companyId, CompanyTier.SME, "회사"));
+            i.addQuestion("q1", "기술", "질문1", "의도1");
+            return interviewRepository.save(i).getId();
+        });
+        jdbc.update("UPDATE interview SET created_at = ? WHERE id = ?", Timestamp.valueOf(createdAt), id);
+        return id;
+    }
+
+    @Test
+    void historyFiltersByDomain() throws Exception {
+        String chip = saveWithCompany("embedded-sme", hoursAgo(3));
+        String core = saveWithCompany("embedded-large", hoursAgo(2));
+        saveWithCompany("data-ai-sme", hoursAgo(1));
+        saveWithCompany(null, hoursAgo(4)); // 빠른 모드
+
+        getJson("/api/interviews?domain=EMBEDDED")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(core))
+                .andExpect(jsonPath("$.content[1].id").value(chip))
+                .andExpect(jsonPath("$.content[0].companyId").value("embedded-large"))
+                .andExpect(jsonPath("$.content[0].domain").value("EMBEDDED"));
+        getJson("/api/interviews?domain=GAME").andExpect(jsonPath("$.totalElements").value(0));
+        getJson("/api/interviews?domain=EMBEDDED&tier=LARGE").andExpect(jsonPath("$.totalElements").value(0));
+        getJson("/api/interviews").andExpect(jsonPath("$.totalElements").value(4))
+                .andExpect(jsonPath("$.content[3].domain").isEmpty());
+        getJson("/api/interviews?domain=COBOL").andExpect(status().isBadRequest());
+        getJson("/api/interviews/" + chip)
+                .andExpect(jsonPath("$.context.companyId").value("embedded-sme"))
+                .andExpect(jsonPath("$.context.domain").value("EMBEDDED"));
+    }
 }

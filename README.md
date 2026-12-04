@@ -72,17 +72,20 @@ curl.exe -s -X POST "http://localhost:8080/api/dev/interviews/{interviewId}/re-e
 
 | 메서드 | 경로 | 응답 |
 |---|---|---|
-| GET | `/api/interviews?page=0&size=10&tier=SME&pass=true` | `{content[{id, companyTier, companyName, career, role, status, total, pass, createdAt}], page, size, totalElements, totalPages}` |
+| GET | `/api/interviews?page=0&size=10&tier=SME&pass=true&domain=EMBEDDED` | `{content[{id, companyTier, companyName, career, role, status, total, pass, createdAt, companyId, domain}], page, size, totalElements, totalPages}` |
+| GET | `/api/companies?domain=&tier=` | 회사 카탈로그 목록 `[{id, name, domain, domainLabel, tier, tierLabel, role, requiredSkills, requirements, preferred, description}]` |
+| GET | `/api/companies/{id}` | 회사 1곳. 없으면 404 `COMPANY_NOT_FOUND` |
 | GET | `/api/interviews/{id}` | `{id, status, createdAt, finishedAt, passScore, context{...}, questions[...], result}` |
 | GET | `/api/stats/llm?days=7` | `{days, from, rows[{date, op, calls, inTok, outTok, avgMs, failures, truncated}]}` |
 | GET | `/api/stats/interviews?days=30` | `{days, from, tiers[{tier, interviews, finished, avgTotal, passRate, avgFollowUps, classifiedAnswers, levelDistribution{L0..L4}}]}` |
 
 - 목록
-  - 최신순(createdAt desc, 같으면 id desc)이고, `tier`·`pass`는 선택 필터다
+  - 최신순(createdAt desc, 같으면 id desc)이고, `tier`·`pass`·`domain`은 선택 필터다
+  - `domain`은 카탈로그 회사로 본 면접만 거른다 (빠른 모드 면접은 `companyId`·`domain`이 null)
   - `page` ≥ 0, `size` 1~50(기본 10). 범위 밖이면 400
   - resume와 답변 본문은 넣지 않는다. 필요한 컬럼만 JPQL 프로젝션으로 읽는다
 - 상세
-  - `context`: role, jobFamily, companyTier, skills, companyName, career, type, level, count, includeAiQuestion
+  - `context`: role, jobFamily, companyTier, skills, companyName, career, type, level, count, includeAiQuestion, companyId, domain
   - `questions`: seq순이고 꼬리질문을 포함한다. 항목은 id, seq, category, question, intent, follow, parentId, answer, answeredAt, answerLevel, answerGap, score, feedback, better
   - `result`(total, pass, summary, strengths, weaknesses)는 FINISHED일 때만 채운다. 평가 전 문항의 score/feedback/better는 null이다
   - 면접과 질문을 fetch join 쿼리 1번으로 읽는다 (N+1 없음, Hibernate Statistics로 테스트)
@@ -102,22 +105,32 @@ curl.exe -s -X POST "http://localhost:8080/api/dev/interviews/{interviewId}/re-e
 |---|---|---|---|
 | role | O | 1~50자 | 지원 직무 |
 | jobFamily | - | `IT` (생략 시 IT) | 직군. 프롬프트 폴더 `prompts/{jobFamily}/` 선택 |
-| companyTier | O | `STARTUP` 스타트업 / `SME` 중소기업 / `SI` SI/SM / `MID` 중견기업 / `LARGE` 대기업·IT대기업 | 질문 비율·깊이와 평가 기준 |
+| companyTier | △ | `STARTUP` 스타트업 / `SME` 중소기업 / `SI` SI/SM / `MID` 중견기업 / `LARGE` 대기업·IT대기업 | 질문 비율·깊이와 평가 기준 |
 | career | O | `NEW` / `Y1_3` / `Y3_5` / `Y5_10` / `Y10_PLUS` | 경력 |
 | type | O | `MIX` / `TECH` / `PERSONA` | 질문 유형 구성 |
 | level | O | `NORMAL` / `STRICT` / `PRESSURE` | **면접관 말투만** (질문 깊이·평가 기준에는 영향 없음) |
 | count | O | 3~10 | 기본 질문 수 (AI활용 질문 포함) |
 | skills | O | 1~10개, 각 1~30자 | 직군 공통 역량 키워드. IT는 기술 스택 (예: Java, Spring MVC, JSP, MyBatis, Oracle) |
 | companyName | - | ≤30자 | 지원동기 질문에 사용 |
+| companyId | - | ≤50자, 카탈로그 id (예: `embedded-sme`) | 있으면 tier·회사명·채용공고를 카탈로그에서 정한다 (요청의 companyTier·companyName은 무시). 없는 id면 404 |
 | includeAiQuestion | - | boolean (생략 시 true) | true면 질문 중 정확히 1개가 category `AI활용` |
 | resume | - | ≤2000자 | 이력·포트폴리오 요약 |
 
+- companyTier(△)는 companyId가 없을 때만 필수다 (빠른 모드는 기존 그대로)
+- companyId가 있으면 채용공고를 `<posting>` 태그로 질문 생성 프롬프트에 넣는다. 질문의 60% 이상을 필수 스택·필수 요건에서 내고, 지원자 skills와 필수 스택이 하나도 겹치지 않으면 필수 스택 학습 경험 질문을 1개 넣는다. 공고 내용도 사용자 입력과 같은 태그 이스케이프를 거친다
 - 질문 깊이는 **companyTier × career**로 정한다 (예: 중소기업 1~3년차는 정의·사용 경험 수준, 대기업은 트레이드오프·설계 근거)
 - 기술 질문은 skills 범위와 일반 CS 기초에서만 한다. skills에 없는 기술은 resume에 있을 때만 이력 검증 질문으로 허용
 - 질문 category: `기술` / `인성` / `경험` / `상황` / `AI활용` (그 외 값은 `기타`로 바뀜)
 - 평가 기준도 해당 회사 유형·경력의 실제 합격 수준을 따른다 (중소기업 신입에게 대기업 수준을 요구하지 않음)
 
 입력 제한 (위반 시 400 `INVALID_INPUT`): 위 표 + questionId 1~20자, answer 1~2000자
+
+### 회사 카탈로그 (`src/main/resources/companies/IT.json`)
+
+- 가상 회사 26곳: 7개 분야(웹 백엔드·웹 프론트엔드·데이터·AI·임베디드·시스템·게임·모바일·인프라·DevOps) × 중소·중견·대기업 + 스타트업 3 + SI/SM 2. 실존 기업명은 쓰지 않는다
+- 회사마다 id, name, domain, tier, role, requiredSkills(3~5), requirements(3~4), preferred(2~3), description
+- DB 테이블이 아니라 시작할 때 읽는 파일이다. id 형식·중복, 필수 필드, enum, 목록 개수를 검증하고 실패하면 기동이 멈춘다. 로그 `[CATALOG] loaded count= domains=`
+- 스택 일치: 대소문자 무시, 같은 이름이거나 한쪽이 "다른 쪽 + 공백"으로 시작하면 일치 (Spring ↔ Spring Boot 일치, C ↔ C++ 불일치). 프론트 일치도 표시와 같은 규칙
 
 ## 꼬리질문 정책
 LLM은 꼬리질문 여부를 정하지 않고 **답변 수준만 분류**한다 (`{"level","gap","followUpCandidate","intent"}`). 꼬리질문 여부는 회사 유형별 정책 표(`interview.follow-up.policy`)로 서버가 정한다.

@@ -23,6 +23,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +44,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.aiJob.ai_interview.dto.CompanyTier;
 import com.aiJob.ai_interview.domain.AnswerLevel;
 import com.aiJob.ai_interview.domain.Interview;
 import com.aiJob.ai_interview.domain.InterviewQuestion;
@@ -659,5 +661,73 @@ class InterviewApiTest {
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
         verifyLlmCalls("finish", 0);
         verifyLlmCalls("reevaluate", 0);
+    }
+
+    // ===== 회사 카탈로그 (5-1d) =====
+
+    private String startUserPrompt() {
+        ArgumentCaptor<String> user = ArgumentCaptor.forClass(String.class);
+        verify(llm).call(eq("start"), anyString(), anyInt(), anyString(), user.capture(), anyInt());
+        return user.getValue();
+    }
+
+    @Test
+    void startWithCompanyIdOverridesTierAndName() throws Exception {
+        stubLlm("start", startJson(3));
+        // 요청의 tier·회사명은 무시하고 카탈로그(임베디드 SME 칩앤보드)를 따른다
+        String body = """
+                {"role":"펌웨어 개발자","companyTier":"LARGE","companyName":"가짜회사","companyId":"embedded-sme","skills":["Java"],"includeAiQuestion":false,"career":"NEW","type":"TECH","level":"NORMAL","count":3}
+                """;
+        String res = mockMvc.perform(post("/api/interviews").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        Interview saved = load(JsonPath.read(res, "$.interviewId"));
+        assertThat(saved.getCompanyTier()).isEqualTo(CompanyTier.SME);
+        assertThat(saved.getCompanyName()).isEqualTo("칩앤보드");
+        assertThat(saved.getCompanyId()).isEqualTo("embedded-sme");
+        String user = startUserPrompt();
+        assertThat(user).contains("<posting>", "필수 스택(requiredSkills): C, C++, RTOS", "</posting>",
+                "지원 회사명: 칩앤보드", "회사 유형: 중소기업");
+        assertThat(user).doesNotContain("가짜회사");
+    }
+
+    @Test
+    void startWithCompanyIdNeedsNoTier() throws Exception {
+        stubLlm("start", startJson(3));
+        String body = """
+                {"role":"데이터 엔지니어","companyId":"data-ai-large","skills":["Python"],"includeAiQuestion":false,"career":"NEW","type":"TECH","level":"NORMAL","count":3}
+                """;
+        mockMvc.perform(post("/api/interviews").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk());
+        // tier도 companyId도 없으면 400
+        String noTier = """
+                {"role":"데이터 엔지니어","skills":["Python"],"career":"NEW","type":"TECH","level":"NORMAL","count":3}
+                """;
+        mockMvc.perform(post("/api/interviews").contentType(MediaType.APPLICATION_JSON).content(noTier))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void startWithUnknownCompanyIdReturns404WithoutLlmCall() throws Exception {
+        String body = """
+                {"role":"개발자","companyTier":"SME","companyId":"no-such","skills":["Java"],"career":"NEW","type":"TECH","level":"NORMAL","count":3}
+                """;
+        mockMvc.perform(post("/api/interviews").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("COMPANY_NOT_FOUND"));
+        verifyLlmCalls("start", 0);
+        assertThat(interviewRepository.count()).isZero();
+    }
+
+    @Test
+    void startWithoutCompanyIdKeepsLegacyBehavior() throws Exception {
+        String id = createInterview(3);
+
+        Interview saved = load(id);
+        assertThat(saved.getCompanyTier()).isEqualTo(CompanyTier.SME);
+        assertThat(saved.getCompanyId()).isNull();
+        assertThat(saved.getCompanyName()).isNull();
+        assertThat(startUserPrompt()).doesNotContain("<posting>");
     }
 }

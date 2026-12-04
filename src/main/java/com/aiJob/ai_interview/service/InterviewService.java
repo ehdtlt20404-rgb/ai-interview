@@ -11,6 +11,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.aiJob.ai_interview.catalog.Company;
+import com.aiJob.ai_interview.catalog.CompanyCatalog;
 import com.aiJob.ai_interview.config.InterviewProperties;
 import com.aiJob.ai_interview.config.LlmProperties;
 import com.aiJob.ai_interview.domain.AnswerLevel;
@@ -74,11 +76,12 @@ public class InterviewService {
     private final InterviewRepository interviewRepository;
     private final TransactionTemplate tx;
     private final FollowUpPolicy followUpPolicy;
+    private final CompanyCatalog companyCatalog;
 
     public InterviewService(LlmJsonCaller llmJsonCaller, PromptFactory promptFactory,
                             LlmProperties llmProperties, InterviewProperties interviewProperties,
                             InterviewRepository interviewRepository, TransactionTemplate transactionTemplate,
-                            FollowUpPolicy followUpPolicy) {
+                            FollowUpPolicy followUpPolicy, CompanyCatalog companyCatalog) {
         this.llmJsonCaller = llmJsonCaller;
         this.promptFactory = promptFactory;
         this.llmProperties = llmProperties;
@@ -86,15 +89,26 @@ public class InterviewService {
         this.interviewRepository = interviewRepository;
         this.tx = transactionTemplate;
         this.followUpPolicy = followUpPolicy;
+        this.companyCatalog = companyCatalog;
     }
 
     // ===== start =====
 
-    public CreateInterviewResponse start(InterviewContext ctx) {
+    /**
+     * companyId가 있으면 카탈로그 회사의 tier·회사명으로 덮어쓰고(요청 값 무시) 채용공고를 프롬프트에 넣는다.
+     * 없으면 요청 값 그대로 (빠른 모드).
+     */
+    public CreateInterviewResponse start(InterviewContext request) {
+        Company posting = request.companyId() == null ? null : companyCatalog.get(request.companyId());
+        InterviewContext ctx = posting == null
+                ? request
+                : request.withCompany(posting.id(), posting.tier(), posting.name());
+        log.info("[INTERVIEW] start companyId={} tier={} domain={}", ctx.companyId(), ctx.companyTier(),
+                posting == null ? null : posting.domain());
         Interview interview = Interview.create(ctx);
 
         // 트랜잭션 밖에서 LLM 호출 → 성공한 경우에만 저장
-        StartPrompt prompt = promptFactory.startPrompt(ctx);
+        StartPrompt prompt = promptFactory.startPrompt(ctx, posting);
         LlmStartResult result = LlmCallContext.withInterview(interview.getId(), () -> llmJsonCaller.callForJson(
                 "start", llmProperties.quickModel(),
                 llmProperties.maxTokens().start(), llmProperties.maxTokensCap().start(), prompt.system(), prompt.user(),

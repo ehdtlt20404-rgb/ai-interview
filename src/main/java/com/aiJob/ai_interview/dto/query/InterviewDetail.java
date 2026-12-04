@@ -6,6 +6,7 @@ import java.util.List;
 import com.aiJob.ai_interview.domain.AnswerLevel;
 import com.aiJob.ai_interview.domain.InterviewStatus;
 import com.aiJob.ai_interview.dto.Career;
+import com.aiJob.ai_interview.dto.CompanyDomain;
 import com.aiJob.ai_interview.dto.CompanyTier;
 import com.aiJob.ai_interview.dto.InterviewType;
 import com.aiJob.ai_interview.dto.JobFamily;
@@ -37,7 +38,9 @@ public record InterviewDetail(
             InterviewType type,
             Level level,
             int count,
-            boolean includeAiQuestion
+            boolean includeAiQuestion,
+            String companyId,
+            CompanyDomain domain
     ) {
     }
 

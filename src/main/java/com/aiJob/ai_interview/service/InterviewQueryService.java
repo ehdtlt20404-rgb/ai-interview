@@ -11,11 +11,13 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.aiJob.ai_interview.catalog.CompanyCatalog;
 import com.aiJob.ai_interview.config.InterviewProperties;
 import com.aiJob.ai_interview.domain.AnswerLevel;
 import com.aiJob.ai_interview.domain.Interview;
 import com.aiJob.ai_interview.domain.InterviewQuestion;
 import com.aiJob.ai_interview.domain.InterviewStatus;
+import com.aiJob.ai_interview.dto.CompanyDomain;
 import com.aiJob.ai_interview.dto.CompanyTier;
 import com.aiJob.ai_interview.dto.query.InterviewDetail;
 import com.aiJob.ai_interview.dto.query.InterviewStats;
@@ -35,28 +37,41 @@ public class InterviewQueryService {
     static final int MAX_PAGE_SIZE = 50;
     static final int MAX_LLM_STATS_DAYS = 90;
     static final int MAX_INTERVIEW_STATS_DAYS = 365;
+    /** domain 필터가 없을 때 IN 절에 넣는 자리표시 (filterCompany=false라 쓰이지 않음) */
+    static final List<String> NO_COMPANY_FILTER = List.of("");
 
     private final InterviewRepository interviewRepository;
     private final LlmCallLogRepository llmCallLogRepository;
     private final InterviewProperties interviewProperties;
+    private final CompanyCatalog companyCatalog;
 
     public InterviewQueryService(InterviewRepository interviewRepository, LlmCallLogRepository llmCallLogRepository,
-                                 InterviewProperties interviewProperties) {
+                                 InterviewProperties interviewProperties, CompanyCatalog companyCatalog) {
         this.interviewRepository = interviewRepository;
         this.llmCallLogRepository = llmCallLogRepository;
         this.interviewProperties = interviewProperties;
+        this.companyCatalog = companyCatalog;
     }
 
     // ===== 목록 =====
 
     public PageResponse<InterviewSummary> list(int page, int size, CompanyTier tier, Boolean pass) {
+        return list(page, size, tier, pass, null);
+    }
+
+    /** domain: 카탈로그 회사로 본 면접 중 그 분야만 (빠른 모드 면접은 제외) */
+    public PageResponse<InterviewSummary> list(int page, int size, CompanyTier tier, Boolean pass,
+                                               CompanyDomain domain) {
         if (page < 0) {
             throw new InvalidQueryException("page는 0 이상이어야 합니다");
         }
         if (size < 1 || size > MAX_PAGE_SIZE) {
             throw new InvalidQueryException("size는 1~" + MAX_PAGE_SIZE + " 사이여야 합니다");
         }
-        return PageResponse.of(interviewRepository.findSummaries(tier, pass, PageRequest.of(page, size)));
+        List<String> companyIds = domain == null ? NO_COMPANY_FILTER : companyCatalog.idsOf(domain);
+        return PageResponse.of(interviewRepository
+                .findSummaries(tier, pass, domain != null, companyIds, PageRequest.of(page, size))
+                .map(s -> s.withDomain(companyCatalog.domainOf(s.companyId()))));
     }
 
     // ===== 상세 =====
@@ -67,7 +82,8 @@ public class InterviewQueryService {
                 .orElseThrow(() -> new InterviewNotFoundException("면접을 찾을 수 없습니다"));
         InterviewDetail.Context context = new InterviewDetail.Context(i.getRole(), i.getJobFamily(),
                 i.getCompanyTier(), i.getSkills(), i.getCompanyName(), i.getCareer(), i.getInterviewType(),
-                i.getLevel(), i.getQuestionCount(), i.isIncludeAiQuestion());
+                i.getLevel(), i.getQuestionCount(), i.isIncludeAiQuestion(), i.getCompanyId(),
+                companyCatalog.domainOf(i.getCompanyId()));
         List<InterviewDetail.QuestionDetail> questions = i.getQuestions().stream()
                 .map(InterviewQueryService::toQuestionDetail)
                 .toList();

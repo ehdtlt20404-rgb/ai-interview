@@ -542,3 +542,19 @@
   - 안경알을 밝은 색으로 채우고 테는 윗선만
   - 실제 브라우저 확인: 5개 건물 모두 문 앞 E → /room/new?tier=, 가로등·분수 충돌, 대기업 지붕 뒤로 지나가면 하반신 가림, NPC 5명 인도 걷기, 면접실·캐릭터 미리보기 새 해상도 정상
 
+
+## STEP 5-1d (A·B) - 회사 카탈로그 26곳과 채용공고 반영 API (2026-12-04)
+- 한 일:
+  - `companies/IT.json`: 7개 분야 × 중소·중견·대기업 21곳 + 스타트업 3 + SI/SM 2 = 26곳 (가상 이름). tier별 요건 톤(중소: 기본기·실무, 중견: 설계 근거·성능, 대기업: 원리·대규모·트레이드오프, 스타트업: 빠른 실행, SI: 요구사항·문서·레거시)
+  - `CompanyCatalog`: 시작 시 로드 + 검증(id 형식·중복, 필수 필드, enum, 목록 개수). 실패하면 기동 실패. `[CATALOG] loaded count=26 domains=[...]`
+  - `GET /api/companies?domain=&tier=`, `GET /api/companies/{id}`(없으면 404 `COMPANY_NOT_FOUND`)
+  - `POST /api/interviews`에 `companyId`(선택): 있으면 카탈로그 tier·회사명으로 덮어쓰고 companyTier 생략 가능, 없으면 기존 동작. `[INTERVIEW] start companyId= tier= domain=`
+  - 질문 생성 프롬프트: `<posting>` 블록(직무·필수 스택·필수 요건·우대) + 60% 이상 공고 출제 지시 + 스택이 안 겹치면 학습 경험 질문 1개(서버가 일치 여부 계산). 공고도 `escapeTag` 통과
+  - V5: `interview.company_id VARCHAR(50) NULL`. 상세·목록에 companyId·domain(카탈로그에서 계산), 목록 `?domain=` 필터
+  - 테스트: catalogLoadsTwentySixCompanies, catalogRejectsDuplicateId, getCompanyReturns404WhenMissing, startWithCompanyIdOverridesTierAndName, startWithoutCompanyIdKeepsLegacyBehavior, promptIncludesEscapedPostingBlock, historyFiltersByDomain + 필드 검증·스택 일치·tier 생략·없는 id·겹침 시 학습 질문 생략
+- 문제/발견:
+  - 사용자가 띄운 기존 서버(8080)가 H2 파일을 잡고 있어 bootRun이 "Database may be already in use"로 실패. 파일 복사도 잠김
+  - domain은 DB 컬럼이 아니라 빈 IN 목록 문제를 피해야 함
+- 해결:
+  - 기존 서버는 건드리지 않고 8081 + 임시 DB로 기동 확인 (V1~V5 적용, 카탈로그 로그, 단건·404·domain 필터 응답 확인 후 종료)
+  - 목록 쿼리에 `filterCompany` 플래그 + 분야의 회사 id 목록으로 거르고, 응답 domain은 카탈로그에서 채움

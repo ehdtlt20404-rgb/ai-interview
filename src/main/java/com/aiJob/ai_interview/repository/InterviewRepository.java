@@ -34,22 +34,28 @@ public interface InterviewRepository extends JpaRepository<Interview, String> {
 
     // ===== 조회·통계 (2-3) =====
 
-    /** 목록: 필요한 컬럼만 프로젝션 (resume·답변 본문은 읽지 않음). tier·pass는 null이면 필터 없음 */
+    /**
+     * 목록: 필요한 컬럼만 프로젝션 (resume·답변 본문은 읽지 않음). tier·pass는 null이면 필터 없음.
+     * filterCompany=true면 companyIds(분야에 속한 카탈로그 회사)로 거른다 (빈 IN 목록을 피하려고 플래그를 따로 받는다).
+     */
     @Query(value = """
             select new com.aiJob.ai_interview.dto.query.InterviewSummary(
-                i.id, i.companyTier, i.companyName, i.career, i.role, i.status, i.total, i.pass, i.createdAt)
+                i.id, i.companyTier, i.companyName, i.career, i.role, i.status, i.total, i.pass, i.createdAt, i.companyId)
             from Interview i
             where (:tier is null or i.companyTier = :tier)
               and (:pass is null or i.pass = :pass)
+              and (:filterCompany = false or i.companyId in :companyIds)
             order by i.createdAt desc, i.id desc
             """,
             countQuery = """
             select count(i) from Interview i
             where (:tier is null or i.companyTier = :tier)
               and (:pass is null or i.pass = :pass)
+              and (:filterCompany = false or i.companyId in :companyIds)
             """)
     Page<InterviewSummary> findSummaries(@Param("tier") CompanyTier tier, @Param("pass") Boolean pass,
-                                         Pageable pageable);
+                                         @Param("filterCompany") boolean filterCompany,
+                                         @Param("companyIds") List<String> companyIds, Pageable pageable);
 
     /** tier별 [tier, 면접 수, FINISHED 수, FINISHED 평균 total, FINISHED 합격 수] */
     @Query("""

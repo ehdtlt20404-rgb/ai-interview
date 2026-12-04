@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.aiJob.ai_interview.catalog.CompanyCatalog;
 import com.aiJob.ai_interview.config.InterviewProperties;
 import com.aiJob.ai_interview.config.LlmProperties;
 import com.aiJob.ai_interview.dto.FinishResponse;
@@ -36,7 +37,8 @@ class InterviewServiceTest {
         LlmProperties llm = new LlmProperties("dummy", "quick-m", "eval-m",
                 new LlmProperties.OpTokens(3000, 800, 6000), new LlmProperties.OpTokens(4500, 1200, 9000));
         service = new InterviewService(mock(LlmJsonCaller.class), new PromptFactory(new PromptTemplates()), llm,
-                new InterviewProperties(70, java.time.Duration.ofMinutes(3)), mock(InterviewRepository.class), mock(TransactionTemplate.class), mock(FollowUpPolicy.class));
+                new InterviewProperties(70, java.time.Duration.ofMinutes(3)), mock(InterviewRepository.class), mock(TransactionTemplate.class), mock(FollowUpPolicy.class),
+                mock(CompanyCatalog.class));
     }
 
     // ===== start =====

@@ -62,6 +62,10 @@ public class Interview {
     @Column(length = 30)
     private String companyName;
 
+    /** 회사 카탈로그 id (빠른 모드면 null) */
+    @Column(length = 50)
+    private String companyId;
+
     @Column(nullable = false)
     private boolean includeAiQuestion;
 
@@ -131,6 +135,7 @@ public class Interview {
         interview.questionCount = ctx.count();
         interview.skills = ctx.skills() == null ? new ArrayList<>() : new ArrayList<>(ctx.skills());
         interview.companyName = ctx.companyName();
+        interview.companyId = ctx.companyId();
         interview.includeAiQuestion = ctx.aiQuestionEnabled();
         interview.resume = ctx.resume();
         interview.status = InterviewStatus.IN_PROGRESS;
@@ -149,7 +154,7 @@ public class Interview {
     /** DB에 저장된 값으로 면접 설정을 다시 만든다 (프롬프트 입력용) */
     public InterviewContext toContext() {
         return new InterviewContext(role, jobFamily, companyTier, career, interviewType, level, questionCount,
-                List.copyOf(skills), companyName, includeAiQuestion, resume);
+                List.copyOf(skills), companyName, includeAiQuestion, resume, companyId);
     }
 
     public List<String> getStrengths() {
