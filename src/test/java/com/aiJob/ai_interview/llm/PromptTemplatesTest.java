@@ -17,9 +17,9 @@ class PromptTemplatesTest {
     @Test
     void promptFiles_existForEveryJobFamily() throws IOException {
         assertThat(PromptTemplates.requiredFiles())
-                .hasSize(CompanyTier.values().length + 3)
+                .hasSize(CompanyTier.values().length + 4)
                 .contains("tier/STARTUP.md", "tier/SME.md", "tier/SI.md", "tier/MID.md", "tier/LARGE.md",
-                        "career.md", "ai-questions.md", "rubric.md");
+                        "career.md", "ai-questions.md", "rubric.md", "answer-level.md");
         for (JobFamily family : JobFamily.values()) {
             for (String file : PromptTemplates.requiredFiles()) {
                 ClassPathResource resource = new ClassPathResource(PromptTemplates.path(family, file));
@@ -28,6 +28,16 @@ class PromptTemplatesTest {
                     assertThat(new String(in.readAllBytes(), StandardCharsets.UTF_8)).as(resource.getPath()).isNotBlank();
                 }
             }
+        }
+    }
+
+    @Test
+    void answerLevelFile_exists() {
+        PromptTemplates templates = new PromptTemplates();
+
+        for (JobFamily family : JobFamily.values()) {
+            assertThat(new ClassPathResource(PromptTemplates.path(family, "answer-level.md")).exists()).isTrue();
+            assertThat(templates.answerLevel(family)).contains("L0", "L1", "L2", "L3", "L4");
         }
     }
 

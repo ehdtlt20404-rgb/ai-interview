@@ -17,6 +17,28 @@ interview:
   pass-score: 70
   # EVALUATING이 이 시간보다 오래되면(서버 중단 등) finish 재호출로 재평가 허용
   evaluating-timeout: 3m
+  # 회사 유형별 꼬리질문 정책. LLM은 답변 수준(L0~L4)만 분류하고 여기 표로 꼬리질문 여부를 정한다
+  #   max: 면접당 꼬리질문 최대 개수 (-1 = 기본 질문 수)
+  #   levels: 꼬리질문 대상 답변 수준 (L0은 항상 제외)
+  #   l4-probe-rate: levels에 L4가 없을 때 L4 답변을 이 확률로 한 번 더 검증
+  follow-up:
+    policy:
+      SME:
+        max: 1
+        levels: [L1]
+      SI:
+        max: 1
+        levels: [L1]
+      STARTUP:
+        max: 2
+        levels: [L1, L2]
+      MID:
+        max: -1
+        levels: [L1, L2, L3]
+      LARGE:
+        max: -1
+        levels: [L1, L2, L3]
+        l4-probe-rate: 0.5
   llm:
     # 키는 환경변수로만 주입. 미설정/미해석 시 LlmProperties에서 기동 실패 처리
     api-key: ${ANTHROPIC_API_KEY}

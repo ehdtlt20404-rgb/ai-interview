@@ -3,6 +3,8 @@ package com.aiJob.ai_interview.domain;
 import com.aiJob.ai_interview.exception.AlreadyAnsweredException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -57,6 +59,14 @@ public class InterviewQuestion {
 
     private LocalDateTime answeredAt;
 
+    /** LLM이 분류한 답변 수준 (서버 필터에 걸린 짧은·회피 답변은 L0, 꼬리질문 답변은 분류 안 함) */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 2)
+    private AnswerLevel answerLevel;
+
+    @Column(length = 200)
+    private String answerGap;
+
     private Integer score;
 
     @Column(columnDefinition = "TEXT")
@@ -87,6 +97,11 @@ public class InterviewQuestion {
         }
         this.answer = text;
         this.answeredAt = at;
+    }
+
+    void assess(AnswerLevel level, String gap) {
+        this.answerLevel = level;
+        this.answerGap = gap == null ? null : (gap.length() > 200 ? gap.substring(0, 200) : gap);
     }
 
     void shiftSeq() {

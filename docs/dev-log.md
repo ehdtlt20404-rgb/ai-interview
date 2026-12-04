@@ -283,3 +283,35 @@
   - V3에서 skills는 nullable TEXT로 추가 후 `UPDATE ... SET skills='[]'`로 채움 (컨버터는 NULL을 빈 리스트로 읽음)
   - 질문 수준 비교는 사용자가 실제 API로 SME+Y1_3 / LARGE+Y3_5를 1회씩 실행해 test-results.md 섹션 8에 기록 예정
   - bootRun(18080, dummy 키): V3 마이그레이션 적용, skills 빈 배열 → 400 `skills: 크기가 1에서 10 사이여야 합니다`, `-Auto -StartFile start-sme.json` → 502 `LLM_API_ERROR` 한글 정상 출력
+
+## STEP V4 - 답변 수준 분류(L0~L4) + 회사 규모별 꼬리질문 정책 (2026-12-04)
+- 배경:
+  - 기존: Haiku가 "모호하면 꼬리질문"을 문장 기준으로 판단 → 기준이 모호하고 회사 규모 차이가 반영 안 됨 (실제로 중소는 꼬리질문이 거의 없고, 중견·대기업은 거의 항상 있음)
+  - 변경: LLM은 답변 수준만 분류, 꼬리질문 여부는 서버 정책 표로 결정 (설명 가능·테스트 가능)
+- 한 일:
+  - `prompts/IT/answer-level.md`: 기술 / 인성·경험·상황 질문별 L0~L4 기준 + 판정 원칙(애매하면 낮은 쪽, 길이·말투가 아니라 내용으로). `PromptTemplates` 필수 파일에 추가
+  - answer LLM 응답 `{"level","gap","followUpCandidate","intent"}`(`LlmAnswerAssessment`, 기존 `LlmFollowUpResult` 삭제). 프롬프트에 "꼬리질문을 실제로 할지는 당신이 정하지 않는다" 명시, 질문 category 전달
+  - validator: level이 L0~L4가 아니거나, L1~L4인데 followUpCandidate가 비어 있으면 재시도 (`AnswerLevel.parse`는 대소문자·공백 허용)
+  - `V4__answer_level.sql`: `interview_question.answer_level VARCHAR(2)`, `answer_gap VARCHAR(200)`. `Interview.assessAnswer(qid, level, gap)`
+  - 정책: `interview.follow-up.policy`(`FollowUpProperties`, 모든 tier 필수·max ≥ -1·rate 0~1 검증) + `FollowUpPolicy.decide(tier, level, followUsed, baseCount)`
+    - L0/미분류 → SKIP(LEVEL_NOT_TARGET) → 상한 도달 → SKIP(LIMIT) → 대상 level → ASK → L4 && rate>0 → 난수 < rate면 ASK, 아니면 SKIP(PROBE_MISS) → 그 외 SKIP(LEVEL_NOT_TARGET)
+    - 난수는 `RandomGenerator` 빈(`followUpRandom`) 주입, 테스트는 고정 값 구현
+  - `InterviewService.answer`: ① 트랜잭션: 답변 저장 + 서버 필터(IS_FOLLOW, TOO_SHORT, EVASIVE) ② LLM 분류 ③ 트랜잭션: 수준 저장 + 정책 판단 + ASK면 followUpCandidate로 꼬리질문 저장
+    - 로그 `[FOLLOW] qid= tier= level= decision={ASK|SKIP} reason={LEVEL_NOT_TARGET|LIMIT|PROBE_MISS|ASK}`
+    - 기존 `ceil(count/2)` 상한과 서버 필터의 LIMIT는 제거 (상한은 tier 정책으로 이동)
+  - finish: 문항별 `답변 수준: L2`(없으면 `미분류`)를 user에 전달. `rubric.md`에 tier별 level 기대 점수 표 + "꼬리질문 답변이 원 질문의 수준을 올렸으면 원 질문 점수에 반영" + "분류값과 내용이 명백히 다르면 내용 우선". system에 "지원 회사 유형(X) 행을 적용" 명시
+  - README: 꼬리질문 정책 섹션, 로그 형식, 프롬프트 파일 목록 갱신
+  - 테스트: 요청된 11개 + `answer_levelMissingCandidate_retriedOnce`, `followUpPrompt_includesAnswerLevelGuide_andCategory`, `properties_missingTier_failsOnStartup`, `policy_boundFromApplicationYml`(yml 바인딩), `skipReason_normalAnswer_passesToLlm`. 기존 꼬리질문 테스트를 SME 정책 기준으로 수정
+- 문제/발견:
+  - 상한(LIMIT)을 LLM 호출 전에 거르면 그 답변의 수준이 기록되지 않아 평가 입력이 비게 됨. 명세의 결정 순서도 서버 필터에 LIMIT가 없음
+  - TOO_SHORT/EVASIVE 답변은 LLM을 호출하지 않으므로 수준이 비게 됨
+  - 꼬리질문 답변은 IS_FOLLOW로 분류 자체를 안 함 → finish에서 "미분류"로 전달
+  - 비용: SME처럼 상한이 1인 tier도 기본 질문 답변마다 answer LLM 호출이 1회 발생 (기존에는 상한 도달 후 호출 안 함)
+  - L4를 levels에 넣은 tier는 probe 없이 항상 ASK (현재 설정에는 없음)
+  - record `Decision`의 접근자 `ask()`와 같은 이름의 static 팩토리를 만들어 컴파일 오류 → `asking()`으로 변경
+- 해결:
+  - LIMIT는 정책 판단 단계로 옮기고, 상한에 도달해도 분류·저장은 계속 (로그 reason=LIMIT)
+  - TOO_SHORT/EVASIVE는 LLM 없이 `L0`, gap `서버 필터: TOO_SHORT|EVASIVE`로 기록
+  - 꼬리질문 답변 미분류는 명세 유지 (평가 LLM이 원 질문과 함께 판단). 필요하면 이후 분류 추가 검토
+  - 비용 증가는 실제 호출 후 llm_call_log의 op=answer 건수·토큰으로 확인 필요
+  - bootRun(18080, dummy 키): V4 마이그레이션 적용, 기동 정상

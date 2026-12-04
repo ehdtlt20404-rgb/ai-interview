@@ -16,7 +16,7 @@ import com.aiJob.ai_interview.config.LlmProperties;
 import com.aiJob.ai_interview.dto.FinishResponse;
 import com.aiJob.ai_interview.dto.ItemEvaluation;
 import com.aiJob.ai_interview.dto.LlmFinishResult;
-import com.aiJob.ai_interview.dto.LlmFollowUpResult;
+import com.aiJob.ai_interview.dto.LlmAnswerAssessment;
 import com.aiJob.ai_interview.dto.LlmQuestion;
 import com.aiJob.ai_interview.dto.LlmStartResult;
 import com.aiJob.ai_interview.dto.Question;
@@ -36,7 +36,7 @@ class InterviewServiceTest {
         LlmProperties llm = new LlmProperties("dummy", "quick-m", "eval-m",
                 new LlmProperties.OpTokens(3000, 800, 6000), new LlmProperties.OpTokens(4500, 1200, 9000));
         service = new InterviewService(mock(LlmJsonCaller.class), new PromptFactory(new PromptTemplates()), llm,
-                new InterviewProperties(70, java.time.Duration.ofMinutes(3)), mock(InterviewRepository.class), mock(TransactionTemplate.class));
+                new InterviewProperties(70, java.time.Duration.ofMinutes(3)), mock(InterviewRepository.class), mock(TransactionTemplate.class), mock(FollowUpPolicy.class));
     }
 
     // ===== start =====
@@ -210,26 +210,22 @@ class InterviewServiceTest {
 
     @Test
     void skipReason_isFollow() {
-        assertThat(InterviewService.skipReason(true, 0, 5, NORMAL_ANSWER)).isEqualTo(SkipReason.IS_FOLLOW);
+        assertThat(InterviewService.skipReason(true, NORMAL_ANSWER)).isEqualTo(SkipReason.IS_FOLLOW);
     }
 
     @Test
-    void skipReason_followLimitReached() {
-        // count=5 → 상한 ceil(5/2)=3
-        assertThat(InterviewService.skipReason(false, 3, 5, NORMAL_ANSWER)).isEqualTo(SkipReason.LIMIT);
-        assertThat(InterviewService.skipReason(false, 2, 5, NORMAL_ANSWER)).isNull();
-        assertThat(InterviewService.followLimit(5)).isEqualTo(3);
-        assertThat(InterviewService.followLimit(4)).isEqualTo(2);
+    void skipReason_normalAnswer_passesToLlm() {
+        assertThat(InterviewService.skipReason(false, NORMAL_ANSWER)).isNull();
     }
 
     @Test
     void skipReason_tooShort() {
-        assertThat(InterviewService.skipReason(false, 0, 5, "  ㅁㄴㅇㄹ  ")).isEqualTo(SkipReason.TOO_SHORT);
+        assertThat(InterviewService.skipReason(false, "  ㅁㄴㅇㄹ  ")).isEqualTo(SkipReason.TOO_SHORT);
     }
 
     @Test
     void skipReason_evasiveShortAnswer() {
-        assertThat(InterviewService.skipReason(false, 0, 5, "그 부분은 잘 모르겠습니다. 공부해 보겠습니다."))
+        assertThat(InterviewService.skipReason(false, "그 부분은 잘 모르겠습니다. 공부해 보겠습니다."))
                 .isEqualTo(SkipReason.EVASIVE);
     }
 
@@ -237,17 +233,18 @@ class InterviewServiceTest {
     void skipReason_evasivePhraseInLongAnswer_notSkipped() {
         String answer = "처음엔 잘 모르겠어서 공식 문서와 소스 코드를 찾아보며 격리 수준별 동작을 직접 테스트했습니다.";
         assertThat(answer.strip().length()).isGreaterThanOrEqualTo(InterviewService.EVASIVE_MAX_LENGTH);
-        assertThat(InterviewService.skipReason(false, 0, 5, answer)).isNull();
+        assertThat(InterviewService.skipReason(false, answer)).isNull();
     }
 
     @Test
     void answer_validatorRejectsBlankFollowQuestion() {
-        LlmJsonCaller.Validator<LlmFollowUpResult> validator = InterviewService.followUpValidator();
+        LlmJsonCaller.Validator<LlmAnswerAssessment> validator = InterviewService.assessmentValidator();
 
-        assertThat(validator.validate(new LlmFollowUpResult(true, "  ", "i"))).isNotNull();
-        assertThat(validator.validate(new LlmFollowUpResult(true, null, "i"))).isNotNull();
-        assertThat(validator.validate(new LlmFollowUpResult(null, "q", "i"))).isNotNull();
-        assertThat(validator.validate(new LlmFollowUpResult(true, "q", "i"))).isNull();
-        assertThat(validator.validate(new LlmFollowUpResult(false, "", ""))).isNull();
+        assertThat(validator.validate(new LlmAnswerAssessment(null, "", "q", ""))).as("level 없음").isNotNull();
+        assertThat(validator.validate(new LlmAnswerAssessment("L5", "", "q", ""))).as("범위 밖").isNotNull();
+        assertThat(validator.validate(new LlmAnswerAssessment("L2", "gap", "  ", ""))).as("후보 없음").isNotNull();
+        assertThat(validator.validate(new LlmAnswerAssessment("L2", "gap", "q", ""))).isNull();
+        assertThat(validator.validate(new LlmAnswerAssessment(" l3 ", "", "q", ""))).as("대소문자·공백 허용").isNull();
+        assertThat(validator.validate(new LlmAnswerAssessment("L0", "", "", ""))).as("L0은 후보 없어도 됨").isNull();
     }
 }

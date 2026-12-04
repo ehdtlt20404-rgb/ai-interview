@@ -26,6 +26,7 @@ public class PromptTemplates {
     static final String CAREER_FILE = "career.md";
     static final String AI_QUESTIONS_FILE = "ai-questions.md";
     static final String RUBRIC_FILE = "rubric.md";
+    static final String ANSWER_LEVEL_FILE = "answer-level.md";
 
     private final Map<JobFamily, Map<String, String>> cache = new EnumMap<>(JobFamily.class);
 
@@ -48,6 +49,7 @@ public class PromptTemplates {
         files.add(CAREER_FILE);
         files.add(AI_QUESTIONS_FILE);
         files.add(RUBRIC_FILE);
+        files.add(ANSWER_LEVEL_FILE);
         return files;
     }
 
@@ -73,6 +75,10 @@ public class PromptTemplates {
 
     public String rubric(JobFamily family) {
         return get(family, RUBRIC_FILE);
+    }
+
+    public String answerLevel(JobFamily family) {
+        return get(family, ANSWER_LEVEL_FILE);
     }
 
     private String get(JobFamily family, String file) {

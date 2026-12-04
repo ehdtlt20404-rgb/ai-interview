@@ -196,6 +196,15 @@ public class Interview {
         return q;
     }
 
+    /** 답변 수준 분류 결과 저장. 답변한 질문에만 기록한다 (gap은 200자로 자름). */
+    public void assessAnswer(String qid, AnswerLevel level, String gap) {
+        InterviewQuestion q = findQuestion(qid);
+        if (!q.isAnswered()) {
+            throw new IllegalStateException("답변 전 질문은 수준을 기록할 수 없습니다: " + qid);
+        }
+        q.assess(level, gap);
+    }
+
     /**
      * IN_PROGRESS / FAILED(재평가) / stale EVALUATING → EVALUATING, 평가 시작 시각을 now로 기록.
      * <ul>

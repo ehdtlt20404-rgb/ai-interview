@@ -13,6 +13,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.aiJob.ai_interview.config.InterviewProperties;
 import com.aiJob.ai_interview.config.LlmProperties;
+import com.aiJob.ai_interview.domain.AnswerLevel;
 import com.aiJob.ai_interview.domain.Interview;
 import com.aiJob.ai_interview.domain.InterviewQuestion;
 import com.aiJob.ai_interview.domain.InterviewStatus;
@@ -23,7 +24,7 @@ import com.aiJob.ai_interview.dto.FollowUp;
 import com.aiJob.ai_interview.dto.InterviewContext;
 import com.aiJob.ai_interview.dto.ItemEvaluation;
 import com.aiJob.ai_interview.dto.LlmFinishResult;
-import com.aiJob.ai_interview.dto.LlmFollowUpResult;
+import com.aiJob.ai_interview.dto.LlmAnswerAssessment;
 import com.aiJob.ai_interview.dto.LlmQuestion;
 import com.aiJob.ai_interview.dto.LlmStartResult;
 import com.aiJob.ai_interview.dto.QaItem;
@@ -72,16 +73,19 @@ public class InterviewService {
     private final InterviewProperties interviewProperties;
     private final InterviewRepository interviewRepository;
     private final TransactionTemplate tx;
+    private final FollowUpPolicy followUpPolicy;
 
     public InterviewService(LlmJsonCaller llmJsonCaller, PromptFactory promptFactory,
                             LlmProperties llmProperties, InterviewProperties interviewProperties,
-                            InterviewRepository interviewRepository, TransactionTemplate transactionTemplate) {
+                            InterviewRepository interviewRepository, TransactionTemplate transactionTemplate,
+                            FollowUpPolicy followUpPolicy) {
         this.llmJsonCaller = llmJsonCaller;
         this.promptFactory = promptFactory;
         this.llmProperties = llmProperties;
         this.interviewProperties = interviewProperties;
         this.interviewRepository = interviewRepository;
         this.tx = transactionTemplate;
+        this.followUpPolicy = followUpPolicy;
     }
 
     // ===== start =====
@@ -153,29 +157,36 @@ public class InterviewService {
         return ALLOWED_CATEGORIES.contains(c) ? c : ETC_CATEGORY;
     }
 
-    // ===== answer (저장 + 꼬리질문 판단) =====
+    // ===== answer (저장 + 답변 수준 분류 + 꼬리질문 정책) =====
 
     static final int MIN_ANSWER_LENGTH_FOR_FOLLOW = 10;
-    /** 회피 문구가 있어도 이 길이 이상이면 성실한 답변으로 보고 LLM 판단으로 넘긴다 */
+    /** 회피 문구가 있어도 이 길이 이상이면 성실한 답변으로 보고 LLM 분류로 넘긴다 */
     static final int EVASIVE_MAX_LENGTH = 30;
     static final List<String> EVASIVE_PHRASES = List.of("모르겠습니다", "모릅니다", "잘 모르겠");
     static final String FOLLOW_ID_SUFFIX = "-f";
 
-    enum SkipReason { IS_FOLLOW, LIMIT, TOO_SHORT, EVASIVE }
+    /** LLM 호출 전 서버 필터. 꼬리질문 상한(LIMIT)은 tier 정책 판단(FollowUpPolicy)에서 본다 */
+    enum SkipReason { IS_FOLLOW, TOO_SHORT, EVASIVE }
 
-    /** 1단계 트랜잭션에서 꺼낸, LLM 판단에 필요한 값 */
+    /** 1단계 트랜잭션에서 꺼낸, LLM 분류에 필요한 값 */
     private record AnsweredQuestion(InterviewContext ctx, String qid, String category, String question,
                                     String answer, SkipReason skip) {
     }
 
+    /**
+     * 결정 순서: ① 서버 필터(IS_FOLLOW, TOO_SHORT, EVASIVE) → ② LLM 답변 수준 분류 → ③ tier 정책 판단.
+     * 짧은·회피 답변은 LLM 없이 L0으로 기록하고, 꼬리질문 답변은 분류하지 않는다.
+     */
     public SubmitAnswerResponse answer(String interviewId, SubmitAnswerRequest req) {
-        // 1) 트랜잭션: 답변 저장 + 서버 필터 판단 (상한은 DB의 꼬리질문 수 기준)
+        // 1) 트랜잭션: 답변 저장 + 서버 필터
         AnsweredQuestion answered = tx.execute(status -> {
             Interview interview = interviewRepository.findForUpdateById(interviewId)
                     .orElseThrow(InterviewService::notFound);
             InterviewQuestion q = interview.answer(req.questionId(), req.answer());
-            SkipReason skip = skipReason(q.isFollow(), interview.followUpCount(), interview.getQuestionCount(),
-                    req.answer());
+            SkipReason skip = skipReason(q.isFollow(), req.answer());
+            if (skip == SkipReason.TOO_SHORT || skip == SkipReason.EVASIVE) {
+                interview.assessAnswer(q.getQid(), AnswerLevel.L0, "서버 필터: " + skip);
+            }
             return new AnsweredQuestion(interview.toContext(), q.getQid(), q.getCategory(), q.getQuestion(),
                     req.answer(), skip);
         });
@@ -185,48 +196,51 @@ public class InterviewService {
             return SubmitAnswerResponse.saved(null);
         }
 
-        // 2) 트랜잭션 밖: LLM 꼬리질문 판단. 실패해도 답변은 이미 저장됐으므로 꼬리질문 없이 진행
-        LlmFollowUpResult result;
+        // 2) 트랜잭션 밖: LLM 답변 수준 분류. 실패해도 답변은 이미 저장됐으므로 꼬리질문 없이 진행
+        LlmAnswerAssessment assessment;
         try {
-            FollowUpPrompt prompt = promptFactory.followUpPrompt(answered.ctx(), answered.question(), answered.answer());
-            result = LlmCallContext.withInterview(interviewId, () -> llmJsonCaller.callForJson(
+            FollowUpPrompt prompt = promptFactory.followUpPrompt(answered.ctx(), answered.category(),
+                    answered.question(), answered.answer());
+            assessment = LlmCallContext.withInterview(interviewId, () -> llmJsonCaller.callForJson(
                     "answer", llmProperties.quickModel(),
                     llmProperties.maxTokens().answer(), llmProperties.maxTokensCap().answer(),
-                    prompt.system(), prompt.user(), LlmFollowUpResult.class, followUpValidator()));
+                    prompt.system(), prompt.user(), LlmAnswerAssessment.class, assessmentValidator()));
         } catch (LlmException e) {
             log.warn("[FOLLOW] skip reason=LLM_ERROR qid={} code={}", answered.qid(), e.getType());
             return SubmitAnswerResponse.saved(null);
         }
-        if (!Boolean.TRUE.equals(result.needFollow())) {
-            return SubmitAnswerResponse.saved(null);
-        }
+        AnswerLevel level = AnswerLevel.parse(assessment.level());
+        String gap = assessment.gap() == null ? "" : assessment.gap().strip();
 
-        // 3) 트랜잭션: 부모 바로 뒤에 꼬리질문 저장 (그 사이 상태·상한이 바뀌었으면 저장하지 않음)
+        // 3) 트랜잭션: 수준 저장 + 정책 판단 + (ASK면) 부모 바로 뒤에 꼬리질문 저장
         String followId = answered.qid() + FOLLOW_ID_SUFFIX;
-        String question = truncate(result.question().strip(), QUESTION_MAX_LENGTH);
-        String intent = result.intent() == null ? "" : truncate(result.intent().strip(), INTENT_MAX_LENGTH);
         FollowUp followUp = tx.execute(status -> {
             Interview interview = interviewRepository.findForUpdateById(interviewId)
                     .orElseThrow(InterviewService::notFound);
-            if (interview.getStatus() != InterviewStatus.IN_PROGRESS
-                    || interview.followUpCount() >= followLimit(interview.getQuestionCount())
-                    || interview.hasQuestion(followId)) {
+            interview.assessAnswer(answered.qid(), level, gap);
+            FollowUpPolicy.Decision decision = followUpPolicy.decide(
+                    interview.getCompanyTier(), level, interview.followUpCount(), interview.getQuestionCount());
+            log.info("[FOLLOW] qid={} tier={} level={} decision={} reason={}", answered.qid(),
+                    interview.getCompanyTier(), level, decision.ask() ? "ASK" : "SKIP", decision.reason());
+            if (!decision.ask()) {
+                return null;
+            }
+            if (interview.getStatus() != InterviewStatus.IN_PROGRESS || interview.hasQuestion(followId)) {
                 log.info("[FOLLOW] skip reason=STATE_CHANGED qid={}", answered.qid());
                 return null;
             }
+            String question = truncate(assessment.followUpCandidate().strip(), QUESTION_MAX_LENGTH);
+            String intent = assessment.intent() == null ? "" : truncate(assessment.intent().strip(), INTENT_MAX_LENGTH);
             interview.insertFollowUpAfter(answered.qid(), followId, answered.category(), question, intent);
             return new FollowUp(followId, question, intent);
         });
         return SubmitAnswerResponse.saved(followUp);
     }
 
-    /** 꼬리질문이 의미 없는 경우를 LLM 호출 전에 판별. null이면 LLM 판단으로 넘긴다. */
-    static SkipReason skipReason(boolean isFollow, long followUsed, int questionCount, String answer) {
+    /** 꼬리질문·분류가 의미 없는 경우를 LLM 호출 전에 판별. null이면 LLM 분류로 넘긴다. */
+    static SkipReason skipReason(boolean isFollow, String answer) {
         if (isFollow) {
             return SkipReason.IS_FOLLOW;
-        }
-        if (followUsed >= followLimit(questionCount)) {
-            return SkipReason.LIMIT;
         }
         String a = answer.strip();
         if (a.length() < MIN_ANSWER_LENGTH_FOR_FOLLOW) {
@@ -238,19 +252,16 @@ public class InterviewService {
         return null;
     }
 
-    /** 꼬리질문 상한 = ceil(기본 질문 수 / 2) */
-    static int followLimit(int count) {
-        return (count + 1) / 2;
-    }
-
-    /** needFollow 누락, 또는 needFollow=true인데 질문이 비어 있으면 재시도 대상. */
-    static LlmJsonCaller.Validator<LlmFollowUpResult> followUpValidator() {
+    /** 재시도 대상: level이 L0~L4가 아님, 또는 L1~L4인데 followUpCandidate가 비어 있음. */
+    static LlmJsonCaller.Validator<LlmAnswerAssessment> assessmentValidator() {
         return result -> {
-            if (result.needFollow() == null) {
-                return "needFollow 없음";
+            AnswerLevel level = AnswerLevel.parse(result.level());
+            if (level == null) {
+                return "level 값이 올바르지 않음: " + result.level();
             }
-            if (result.needFollow() && (result.question() == null || result.question().isBlank())) {
-                return "needFollow=true인데 question이 비어 있음";
+            if (level != AnswerLevel.L0
+                    && (result.followUpCandidate() == null || result.followUpCandidate().isBlank())) {
+                return level + "인데 followUpCandidate가 비어 있음";
             }
             return null;
         };
@@ -306,7 +317,7 @@ public class InterviewService {
         List<QaItem> qaList = new ArrayList<>();
         List<String> qids = new ArrayList<>();
         for (InterviewQuestion q : interview.getQuestions()) {
-            qaList.add(new QaItem(q.getQuestion(), q.getAnswer(), q.isFollow(), q.getCategory()));
+            qaList.add(new QaItem(q.getQuestion(), q.getAnswer(), q.isFollow(), q.getCategory(), q.getAnswerLevel()));
             qids.add(q.getQid());
         }
         return new EvaluationInput(interview.toContext(), qaList, qids, startedAt);

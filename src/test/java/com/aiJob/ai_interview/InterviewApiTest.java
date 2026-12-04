@@ -27,6 +27,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
@@ -40,6 +43,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.aiJob.ai_interview.domain.AnswerLevel;
 import com.aiJob.ai_interview.domain.Interview;
 import com.aiJob.ai_interview.domain.InterviewQuestion;
 import com.aiJob.ai_interview.domain.InterviewStatus;
@@ -59,6 +63,7 @@ import jakarta.persistence.PersistenceContext;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@ExtendWith(OutputCaptureExtension.class)
 class InterviewApiTest {
 
     private static final String LONG_ANSWER = "주문 서비스에서 READ COMMITTED를 쓰고, 재고 차감만 비관적 락을 걸었습니다.";
@@ -110,8 +115,16 @@ class InterviewApiTest {
                 .collect(Collectors.joining(",", "{\"questions\":[", "]}"));
     }
 
-    private static final String NO_FOLLOW = "{\"needFollow\":false,\"question\":\"\",\"intent\":\"\"}";
-    private static final String NEED_FOLLOW = "{\"needFollow\":true,\"question\":\"꼬리질문입니다\",\"intent\":\"깊이 확인\"}";
+    /** 답변 수준 분류 응답. 테스트 면접은 SME(정책: L1만 꼬리질문, 최대 1개) */
+    private static String assessment(String level, String gap, String candidate) {
+        return "{\"level\":\"" + level + "\",\"gap\":\"" + gap + "\",\"followUpCandidate\":\"" + candidate
+                + "\",\"intent\":\"깊이 확인\"}";
+    }
+
+    /** SME에서 꼬리질문 대상이 아닌 수준 */
+    private static final String NO_FOLLOW = assessment("L3", "", "후보 질문");
+    /** SME에서 꼬리질문 대상 수준 (L1) */
+    private static final String NEED_FOLLOW = assessment("L1", "용어만 언급", "꼬리질문입니다");
 
     private static String finishJson(int n) {
         String items = IntStream.range(0, n)
@@ -294,18 +307,67 @@ class InterviewApiTest {
 
     @Test
     void answer_followLimitCountedFromDb() throws Exception {
-        // count=3 → 상한 ceil(3/2)=2. 클라이언트는 사용 횟수를 보내지 않는다
+        // SME 정책: 최대 1개. 클라이언트는 사용 횟수를 보내지 않고, 서버가 DB의 꼬리질문 수로 센다
         String id = createInterview(3);
         stubLlm("answer", NEED_FOLLOW);
 
         answer(id, "q1", LONG_ANSWER).andExpect(jsonPath("$.followUp.id").value("q1-f"));
-        answer(id, "q1-f", LONG_ANSWER).andExpect(jsonPath("$.followUp").isEmpty()); // IS_FOLLOW
-        answer(id, "q2", LONG_ANSWER).andExpect(jsonPath("$.followUp.id").value("q2-f"));
-        answer(id, "q3", LONG_ANSWER).andExpect(jsonPath("$.followUp").isEmpty()); // LIMIT
+        answer(id, "q1-f", LONG_ANSWER).andExpect(jsonPath("$.followUp").isEmpty()); // IS_FOLLOW (분류 안 함)
+        answer(id, "q2", LONG_ANSWER).andExpect(jsonPath("$.followUp").isEmpty()); // L1이지만 LIMIT
 
         verifyLlmCalls("answer", 2);
-        assertThat(load(id).followUpCount()).isEqualTo(2);
-        assertThat(qids(id)).containsExactly("q1", "q1-f", "q2", "q2-f", "q3");
+        Interview saved = load(id);
+        assertThat(saved.followUpCount()).isEqualTo(1);
+        assertThat(saved.findQuestion("q2").getAnswerLevel()).as("LIMIT이어도 수준은 기록").isEqualTo(AnswerLevel.L1);
+        assertThat(saved.findQuestion("q1-f").getAnswerLevel()).as("꼬리질문 답변은 분류 안 함").isNull();
+        assertThat(qids(id)).containsExactly("q1", "q1-f", "q2", "q3");
+    }
+
+    @Test
+    void answer_llmLevelSaved_withGap() throws Exception {
+        String id = createInterview(3);
+        stubLlm("answer", assessment("L2", "정확한 정의와 원리 설명이 부족함", "트랜잭션 격리 수준별 차이는?"));
+
+        answer(id, "q1", LONG_ANSWER).andExpect(status().isOk()).andExpect(jsonPath("$.followUp").isEmpty());
+        answer(id, "q2", "ㅁㄴㅇㄹ").andExpect(status().isOk()); // TOO_SHORT → LLM 없이 L0
+
+        Interview saved = load(id);
+        assertThat(saved.findQuestion("q1").getAnswerLevel()).isEqualTo(AnswerLevel.L2);
+        assertThat(saved.findQuestion("q1").getAnswerGap()).isEqualTo("정확한 정의와 원리 설명이 부족함");
+        assertThat(saved.findQuestion("q2").getAnswerLevel()).isEqualTo(AnswerLevel.L0);
+        assertThat(saved.findQuestion("q2").getAnswerGap()).isEqualTo("서버 필터: TOO_SHORT");
+        assertThat(saved.findQuestion("q3").getAnswerLevel()).isNull();
+        verifyLlmCalls("answer", 1);
+    }
+
+    @Test
+    void answer_followUpUsesCandidate_whenPolicyAsks(CapturedOutput output) throws Exception {
+        String id = createInterview(3);
+        when(llm.call(eq("answer"), anyString(), anyInt(), anyString(), anyString(), anyInt()))
+                .thenReturn(ok(assessment("L2", "근거 부족", "L2 후보")))          // SME: L2는 대상 아님
+                .thenReturn(ok(assessment("L1", "용어만 언급", "MVC 요청 흐름을 순서대로 말해 주세요")));
+
+        answer(id, "q1", LONG_ANSWER).andExpect(jsonPath("$.followUp").isEmpty());
+        answer(id, "q2", LONG_ANSWER)
+                .andExpect(jsonPath("$.followUp.id").value("q2-f"))
+                .andExpect(jsonPath("$.followUp.question").value("MVC 요청 흐름을 순서대로 말해 주세요"));
+
+        assertThat(output.getOut())
+                .contains("[FOLLOW] qid=q1 tier=SME level=L2 decision=SKIP reason=LEVEL_NOT_TARGET")
+                .contains("[FOLLOW] qid=q2 tier=SME level=L1 decision=ASK reason=ASK");
+        assertThat(load(id).findQuestion("q2-f").getQuestion()).isEqualTo("MVC 요청 흐름을 순서대로 말해 주세요");
+    }
+
+    @Test
+    void answer_levelMissingCandidate_retriedOnce() throws Exception {
+        String id = createInterview(3);
+        when(llm.call(eq("answer"), anyString(), anyInt(), anyString(), anyString(), anyInt()))
+                .thenReturn(ok(assessment("L1", "용어만", "")))
+                .thenReturn(ok(assessment("L1", "용어만", "다시 만든 후보")));
+
+        answer(id, "q1", LONG_ANSWER).andExpect(jsonPath("$.followUp.question").value("다시 만든 후보"));
+
+        verifyLlmCalls("answer", 2);
     }
 
     @Test

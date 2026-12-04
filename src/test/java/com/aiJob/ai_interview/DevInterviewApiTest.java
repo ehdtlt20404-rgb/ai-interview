@@ -80,7 +80,7 @@ class DevInterviewApiTest {
                 .collect(Collectors.joining(",", "{\"questions\":[", "]}"));
         when(llm.call(eq("start"), anyString(), anyInt(), anyString(), anyString(), anyInt())).thenReturn(ok(questions));
         when(llm.call(eq("answer"), anyString(), anyInt(), anyString(), anyString(), anyInt()))
-                .thenReturn(ok("{\"needFollow\":false}"));
+                .thenReturn(ok("{\"level\":\"L3\",\"gap\":\"\",\"followUpCandidate\":\"후보\",\"intent\":\"\"}"));
         when(llm.call(eq("finish"), anyString(), anyInt(), anyString(), anyString(), anyInt()))
                 .thenReturn(ok(finishJson(80)));
 
