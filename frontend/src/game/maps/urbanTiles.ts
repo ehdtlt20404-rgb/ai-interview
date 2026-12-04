@@ -46,6 +46,13 @@ export const PLAZA: NineSlice = [
   [135, 136, 137],
 ];
 
+/** 회색 타일 바닥 (모던 지구). 지붕 회색과 같은 조각이 위에서 보면 타일 바닥으로 보인다 */
+export const GREY_FLOOR: NineSlice = [
+  [89, 90, 91],
+  [116, 117, 118],
+  [143, 144, 145],
+];
+
 /** 차도 */
 export const ROAD = {
   /** 무늬 없는 아스팔트 */
@@ -203,6 +210,17 @@ export const PROP = {
   bollard: 272,
   stoneBlock: 270,
 } as const;
+
+/** 공사장 바리케이드 (1칸, 충돌) */
+export const BARRIER = {
+  red: 221,
+  redWide: 222,
+  orange: 248,
+  orangeWide: 249,
+} as const;
+
+/** 전깃줄 가로 한 칸 (지구 입구 아치 위, above) */
+export const WIRE = 218;
 
 /** 1×2 세로 주차 차량 (앞이 아래): [위, 아래] */
 export const CAR = {

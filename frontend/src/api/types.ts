@@ -15,6 +15,19 @@ export const COMPANY_TIER_LABEL: Record<CompanyTier, string> = {
   LARGE: '대기업·IT대기업',
 };
 
+/** 회사 분야 (CompanyDomain). 마을 지구 구분 기준 */
+export const COMPANY_DOMAINS = ['WEB_BACKEND', 'WEB_FRONTEND', 'DATA_AI', 'EMBEDDED', 'GAME', 'MOBILE', 'INFRA'] as const;
+export type CompanyDomain = (typeof COMPANY_DOMAINS)[number];
+export const COMPANY_DOMAIN_LABEL: Record<CompanyDomain, string> = {
+  WEB_BACKEND: '웹 백엔드',
+  WEB_FRONTEND: '웹 프론트엔드',
+  DATA_AI: '데이터·AI',
+  EMBEDDED: '임베디드·시스템',
+  GAME: '게임',
+  MOBILE: '모바일',
+  INFRA: '인프라·DevOps',
+};
+
 export const CAREERS = ['NEW', 'Y1_3', 'Y3_5', 'Y5_10', 'Y10_PLUS'] as const;
 export type Career = (typeof CAREERS)[number];
 export const CAREER_LABEL: Record<Career, string> = {
@@ -81,6 +94,8 @@ export interface CreateInterviewRequest {
   companyName?: string | null;
   includeAiQuestion?: boolean | null;
   resume?: string | null;
+  /** 회사 카탈로그 id. 있으면 서버가 tier·회사명·채용공고를 카탈로그에서 정한다 */
+  companyId?: string | null;
 }
 
 /** Question */
@@ -150,6 +165,8 @@ export interface InterviewSummary {
   total: number | null;
   pass: boolean | null;
   createdAt: string;
+  companyId?: string | null;
+  domain?: CompanyDomain | null;
 }
 
 /** PageResponse */
@@ -175,6 +192,8 @@ export interface InterviewDetailContext {
   level: Level;
   count: number;
   includeAiQuestion: boolean;
+  companyId?: string | null;
+  domain?: CompanyDomain | null;
 }
 
 /** InterviewDetail.QuestionDetail */
@@ -294,3 +313,20 @@ export const INTERVIEW_STATUS_LABEL: Record<InterviewStatus, string> = {
   FINISHED: '완료',
   FAILED: '평가 실패',
 };
+
+// ===== GET /api/companies =====
+
+/** CompanyResponse (채용공고 카드) */
+export interface Company {
+  id: string;
+  name: string;
+  domain: CompanyDomain;
+  domainLabel: string;
+  tier: CompanyTier;
+  tierLabel: string;
+  role: string;
+  requiredSkills: string[];
+  requirements: string[];
+  preferred: string[];
+  description: string;
+}

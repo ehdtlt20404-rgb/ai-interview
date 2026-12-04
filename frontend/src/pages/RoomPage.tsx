@@ -6,7 +6,7 @@ import { toUserMessage } from '../api/errors';
 import { interviewApi } from '../api/interviews';
 import { LIMITS, type CompanyTier } from '../api/types';
 import { Toast } from '../components/Toast';
-import { findBuilding } from '../game/config/buildings';
+import { tierInfo } from '../game/config/buildings';
 import { INTERVIEWER_PANELS, ROLE_LABEL, type PanelMember } from '../game/character/interviewerPanels';
 import { validateApplicant } from '../game/profile/ApplicantProfile';
 import { loadProfile, type StoredProfile } from '../game/profile/profileStorage';
@@ -358,7 +358,7 @@ function RoomStage({ tier, isNew, interviewId, session, profile }: StageProps) {
   const history = questions.filter(
     (q) => q.answer !== null || (q.id === current?.id && QUESTION_SHOWN.includes(room.phase)),
   );
-  const building = findBuilding(tier);
+  const building = tierInfo(tier);
 
   return (
     <main className={styles.page}>

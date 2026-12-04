@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 
 import type { CompanyTier } from '../../api/types';
-import { findBuilding } from '../config/buildings';
+import { tierInfo } from '../config/buildings';
 import type { CharacterAppearance } from '../character/CharacterAppearance';
 import {
   LABEL_OFFSET_Y,
@@ -264,7 +264,7 @@ export class RoomScene extends Phaser.Scene {
       g.fillStyle(0xffffff).fillRect(wx + 68, 50, 4, 100).fillRect(wx, 98, 140, 4);
     }
     // 회사 간판 (건물 색 + 표시명)
-    const building = findBuilding(this.room.tier);
+    const building = tierInfo(this.room.tier);
     const color = building?.color ?? 0x5f6775;
     g.fillStyle(shade(color, 0.7)).fillRoundedRect(ROOM_WIDTH / 2 - 132, 22, 264, 50, 10);
     g.fillStyle(color).fillRoundedRect(ROOM_WIDTH / 2 - 128, 18, 256, 50, 10);

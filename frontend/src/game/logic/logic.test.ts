@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { BUILDINGS } from '../config/buildings';
 import { DEFAULT_SPAWN, DOOR_RADIUS, MAP_HEIGHT, MAP_WIDTH, PLAYER_SIZE, SPAWN_BELOW_DOOR, TILE } from '../config/world';
+import { BUILDINGS } from '../maps/townLayout';
 import { findNearbyDoor } from './doors';
 import { buildingRect, collisionRects, doorOf, doorRect, type Door, type Rect } from './geometry';
 import { facingFrom, normalizeVelocity } from './movement';
 import { getSpawnPoint } from './spawn';
 
 const DOORS: Door[] = [
-  { tier: 'SME', x: 100, y: 100 },
-  { tier: 'MID', x: 300, y: 100 },
+  { companyId: 'a-sme', tier: 'SME', x: 100, y: 100 },
+  { companyId: 'b-mid', tier: 'MID', x: 300, y: 100 },
 ];
 
 const inside = (p: { x: number; y: number }, r: Rect) =>
@@ -17,7 +17,7 @@ const inside = (p: { x: number; y: number }, r: Rect) =>
 
 describe('findNearbyDoor', () => {
   it('findsDoorWithinRadius', () => {
-    expect(findNearbyDoor({ x: 100, y: 130 }, DOORS, 40)).toEqual({ tier: 'SME', x: 100, y: 100, distance: 30 });
+    expect(findNearbyDoor({ x: 100, y: 130 }, DOORS, 40)).toEqual({ companyId: 'a-sme', tier: 'SME', x: 100, y: 100, distance: 30 });
     // 경계(정확히 40)도 포함
     expect(findNearbyDoor({ x: 100, y: 140 }, DOORS, 40)?.tier).toBe('SME');
     // 둘 다 반경 안이면 가까운 쪽
@@ -57,23 +57,28 @@ describe('facingFrom', () => {
 });
 
 describe('getSpawnPoint', () => {
-  it('spawnsInFrontOfBuildingWhenFromGiven', () => {
+  it('returnSpawnByCompanyIdAndLegacyTier', () => {
     for (const b of BUILDINGS) {
       const door = doorOf(b);
-      const spawn = getSpawnPoint(b.tier);
-      expect(spawn).toEqual({ x: door.x, y: door.y + SPAWN_BELOW_DOOR, from: b.tier });
+      const spawn = getSpawnPoint(b.companyId);
+      expect(spawn).toEqual({ x: door.x, y: door.y + SPAWN_BELOW_DOOR, from: b.companyId });
       // 건물 밖, 맵 안
       expect(inside(spawn, buildingRect(b))).toBe(false);
       expect(spawn.y - PLAYER_SIZE / 2).toBeGreaterThanOrEqual(buildingRect(b).y + buildingRect(b).height);
       expect(spawn.y + PLAYER_SIZE / 2).toBeLessThanOrEqual(MAP_HEIGHT);
     }
+    // 예전 주소 ?from={tier}: 그 규모의 첫 건물 앞
+    for (const tier of ['STARTUP', 'SME', 'SI', 'MID', 'LARGE'] as const) {
+      const first = BUILDINGS.find((b) => b.tier === tier)!;
+      expect(getSpawnPoint(tier)).toEqual(getSpawnPoint(first.companyId));
+    }
   });
 
   it('spawnsAtDefaultWhenFromInvalid', () => {
-    for (const from of [null, undefined, '', 'HUGE', 'sme']) {
+    for (const from of [null, undefined, '', 'HUGE', 'sme', 'no-such-company']) {
       expect(getSpawnPoint(from)).toEqual({ x: DEFAULT_SPAWN.x, y: DEFAULT_SPAWN.y, from: null });
     }
-    expect(DEFAULT_SPAWN).toEqual({ x: MAP_WIDTH / 2, y: MAP_HEIGHT - 2 * TILE });
+    expect(DEFAULT_SPAWN.x).toBe(MAP_WIDTH / 2);
   });
 });
 
@@ -111,13 +116,6 @@ describe('layout', () => {
     expect(rects.some((r) => inside(DEFAULT_SPAWN, r))).toBe(false);
   });
 
-  it('largerCompaniesFurtherFromSpawn', () => {
-    const doorY = Object.fromEntries(BUILDINGS.map((b) => [b.tier, doorOf(b).y]));
-    expect(doorY.LARGE).toBeLessThan(doorY.MID!);
-    for (const small of ['STARTUP', 'SME', 'SI']) {
-      expect(doorY.MID).toBeLessThan(doorY[small]!);
-    }
-  });
 });
 
 describe('roads', () => {
@@ -128,7 +126,7 @@ describe('roads', () => {
       for (const b of BUILDINGS) {
         const a = buildingRect(b);
         const overlap = a.x < road.x + road.width && road.x < a.x + a.width && a.y < road.y + road.height && road.y < a.y + a.height;
-        expect(overlap, `${b.tier} on road ${JSON.stringify(r)}`).toBe(false);
+        expect(overlap, `${b.companyId} on road ${JSON.stringify(r)}`).toBe(false);
       }
     }
   });

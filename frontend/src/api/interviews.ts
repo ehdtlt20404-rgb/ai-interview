@@ -1,5 +1,6 @@
 import { request } from './client';
 import type {
+  Company,
   CompanyTier,
   CreateInterviewRequest,
   CreateInterviewResponse,
@@ -49,4 +50,9 @@ export const statsApi = {
     request<InterviewStats>('GET', `/api/stats/interviews?days=${days}`, undefined, signal),
   llm: (days: number, signal?: AbortSignal) =>
     request<LlmStats>('GET', `/api/stats/llm?days=${days}`, undefined, signal),
+};
+
+export const companyApi = {
+  list: (signal?: AbortSignal) => request<Company[]>('GET', '/api/companies', undefined, signal),
+  get: (id: string, signal?: AbortSignal) => request<Company>('GET', `/api/companies/${enc(id)}`, undefined, signal),
 };

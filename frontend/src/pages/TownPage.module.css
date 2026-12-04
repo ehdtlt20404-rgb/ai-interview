@@ -44,3 +44,8 @@
 .game canvas {
   display: block;
 }
+
+.notice {
+  padding: var(--space-5);
+  color: var(--color-text-muted);
+}

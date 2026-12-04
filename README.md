@@ -336,17 +336,21 @@ frontend/src/
 | 네트워크 오류, 백엔드 다운 | 입력 내용 유지 + 토스트 + "다시 시도" |
 
 ### 마을 (/town, Phaser 4.2.1)
-- Kenney RPG Urban Pack 16px 타일 ×3(화면 48px, `pixelArt`·`roundPixels`). 40×30 타일(1920×1440) 맵을 960×640 화면으로, 카메라가 플레이어를 따라가고(lerp 0.1) 맵 경계에서 멈춘다. 방향키·WASD 160px/s(대각선 정규화)
-- 구성: 2차선 차도 격자(가로 2·세로 2, 점선 차선, 교차로 횡단보도) + 도로 쪽 경계석이 있는 인도, 주차된 차 7대, 하단 중앙 스폰 광장(분수·벤치 4·가로등 4·"취업 마을" 표지판), 공원(나무·덤불·꽃), 외곽 나무 울타리
-- 건물 5개: 가운데 줄 스타트업(4×4)·중소기업(5×4)·SI/SM(5×5) → 왼쪽 위 중견기업(6×6) → 맨 위 가운데 대기업(8×8, 앞 광장). 지붕 + 벽돌 외벽 + 창문 + 문, 입구 위 간판에 회사명
-- 맵은 Tiled 없이 코드로: `game/maps/townLayout.ts`(도로·건물·소품·NPC 경로) → `composeTown`(순수 함수) → `buildTownTilemap`이 레이어 5장(ground·deco·objects·detail·above) 생성. 충돌은 objects 레이어에 인덱스 목록으로(문 타일 제외)
-- 깊이: 플레이어·NPC는 y값. 나무 윗부분·건물 지붕 맨 윗줄은 above 레이어라 뒤로 지나가면 가려진다
-- NPC 5명(팩 캐릭터): 인도 위 웨이포인트를 무작위로 걷고, 플레이어와 부딪히지 않고 통과한다
+- Kenney RPG Urban Pack 16px 타일 ×3(화면 48px, `pixelArt`·`roundPixels`). 96×66 타일(4608×3168) 맵, 카메라가 플레이어를 따라가고(lerp 0.1) 맵 경계에서 멈춘다. 방향키·WASD 160px/s(대각선 정규화)
+- 구조: 3×3 구역(각 28×18 타일) + 구역 사이 4차선 대로(점선 차선, 교차로 횡단보도, 바깥 차선 주차 차량) + 외곽 나무 울타리
+  - 가운데: 스폰 광장(분수·벤치·가로등·"취업 마을" 표지판·지구 방향 이정표)
+  - 나머지 8곳: 7개 분야 지구(웹 백엔드·데이터·AI·인프라 / 웹 프론트엔드·임베디드 / 모바일·게임) + 스타트업·SI 거리
+- 지구: 둘레 인도(NPC 길) → 생울타리(광장 쪽 입구 아치·간판 "○○ 지구", 반대쪽 작은 뒷문) → 테마 바닥. 입구 가까이 중소기업(5×4), 안쪽 중견기업(6×6), 가장 안쪽 대기업(9×8). 스타트업 4×4, SI 5×5
+- 테마: 데이터·AI·인프라는 회색 타일 바닥 + 가로등, 게임은 잔디 + 꽃·주황 나무, 임베디드는 아스팔트 마당 + 공장형 외벽·라바콘·바리케이드, 프론트·모바일은 카페(차양·벤치·화분), 웹 백엔드는 나무·벤치
+- 맵은 Tiled 없이 코드로: `game/maps/townLayout.ts`의 `buildDistrict(구역, 회사들)`를 9번 불러 만든다(건물 자리는 입구 방향으로 계산) → `composeTown`(순수 함수) → `buildTownTilemap`이 레이어 5장(ground·deco·objects·detail·above) 생성. 충돌은 objects 레이어에 인덱스 목록으로(문 타일 제외)
+- 회사: 레이아웃에는 건물 위치와 companyId만 있고, 회사명·공고는 `GET /api/companies`에서 받는다. 카탈로그에 없는 id(또는 불러오기 실패)면 간판이 "준비 중"이고, 개발 모드 콘솔에 `console.error`로 알린다
+- 지구 판정은 순수 함수 `findDistrictAt(x, y)` (`game/maps/districts.ts`)
+- 깊이: 플레이어·NPC는 y값. 나무 윗부분·건물 지붕 맨 윗줄·입구 아치는 above 레이어라 뒤로 지나가면 가려진다
+- NPC 18명(팩 캐릭터): 구역마다 2명이 둘레 인도를 걷고, 플레이어와 부딪히지 않고 통과한다
 - 타일 인덱스는 `game/maps/urbanTiles.ts`에 이름 상수로. 개발 모드에서 `/town?debugTiles=1`이면 타일시트 전체를 번호와 함께 보여 준다
-- 문 중심 40px 안에서 말풍선 "[E] 들어가기 · {회사명}" → E/Space로 면접실 `/room/new?tier={tier}` (빠른 모드 `/`와 `/?tier=` 프리필은 그대로)
-- 결과 화면 "마을로 돌아가기" → `/town?from={tier}` → 그 건물 문 48px 아래에서 시작
+- 복귀: `/town?from={companyId}` → 그 건물 문 48px 아래. 예전 주소 `?from={tier}`는 그 규모의 첫 건물 앞
 - 에셋: `frontend/public/assets/kenney-rpg-urban/` (License.txt 포함). phaser는 지연 로딩 청크에만 들어간다
-- 개발 모드 콘솔: `[ASSET] load key= ok=`, `[TOWN] tilemap layers= collideTiles= size=`, `[TOWN] npc spawned= count=`, `[TOWN] spawn from= x= y=`, `[TOWN] near tier= dist=`, `[TOWN] enter tier=`
+- 개발 모드 콘솔: `[ASSET] load key= ok=`, `[TOWN] tilemap layers= collideTiles= size=`, `[TOWN] map size= districts= buildings=`, `[TOWN] npc spawned= count=`, `[TOWN] spawn from= x= y=`, `[TOWN] district enter name=`, `[TOWN] near companyId= dist=`, `[TOWN] interact companyId=`
 
 ### 내 캐릭터 (/character)
 - [외형] 탭: 이름(1~10자, 머리 위 이름표), 피부색 4 / 헤어 4(짧은머리·단발·긴머리·까까머리) / 헤어색 6 / 옷색 8 / 소품 4(없음·안경·넥타이·후드), 랜덤. 왼쪽 미리보기는 Phaser 작은 인스턴스(200×240)로 회전·걷기·앉기(앞/뒤)

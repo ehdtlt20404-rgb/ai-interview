@@ -4,8 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppRoutes } from '../App';
 import { EventBus, TOWN_EVENTS } from '../game/EventBus';
-import { REGISTRY_APPEARANCE, REGISTRY_SPAWN_FROM } from '../game/config/keys';
+import { REGISTRY_APPEARANCE, REGISTRY_COMPANIES, REGISTRY_SPAWN_FROM } from '../game/config/keys';
+import { http, HttpResponse } from 'msw';
+
+import { COMPANIES, companyHandlers } from '../test/companies';
 import { mockGames, previewGames, townGames } from '../test/phaserMock';
+import { server } from '../test/server';
 import { SAMPLE_PROFILE, storeProfile } from '../test/profile';
 import TownPage from './TownPage';
 
@@ -41,21 +45,28 @@ function renderApp(path: string) {
 
 const location = () => screen.getByTestId('location').textContent;
 
+/** 회사 목록을 받은 뒤 게임이 만들어진다 */
+async function townGame() {
+  await waitFor(() => expect(mockGames).toHaveLength(1));
+  return mockGames[0]!;
+}
+
 describe('TownPage', () => {
   beforeEach(() => {
     storeProfile();
+    server.use(...companyHandlers);
   });
 
   it('townEnterNavigatesToRoomNew', async () => {
     renderTown();
-    expect(mockGames).toHaveLength(1);
-    const game = mockGames[0]!;
+    const game = await townGame();
+    expect(game.registry.get(REGISTRY_COMPANIES)).toEqual(COMPANIES);
     expect(game.config.parent).toBe(screen.getByTestId('town-game'));
     expect(game.config.width).toBe(960);
     expect(game.config.height).toBe(640);
 
     act(() => {
-      EventBus.emit(TOWN_EVENTS.enterBuilding, { tier: 'SME' });
+      EventBus.emit(TOWN_EVENTS.interact, { companyId: 'web-backend-sme', tier: 'SME' });
     });
 
     // 면접실로 (빠른 모드 /?tier= 가 아님)
@@ -64,43 +75,53 @@ describe('TownPage', () => {
     expect(game.destroy).toHaveBeenCalledWith(true);
   });
 
-  it('destroysGameOnUnmount', () => {
+  it('destroysGameOnUnmount', async () => {
     const view = renderTown();
-    const game = mockGames[0]!;
-    expect(EventBus.listenerCount(TOWN_EVENTS.enterBuilding)).toBe(1);
+    const game = await townGame();
+    expect(EventBus.listenerCount(TOWN_EVENTS.interact)).toBe(1);
 
     view.unmount();
 
     expect(game.destroy).toHaveBeenCalledTimes(1);
     expect(game.destroy).toHaveBeenCalledWith(true);
-    expect(EventBus.listenerCount(TOWN_EVENTS.enterBuilding)).toBe(0);
+    expect(EventBus.listenerCount(TOWN_EVENTS.interact)).toBe(0);
   });
 
-  it('revisit_createsSingleGameAndSingleListener', () => {
-    renderTown().unmount();
-    const first = mockGames[0]!;
+  it('revisit_createsSingleGameAndSingleListener', async () => {
+    const view = renderTown();
+    const first = await townGame();
+    view.unmount();
     renderTown();
+    await townGame();
 
     expect(first.destroy).toHaveBeenCalledTimes(1);
     expect(mockGames).toHaveLength(1);
     expect(mockGames[0]!.destroy).not.toHaveBeenCalled();
-    expect(EventBus.listenerCount(TOWN_EVENTS.enterBuilding)).toBe(1);
+    expect(EventBus.listenerCount(TOWN_EVENTS.interact)).toBe(1);
   });
 
-  it('passesFromQueryAndAppearanceToGame', () => {
-    renderTown('/town?from=MID').unmount();
-    expect(mockGames[0]!.registry.get(REGISTRY_SPAWN_FROM)).toBe('MID');
+  it('passesFromQueryAndAppearanceToGame', async () => {
+    const view = renderTown('/town?from=embedded-mid');
+    expect((await townGame()).registry.get(REGISTRY_SPAWN_FROM)).toBe('embedded-mid');
     expect(mockGames[0]!.registry.get(REGISTRY_APPEARANCE)).toEqual(SAMPLE_PROFILE.appearance);
+    view.unmount();
 
     renderTown('/town');
-    expect(mockGames[0]!.registry.get(REGISTRY_SPAWN_FROM)).toBeNull();
+    expect((await townGame()).registry.get(REGISTRY_SPAWN_FROM)).toBeNull();
+  });
+
+  it('opensTownWithNotReadyBuildingsWhenCatalogFails', async () => {
+    server.use(http.get('*/api/companies', () => HttpResponse.json({ code: 'INTERNAL_ERROR', message: 'x' }, { status: 500 })));
+    renderTown();
+    expect(screen.getByText('마을 지도를 불러오는 중…')).toBeInTheDocument();
+    expect((await townGame()).registry.get(REGISTRY_COMPANIES)).toBeNull();
   });
 
   it('townRoute_lazyLoadsPage', async () => {
     renderApp('/town');
 
     expect(await screen.findByTestId('town-game')).toBeInTheDocument();
-    expect(townGames()).toHaveLength(1);
+    await waitFor(() => expect(townGames()).toHaveLength(1));
   });
 
   it('redirectsToCharacterWhenProfileMissing', async () => {

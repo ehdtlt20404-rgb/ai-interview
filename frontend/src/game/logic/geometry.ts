@@ -15,6 +15,7 @@ export interface Rect {
 }
 
 export interface Door extends Point {
+  companyId: string;
   tier: CompanyTier;
 }
 
@@ -37,7 +38,7 @@ export function doorRect(b: BuildingConfig): Rect {
 /** 문 중심점 (진입 반경 기준) */
 export function doorOf(b: BuildingConfig): Door {
   const d = doorRect(b);
-  return { tier: b.tier, x: d.x + d.width / 2, y: d.y + d.height / 2 };
+  return { companyId: b.companyId, tier: b.tier, x: d.x + d.width / 2, y: d.y + d.height / 2 };
 }
 
 /**

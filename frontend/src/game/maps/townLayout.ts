@@ -1,9 +1,11 @@
-import type { CompanyTier } from '../../api/types';
-import { BUILDINGS, type BuildingConfig } from '../config/buildings';
-import { MAP_TILES_H, MAP_TILES_W, ROADS, type TileRect } from '../config/world';
+import type { CompanyDomain, CompanyTier } from '../../api/types';
+import { BUILDING_SIZE, type BuildingConfig } from '../config/buildings';
+import { DISTRICT_H, DISTRICT_W, MAP_TILES_H, MAP_TILES_W, ROADS, type TileRect } from '../config/world';
 import { doorTile } from '../logic/geometry';
+import { DISTRICTS, districtTitle, type District, type DistrictKey, type DistrictTheme, type Side } from './districts';
 import {
   AWNING,
+  BARRIER,
   BUSH,
   CAR,
   CROSSWALK,
@@ -12,6 +14,7 @@ import {
   FENCE,
   FLOWERS,
   GRASS,
+  GREY_FLOOR,
   LAMP,
   PLAZA,
   PROP,
@@ -27,16 +30,18 @@ import {
   WALL_RED_PILLAR,
   WATER,
   WINDOW,
+  WIRE,
   type NineSlice,
   type WallStyle,
 } from './urbanTiles';
 
 /**
- * 마을 레이아웃 (Tiled 없이 코드로). 타일 좌표, 40×30.
+ * 마을 레이아웃 (Tiled 없이 코드로). 96×66 타일 = 3×3 구역(28×18) + 사이 4차선 대로.
+ * 구역마다 buildDistrict()를 한 번씩 불러 만든다 (좌표를 하나하나 찍지 않는다).
  *
- *   열: 1~8 왼쪽 블록 | 9~10 세로 도로 | 11~28 가운데 블록 | 29~30 세로 도로 | 31~38 오른쪽 블록
- *   행: 1~11 위(LARGE·MID) | 12~13 가로 도로 | 14~20 가운데(STARTUP·SME·SI) | 21~22 가로 도로 | 23~28 아래(스폰 광장)
- *   가장자리 0·39열, 0·29행은 나무 울타리
+ *   구역 안 (지역 좌표): 0·27열, 0·17행 = 둘레 인도(NPC 길) / 1·26열, 1·16행 = 생울타리(입구만 뚫림)
+ *                        2~25열 × 2~15행 = 지구 바닥(테마), 건물·소품
+ *   입구는 가운데 광장 쪽. 입구 가까이 중소기업, 안쪽 중견기업, 가장 안쪽 대기업
  */
 
 export type LayerName = 'ground' | 'deco' | 'objects' | 'detail' | 'above';
@@ -44,6 +49,8 @@ export type LayerName = 'ground' | 'deco' | 'objects' | 'detail' | 'above';
 export const LAYER_ORDER: readonly LayerName[] = ['ground', 'deco', 'objects', 'detail', 'above'];
 
 export const EMPTY = -1;
+
+// ===== 건물 모양 =====
 
 export interface BuildingStyle {
   roof: NineSlice;
@@ -56,13 +63,44 @@ export interface BuildingStyle {
   awning?: boolean;
 }
 
-export const BUILDING_STYLES: Record<CompanyTier, BuildingStyle> = {
+const TIER_STYLES: Record<CompanyTier, BuildingStyle> = {
   STARTUP: { roof: ROOF_TAN, roofRows: 2, wall: WALL_ORANGE, door: DOOR.wood, window: WINDOW.creamSquare, awning: true },
   SME: { roof: ROOF_GREY, roofRows: 2, wall: WALL_RED, door: DOOR.glass, window: WINDOW.creamSmall },
   SI: { roof: ROOF_GREY, roofRows: 2, wall: WALL_ORANGE_PILLAR, door: DOOR.glassWide, window: WINDOW.greySquare },
   MID: { roof: ROOF_TAN, roofRows: 3, wall: WALL_RED_PILLAR, door: DOOR.metalDouble, window: WINDOW.creamWide },
   LARGE: { roof: ROOF_GREY, roofRows: 3, wall: WALL_RED, door: DOOR.glassDouble, window: WINDOW.greyTall },
 };
+
+/** 규모별 기본 모양에 지구 테마를 입힌다 */
+export function styleFor(theme: DistrictTheme, tier: CompanyTier): BuildingStyle {
+  const base = TIER_STYLES[tier];
+  switch (theme) {
+    case 'modern':
+      return {
+        ...base,
+        roof: ROOF_GREY,
+        window: tier === 'LARGE' ? WINDOW.greyTall : tier === 'MID' ? WINDOW.greyWide : WINDOW.greySquare,
+        door: tier === 'SME' ? DOOR.glassTeal : base.door,
+        awning: false,
+      };
+    case 'factory':
+      return { ...base, roof: ROOF_GREY, wall: WALL_ORANGE_PILLAR, door: DOOR.metalDouble, window: WINDOW.greySmall, awning: false };
+    case 'cafe':
+      return { ...base, roof: ROOF_TAN, wall: tier === 'LARGE' ? WALL_RED : WALL_ORANGE, window: WINDOW.creamSquare, awning: true };
+    case 'garden':
+      return { ...base, roof: ROOF_TAN, window: tier === 'LARGE' ? WINDOW.creamTall : WINDOW.creamSquare };
+    default:
+      return base;
+  }
+}
+
+/** 배치된 건물: 위치·회사 id + 지구·모양 */
+export interface PlacedBuilding extends BuildingConfig {
+  district: DistrictKey;
+  style: BuildingStyle;
+}
+
+// ===== 소품 =====
 
 /** 소품 1개. tiles는 위 → 아래, 기준(x, y)은 맨 아래 칸 */
 export interface Prop {
@@ -77,157 +115,512 @@ export interface Prop {
 const tall = (name: string, x: number, y: number, tiles: readonly number[]): Prop => ({ name, x, y, tiles, mode: 'tall' });
 const solid = (name: string, x: number, y: number, tiles: readonly number[]): Prop => ({ name, x, y, tiles, mode: 'solid' });
 const flat = (name: string, x: number, y: number, tile: number): Prop => ({ name, x, y, tiles: [tile], mode: 'flat' });
-/** 차는 (x, y)가 위 칸, 아래로 2칸 */
-const car = (x: number, y: number, tiles: readonly [number, number]): Prop => solid('car', x, y + 1, tiles);
+
+/** 그림자를 드리우는 소품 (나무·차) */
+export const SHADOW_PROPS: ReadonlySet<string> = new Set(['tree', 'car']);
+
+// ===== 레이아웃 =====
+
+export type FloorKind = 'grass' | 'plaza' | 'grey' | 'asphalt';
+export interface Floor {
+  rect: TileRect;
+  kind: FloorKind;
+}
 
 export interface NpcRoute {
   /** 웨이포인트(타일). 이웃끼리는 같은 행 또는 같은 열 */
   points: ReadonlyArray<readonly [number, number]>;
   /** 마지막 → 처음도 이어지는지 */
   closed: boolean;
+  /** 이 길을 걷는 사람 수 */
+  walkers: number;
+}
+
+/** 지도 위 글자 (지구 입구 간판, 광장 표지판·이정표). x·y는 타일 좌표, 글자 아래 가운데 기준 */
+export interface MapLabel {
+  x: number;
+  y: number;
+  text: string;
+  kind: 'district' | 'town' | 'direction';
 }
 
 export interface TownLayout {
   width: number;
   height: number;
   roads: readonly TileRect[];
-  parks: readonly TileRect[];
-  plazas: readonly TileRect[];
-  parkingLots: readonly TileRect[];
-  fountain: TileRect;
-  buildings: readonly BuildingConfig[];
+  districts: readonly District[];
+  floors: readonly Floor[];
+  fountains: readonly TileRect[];
+  buildings: readonly PlacedBuilding[];
   props: readonly Prop[];
+  /** above 레이어 전깃줄 (입구 아치) */
+  wires: ReadonlyArray<readonly [number, number]>;
   npcRoutes: readonly NpcRoute[];
-  /** "취업 마을" 표지판 위치(타일) */
-  townSign: { x: number; y: number; text: string };
+  labels: readonly MapLabel[];
 }
 
-const rect = (tileX: number, tileY: number, widthTiles: number, heightTiles: number): TileRect => ({
-  tileX,
-  tileY,
-  widthTiles,
-  heightTiles,
-});
+/** 지구에 들어갈 회사 (위치는 buildDistrict가 정한다) */
+export interface DistrictCompany {
+  companyId: string;
+  tier: CompanyTier;
+}
 
-export const TOWN_LAYOUT: TownLayout = {
-  width: MAP_TILES_W,
-  height: MAP_TILES_H,
-  roads: ROADS,
-  parks: [
-    rect(1, 1, 7, 3), // MID 뒤
-    rect(12, 2, 3, 6), // LARGE 왼쪽
-    rect(25, 2, 3, 6), // LARGE 오른쪽
-    rect(32, 2, 6, 8), // 오른쪽 위 공원
-    rect(18, 16, 4, 4), // SME·SI 사이
-    rect(2, 24, 6, 5), // 왼쪽 아래 공원
-    rect(32, 24, 6, 5), // 오른쪽 아래 공원
-  ],
-  plazas: [
-    rect(13, 9, 14, 2), // LARGE 앞 광장
-    rect(14, 24, 12, 5), // 스폰 광장
-  ],
-  parkingLots: [rect(32, 15, 6, 5)],
-  fountain: rect(18, 25, 4, 2),
-  buildings: BUILDINGS,
-  props: [
-    // ----- 위 블록 -----
-    tall('tree', 2, 3, TREE.big),
-    tall('tree', 4, 3, TREE.small),
-    tall('tree', 6, 3, TREE.big),
-    flat('flowers', 3, 2, FLOWERS[0]),
-    flat('flowers', 5, 2, FLOWERS[2]),
-    tall('tree', 12, 3, TREE.big),
-    tall('tree', 14, 4, TREE.cypress),
-    tall('tree', 13, 7, TREE.small),
-    solid('bush', 12, 6, [BUSH.round]),
-    tall('tree', 27, 3, TREE.big),
-    tall('tree', 25, 4, TREE.cypress),
-    tall('tree', 26, 7, TREE.small),
-    solid('bush', 27, 6, [BUSH.round]),
-    tall('lamp', 14, 10, LAMP.double),
-    tall('lamp', 25, 10, LAMP.double),
-    solid('bench', 17, 10, [PROP.benchWood]),
-    solid('bench', 23, 10, [PROP.benchWood]),
-    solid('hydrant', 15, 10, [PROP.hydrant]),
-    tall('tree', 33, 4, TREE.orangeBig),
-    tall('tree', 36, 4, TREE.orangeSmall),
-    tall('tree', 34, 7, TREE.big),
-    flat('flowers', 33, 6, FLOWERS[1]),
-    flat('flowers', 36, 6, FLOWERS[3]),
-    solid('bench', 35, 8, [PROP.benchSmall]),
-    solid('bush', 32, 9, [BUSH.pine]),
-    solid('bush', 37, 9, [BUSH.pine]),
-    tall('lamp', 35, 10, LAMP.street),
-    solid('trash', 7, 4, [PROP.trashGrey]),
-    tall('lamp', 1, 10, LAMP.street),
-    // ----- 가운데 블록 -----
-    tall('tree', 2, 18, TREE.bigPot),
-    tall('lamp', 7, 16, LAMP.lantern),
-    solid('trash', 7, 19, [PROP.trashRed]),
-    tall('lamp', 12, 17, LAMP.lantern),
-    solid('trash', 12, 19, [PROP.bin]),
-    tall('tree', 19, 17, TREE.small),
-    tall('tree', 20, 19, TREE.big),
-    flat('flowers', 18, 17, FLOWERS[0]),
-    flat('flowers', 21, 17, FLOWERS[2]),
-    solid('bench', 18, 19, [PROP.benchSmall]),
-    solid('mailbox', 27, 19, [PROP.mailbox]),
-    tall('lamp', 27, 16, LAMP.lantern),
-    car(33, 15, CAR.orangeVan),
-    car(35, 15, CAR.greenCar),
-    car(37, 15, CAR.redCar),
-    solid('cone', 32, 19, [PROP.cone]),
-    solid('cone', 37, 19, [PROP.cone]),
-    // ----- 도로 위 주차 -----
-    car(9, 3, CAR.redVan),
-    car(30, 6, CAR.greenTruck),
-    car(10, 25, CAR.orangeCar),
-    car(29, 17, CAR.redCar),
-    // ----- 스폰 광장 -----
-    solid('bench', 17, 24, [PROP.benchWood]),
-    solid('bench', 22, 24, [PROP.benchWood]),
-    solid('bench', 17, 27, [PROP.benchWood]),
-    solid('bench', 22, 27, [PROP.benchWood]),
-    tall('lamp', 15, 25, LAMP.green),
-    tall('lamp', 24, 25, LAMP.green),
-    tall('lamp', 15, 28, LAMP.green),
-    tall('lamp', 24, 28, LAMP.green),
-    tall('signpost', 19, 24, SIGNPOST),
-    tall('tree', 12, 25, TREE.big),
-    tall('tree', 13, 28, TREE.cypress),
-    solid('trash', 26, 24, [PROP.trashGrey]),
-    tall('tree', 27, 25, TREE.big),
-    tall('tree', 26, 28, TREE.cypress),
-    // ----- 아래 공원 -----
-    tall('tree', 3, 25, TREE.big),
-    tall('tree', 6, 25, TREE.orangeBig),
-    solid('bush', 2, 27, [BUSH.round]),
-    solid('bush', 7, 27, [BUSH.roundTree]),
-    flat('flowers', 4, 27, FLOWERS[1]),
-    flat('flowers', 5, 27, FLOWERS[3]),
-    solid('bench', 4, 28, [PROP.benchSmall]),
-    tall('tree', 33, 26, TREE.big),
-    tall('tree', 36, 26, TREE.small),
-    flat('flowers', 34, 27, FLOWERS[0]),
-    flat('flowers', 35, 27, FLOWERS[2]),
-    solid('bush', 32, 28, [BUSH.pine]),
-    solid('bush', 37, 28, [BUSH.potted]),
-    solid('trash', 34, 24, [PROP.bin]),
-  ],
-  npcRoutes: [
-    // 가운데 블록 둘레
-    { points: [[11, 14], [28, 14], [28, 20], [11, 20]], closed: true },
-    // 왼쪽 가운데 블록 둘레
-    { points: [[1, 14], [8, 14], [8, 20], [1, 20]], closed: true },
-    // 오른쪽 가운데 블록 둘레 (주차장)
-    { points: [[31, 14], [38, 14], [38, 20], [31, 20]], closed: true },
-    // LARGE 앞 인도
-    { points: [[11, 11], [20, 11], [28, 11]], closed: false },
-    // 스폰 광장 위·옆 인도
-    { points: [[11, 28], [11, 23], [20, 23], [28, 23], [28, 28]], closed: false },
-  ],
-  townSign: { x: 19, y: 23, text: '취업 마을' },
+/** 분야 지구의 회사 id = 분야(kebab) + 규모. 예: DATA_AI + LARGE → data-ai-large */
+export function domainCompanyId(domain: CompanyDomain, tier: CompanyTier): string {
+  return `${domain.toLowerCase().replace(/_/g, '-')}-${tier.toLowerCase()}`;
+}
+
+/** 스타트업·SI 거리 회사 (카탈로그 순서) */
+export const STREET_COMPANIES: readonly DistrictCompany[] = [
+  { companyId: 'startup-launchpad', tier: 'STARTUP' },
+  { companyId: 'startup-prompthouse', tier: 'STARTUP' },
+  { companyId: 'startup-sproutapp', tier: 'STARTUP' },
+  { companyId: 'si-nuri', tier: 'SI' },
+  { companyId: 'si-hangyeol', tier: 'SI' },
+];
+
+// ----- 구역 안 지역 좌표 -----
+
+/** 생울타리 줄 */
+const HEDGE = { x0: 1, y0: 1, x1: DISTRICT_W - 2, y1: DISTRICT_H - 2 };
+/** 지구 바닥 (생울타리 안쪽) */
+const INNER = { x0: 2, y0: 2, x1: DISTRICT_W - 3, y1: DISTRICT_H - 3 };
+const GATE_WIDTH = 4;
+const BACK_GATE_WIDTH = 2;
+const LATTICE = 3;
+
+const OPPOSITE: Record<Side, Side> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
+
+const inRect = (x: number, y: number, r: TileRect) =>
+  x >= r.tileX && x < r.tileX + r.widthTiles && y >= r.tileY && y < r.tileY + r.heightTiles;
+
+/** 생울타리에서 뚫린 칸 (지역 좌표) */
+function gateCells(side: Side, width: number): Array<[number, number]> {
+  if (side === 'top' || side === 'bottom') {
+    const y = side === 'top' ? HEDGE.y0 : HEDGE.y1;
+    const x0 = DISTRICT_W / 2 - width / 2;
+    return Array.from({ length: width }, (_, i) => [x0 + i, y]);
+  }
+  const x = side === 'left' ? HEDGE.x0 : HEDGE.x1;
+  const y0 = DISTRICT_H / 2 - width / 2;
+  return Array.from({ length: width }, (_, i) => [x, y0 + i]);
+}
+
+type DomainTier = 'SME' | 'MID' | 'LARGE';
+
+/**
+ * 분야 지구 건물 자리 (지역 좌표, 왼쪽 위). 문은 항상 아래를 보므로 문 앞 칸이 지구 바닥 안에 오도록 정한다.
+ * 입구가 오른쪽이면 왼쪽 입구 배치를 좌우로 뒤집는다.
+ */
+function domainSlots(entrance: Side): Record<DomainTier, [number, number]> {
+  const L = BUILDING_SIZE.LARGE;
+  const M = BUILDING_SIZE.MID;
+  const S = BUILDING_SIZE.SME;
+  // 가운데에서 한 칸 오른쪽: 왼쪽 중견기업과 한 칸 띄운다
+  const centerX = Math.floor((DISTRICT_W - L.w) / 2) + 1;
+  const midY = Math.floor((DISTRICT_H - M.h) / 2) - 1;
+  if (entrance === 'bottom') {
+    return { LARGE: [centerX, INNER.y0], MID: [INNER.x0 + 1, midY], SME: [INNER.x1 - S.w, INNER.y1 - S.h - 1] };
+  }
+  if (entrance === 'top') {
+    return { LARGE: [centerX, INNER.y1 - L.h], MID: [INNER.x0 + 1, midY], SME: [INNER.x1 - S.w, INNER.y0] };
+  }
+  // 입구 왼쪽 기준: 왼쪽(입구)부터 중소 → 중견 → 대기업
+  const fromLeft: Record<DomainTier, [number, number]> = {
+    SME: [INNER.x0 + 1, midY + 1],
+    MID: [INNER.x0 + 1 + S.w + 3, midY],
+    LARGE: [INNER.x1 - L.w + 1, midY - 1],
+  };
+  if (entrance === 'left') {
+    return fromLeft;
+  }
+  const mirror = (tier: DomainTier): [number, number] => [DISTRICT_W - fromLeft[tier][0] - BUILDING_SIZE[tier].w, fromLeft[tier][1]];
+  return { SME: mirror('SME'), MID: mirror('MID'), LARGE: mirror('LARGE') };
+}
+
+/** 스타트업·SI 거리 (입구 위): 위 줄 스타트업 3채(입구 양옆), 아래 줄 SI 2채 */
+function streetSlots(): Array<[number, number]> {
+  const st = BUILDING_SIZE.STARTUP;
+  const si = BUILDING_SIZE.SI;
+  const gateLeft = DISTRICT_W / 2 - GATE_WIDTH / 2;
+  return [
+    [INNER.x0 + 1, INNER.y0],
+    [INNER.x0 + 1 + st.w + 1, INNER.y0],
+    [gateLeft + GATE_WIDTH + 1, INNER.y0],
+    [INNER.x0 + 2, INNER.y1 - si.h - 1],
+    [INNER.x1 - si.w - 2, INNER.y1 - si.h - 1],
+  ];
+}
+
+const FLOOR_OF: Partial<Record<DistrictTheme, FloorKind>> = {
+  modern: 'grey',
+  cafe: 'plaza',
+  garden: 'grass',
+  factory: 'asphalt',
+  street: 'plaza',
+  plaza: 'plaza',
 };
+
+/** 테마별 소품 후보 (격자 칸마다 하나씩 돌아가며) */
+const THEME_PROPS: Record<DistrictTheme, ReadonlyArray<(x: number, y: number) => Prop>> = {
+  modern: [
+    (x, y) => tall('lamp', x, y, LAMP.street),
+    (x, y) => solid('bollard', x, y, [PROP.bollard]),
+    (x, y) => tall('lamp', x, y, LAMP.double),
+    (x, y) => solid('plant', x, y, [BUSH.potted]),
+    (x, y) => tall('lamp', x, y, LAMP.street),
+    (x, y) => solid('bench', x, y, [PROP.benchSmall]),
+  ],
+  cafe: [
+    (x, y) => solid('bench', x, y, [PROP.benchWood]),
+    (x, y) => solid('plant', x, y, [BUSH.potted]),
+    (x, y) => flat('flowers', x, y, FLOWERS[0]),
+    (x, y) => tall('lamp', x, y, LAMP.lantern),
+    (x, y) => solid('bench', x, y, [PROP.benchSmall]),
+    (x, y) => tall('tree', x, y, TREE.small),
+  ],
+  garden: [
+    (x, y) => tall('tree', x, y, TREE.orangeBig),
+    (x, y) => flat('flowers', x, y, FLOWERS[1]),
+    (x, y) => solid('bush', x, y, [BUSH.orangeSmall]),
+    (x, y) => flat('flowers', x, y, FLOWERS[3]),
+    (x, y) => tall('tree', x, y, TREE.orangeSmall),
+    (x, y) => tall('lamp', x, y, LAMP.green),
+    (x, y) => flat('flowers', x, y, FLOWERS[2]),
+  ],
+  factory: [
+    (x, y) => solid('cone', x, y, [PROP.cone]),
+    (x, y) => solid('car', x, y, CAR.greenTruck),
+    (x, y) => solid('barrier', x, y, [BARRIER.orange]),
+    (x, y) => tall('lamp', x, y, LAMP.street),
+    (x, y) => solid('block', x, y, [PROP.stoneBlock]),
+    (x, y) => solid('car', x, y, CAR.orangeVan),
+    (x, y) => solid('barrier', x, y, [BARRIER.red]),
+  ],
+  classic: [
+    (x, y) => tall('tree', x, y, TREE.big),
+    (x, y) => tall('lamp', x, y, LAMP.street),
+    (x, y) => solid('bench', x, y, [PROP.benchWood]),
+    (x, y) => solid('bush', x, y, [BUSH.round]),
+    (x, y) => tall('tree', x, y, TREE.cypress),
+    (x, y) => solid('trash', x, y, [PROP.trashRed]),
+  ],
+  street: [
+    (x, y) => tall('lamp', x, y, LAMP.lantern),
+    (x, y) => solid('plant', x, y, [BUSH.potted]),
+    (x, y) => solid('bench', x, y, [PROP.benchSmall]),
+    (x, y) => flat('flowers', x, y, FLOWERS[2]),
+    (x, y) => solid('mailbox', x, y, [PROP.mailbox]),
+  ],
+  plaza: [
+    (x, y) => tall('tree', x, y, TREE.big),
+    (x, y) => flat('flowers', x, y, FLOWERS[0]),
+    (x, y) => solid('bush', x, y, [BUSH.round]),
+    (x, y) => tall('tree', x, y, TREE.cypress),
+    (x, y) => flat('flowers', x, y, FLOWERS[3]),
+  ],
+};
+
+/** 격자 사이 바닥 장식 (flat). 공장·모던 지구는 비워 둔다 */
+const FLAT_DECOR: Record<DistrictTheme, readonly number[]> = {
+  modern: [],
+  factory: [],
+  cafe: [FLOWERS[0], FLOWERS[2]],
+  garden: [FLOWERS[1], FLOWERS[3], FLOWERS[2]],
+  classic: [FLOWERS[3]],
+  street: [FLOWERS[2], FLOWERS[0]],
+  plaza: [FLOWERS[1], FLOWERS[3]],
+};
+
+/** 생울타리 덤불 (테마별) */
+const HEDGE_TILE: Record<DistrictTheme, number> = {
+  modern: BUSH.potted,
+  cafe: BUSH.round,
+  garden: BUSH.orangeSmall,
+  factory: BUSH.pine,
+  classic: BUSH.round,
+  street: BUSH.potted,
+  plaza: BUSH.round,
+};
+
+export interface DistrictParts {
+  floors: Floor[];
+  fountains: TileRect[];
+  buildings: PlacedBuilding[];
+  props: Prop[];
+  wires: Array<[number, number]>;
+  routes: NpcRoute[];
+  labels: MapLabel[];
+}
+
+const ARROWS: Record<string, string> = {
+  '-1,-1': '↖',
+  '0,-1': '↑',
+  '1,-1': '↗',
+  '-1,0': '←',
+  '1,0': '→',
+  '-1,1': '↙',
+  '0,1': '↓',
+  '1,1': '↘',
+};
+
+/** 광장 이정표 글자: 화살표 + 지구 이름 (오른쪽이면 이름 뒤에 화살표) */
+function directionText(from: District, targets: readonly District[]): string {
+  return [...targets]
+    .sort((a, b) => a.col - b.col)
+    .map((d) => {
+      const arrow = ARROWS[`${Math.sign(d.col - from.col)},${Math.sign(d.row - from.row)}`] ?? '';
+      return arrow === '→' ? `${d.label} ${arrow}` : `${arrow} ${d.label}`;
+    })
+    .join('  ');
+}
+
+/**
+ * 구역 1칸을 만든다. origin·theme은 district에서, 회사는 companies 순서대로 자리에 넣는다.
+ * 분야 지구: [SME, MID, LARGE], 스타트업·SI 거리: STREET_COMPANIES, 광장: []
+ */
+export function buildDistrict(district: District, companies: readonly DistrictCompany[]): DistrictParts {
+  const ox = district.rect.tileX;
+  const oy = district.rect.tileY;
+  const theme = district.theme;
+  const parts: DistrictParts = { floors: [], fountains: [], buildings: [], props: [], wires: [], routes: [], labels: [] };
+  const key = (x: number, y: number) => `${x},${y}`;
+  /** 소품을 두면 안 되는 칸 (지역 좌표): 건물 + 둘레 1칸, 입구 앞, 광장 분수·스폰 */
+  const reserved = new Set<string>();
+  const reserve = (x0: number, y0: number, w: number, h: number) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) reserved.add(key(x, y));
+  };
+  // 지구 바닥 테두리 줄은 늘 걸을 수 있게 둔다
+  const innerW = INNER.x1 - INNER.x0 + 1;
+  const innerH = INNER.y1 - INNER.y0 + 1;
+  reserve(INNER.x0, INNER.y0, innerW, 1);
+  reserve(INNER.x0, INNER.y1, innerW, 1);
+  reserve(INNER.x0, INNER.y0, 1, innerH);
+  reserve(INNER.x1, INNER.y0, 1, innerH);
+
+  // 둘레 인도: NPC 길 (닫힌 사각형)
+  parts.routes.push({
+    points: [
+      [ox, oy],
+      [ox + DISTRICT_W - 1, oy],
+      [ox + DISTRICT_W - 1, oy + DISTRICT_H - 1],
+      [ox, oy + DISTRICT_H - 1],
+    ],
+    closed: true,
+    walkers: 2,
+  });
+
+  const floor = FLOOR_OF[theme];
+  if (district.entrance === null) {
+    // 광장: 생울타리 없이 사방이 열려 있다
+    if (floor) {
+      parts.floors.push({ rect: { tileX: ox + 1, tileY: oy + 1, widthTiles: DISTRICT_W - 2, heightTiles: DISTRICT_H - 2 }, kind: floor });
+    }
+  } else {
+    if (floor) {
+      parts.floors.push({ rect: { tileX: ox + INNER.x0, tileY: oy + INNER.y0, widthTiles: innerW, heightTiles: innerH }, kind: floor });
+    }
+    // 생울타리 + 입구(아치 기둥, 전깃줄, 간판) + 뒷문
+    const entrance = district.entrance;
+    const gate = gateCells(entrance, GATE_WIDTH);
+    const back = gateCells(OPPOSITE[entrance], BACK_GATE_WIDTH);
+    const open = new Set([...gate, ...back].map(([x, y]) => key(x, y)));
+    const vertical = entrance === 'top' || entrance === 'bottom';
+    const [gx0, gy0] = gate[0]!;
+    const [gx1, gy1] = gate[gate.length - 1]!;
+    const pillars = vertical ? [key(gx0 - 1, gy0), key(gx1 + 1, gy1)] : [key(gx0, gy0 - 1), key(gx1, gy1 + 1)];
+    for (let y = HEDGE.y0; y <= HEDGE.y1; y++) {
+      for (let x = HEDGE.x0; x <= HEDGE.x1; x++) {
+        const onRing = y === HEDGE.y0 || y === HEDGE.y1 || x === HEDGE.x0 || x === HEDGE.x1;
+        if (!onRing || open.has(key(x, y))) continue;
+        if (pillars.includes(key(x, y))) {
+          // 위·아래 입구는 가로등 기둥(위 칸이 아치), 옆 입구는 위 칸이 생울타리라 돌기둥
+          parts.props.push(vertical ? tall('gate', ox + x, oy + y, LAMP.double) : solid('gate', ox + x, oy + y, [PROP.stoneBlock]));
+        } else {
+          parts.props.push(solid('hedge', ox + x, oy + y, [HEDGE_TILE[theme]]));
+        }
+      }
+    }
+    // 입구 안쪽 2칸은 비워 둔다
+    const dx = entrance === 'left' ? 1 : entrance === 'right' ? -1 : 0;
+    const dy = entrance === 'top' ? 1 : entrance === 'bottom' ? -1 : 0;
+    for (const [x, y] of gate) {
+      reserved.add(key(x + dx, y + dy));
+      reserved.add(key(x + 2 * dx, y + 2 * dy));
+    }
+    if (vertical) {
+      for (const [x, y] of gate) parts.wires.push([ox + x, oy + y - 1]);
+      parts.labels.push({ x: ox + DISTRICT_W / 2, y: oy + gy0 - 1, text: districtTitle(district), kind: 'district' });
+    } else {
+      parts.labels.push({ x: ox + gx0 + 0.5, y: oy + gy0 - 2, text: districtTitle(district), kind: 'district' });
+    }
+  }
+
+  // 건물
+  const entrance = district.entrance;
+  const slots: Array<[number, number]> =
+    district.key === 'STARTUP_SI'
+      ? streetSlots()
+      : entrance === null
+        ? []
+        : companies.map((c) => domainSlots(entrance)[c.tier as DomainTier]);
+  companies.forEach((c, i) => {
+    const slot = slots[i];
+    if (!slot) return;
+    const size = BUILDING_SIZE[c.tier];
+    parts.buildings.push({
+      companyId: c.companyId,
+      tier: c.tier,
+      tileX: ox + slot[0],
+      tileY: oy + slot[1],
+      widthTiles: size.w,
+      heightTiles: size.h,
+      district: district.key,
+      style: styleFor(theme, c.tier),
+    });
+    reserve(slot[0] - 1, slot[1] - 1, size.w + 2, size.h + 2);
+    // 문 앞 두 칸까지 비워 둔다
+    reserve(slot[0] + Math.floor(size.w / 2), slot[1] + size.h, 1, 3);
+  });
+
+  // 광장: 분수, 벤치·가로등, 안내 표지판, 이정표
+  if (district.key === 'PLAZA') {
+    const fw = 6;
+    const fh = 4;
+    const fx = DISTRICT_W / 2 - fw / 2;
+    const fy = 5;
+    parts.fountains.push({ tileX: ox + fx, tileY: oy + fy, widthTiles: fw, heightTiles: fh });
+    reserve(fx - 2, fy - 2, fw + 4, fh + 4);
+    for (const [x, y] of [
+      [fx - 2, fy],
+      [fx + fw + 1, fy],
+      [fx - 2, fy + fh - 1],
+      [fx + fw + 1, fy + fh - 1],
+    ] as const) {
+      parts.props.push(solid('bench', ox + x, oy + y, [PROP.benchWood]));
+    }
+    for (const [x, y] of [
+      [fx - 1, fy - 1],
+      [fx + fw, fy - 1],
+      [fx - 1, fy + fh],
+      [fx + fw, fy + fh],
+    ] as const) {
+      parts.props.push(tall('lamp', ox + x, oy + y, LAMP.green));
+    }
+    // 스폰 자리와 가운데 길은 비워 둔다
+    reserve(DISTRICT_W / 2 - 2, fy + fh, 4, DISTRICT_H - fy - fh);
+    reserve(1, DISTRICT_H / 2 - 1, DISTRICT_W - 2, 2);
+    const signX = DISTRICT_W / 2 + 2;
+    const signY = fy + fh + 2;
+    parts.props.push(tall('signpost', ox + signX, oy + signY, SIGNPOST));
+    reserve(signX - 1, signY - 2, 3, 4);
+    parts.labels.push({ x: ox + signX + 0.5, y: oy + signY - 1, text: '취업 마을', kind: 'town' });
+    // 이정표: 위·아래·왼쪽·오른쪽 지구 방향
+    const others = DISTRICTS.filter((d) => d.key !== district.key);
+    const posts: Array<{ x: number; y: number; targets: District[] }> = [
+      { x: DISTRICT_W / 2 + 5, y: 3, targets: others.filter((d) => d.row < district.row) },
+      { x: DISTRICT_W / 2 + 5, y: DISTRICT_H - 2, targets: others.filter((d) => d.row > district.row) },
+      { x: 3, y: DISTRICT_H / 2 - 2, targets: others.filter((d) => d.row === district.row && d.col < district.col) },
+      { x: DISTRICT_W - 4, y: DISTRICT_H / 2 - 2, targets: others.filter((d) => d.row === district.row && d.col > district.col) },
+    ];
+    for (const p of posts) {
+      if (p.targets.length === 0) continue;
+      parts.props.push(tall('signpost', ox + p.x, oy + p.y, SIGNPOST));
+      reserve(p.x - 1, p.y - 2, 3, 4);
+      parts.labels.push({ x: ox + p.x + 0.5, y: oy + p.y - 1, text: directionText(district, p.targets), kind: 'direction' });
+    }
+  }
+
+  // 테마 소품: 격자 칸마다 (소품끼리 붙지 않아 길을 막지 않는다)
+  const choices = THEME_PROPS[theme];
+  const occupied = new Set<string>();
+  let n = district.col * 3 + district.row;
+  for (let y = INNER.y0 + 2; y <= INNER.y1 - 1; y += LATTICE) {
+    for (let x = INNER.x0 + 1; x <= INNER.x1 - 1; x += LATTICE) {
+      const prop = choices[n % choices.length]!(ox + x, oy + y);
+      n++;
+      const cells = prop.tiles.map((_, i) => [x, y - (prop.tiles.length - 1 - i)] as const);
+      const blocking = prop.mode === 'tall' ? cells.slice(-1) : cells;
+      if (blocking.some(([cx, cy]) => reserved.has(key(cx, cy)))) continue;
+      // tall 위 칸(가림)이 건물 위로 가지 않게
+      if (cells.some(([cx, cy]) => parts.buildings.some((b) => inRect(ox + cx, oy + cy, b)))) continue;
+      parts.props.push(prop);
+      occupied.add(key(x, y));
+    }
+  }
+  // 바닥 장식(밟고 지나감): 격자 사이 칸에 꽃 화분
+  const decor = FLAT_DECOR[theme];
+  if (decor.length > 0) {
+    for (let y = INNER.y0 + 3; y <= INNER.y1 - 1; y += LATTICE) {
+      for (let x = INNER.x0 + 2; x <= INNER.x1 - 1; x += LATTICE) {
+        if (reserved.has(key(x, y)) || occupied.has(key(x, y + 1)) || occupied.has(key(x, y))) continue;
+        parts.props.push(flat('flowers', ox + x, oy + y, decor[(x + y) % decor.length]!));
+      }
+    }
+  }
+  return parts;
+}
+
+/** 대로 바깥 차선에 세운 차 (교차로·횡단보도 근처는 비운다) */
+function parkedCars(roads: readonly TileRect[]): Prop[] {
+  const cars = Object.values(CAR);
+  const props: Prop[] = [];
+  const vertical = roads.filter((r) => r.heightTiles > r.widthTiles);
+  const horizontal = roads.filter((r) => r.widthTiles > r.heightTiles);
+  const nearCrossing = (v: number, crossing: readonly TileRect[], axis: 'x' | 'y') =>
+    crossing.some((c) => {
+      const start = axis === 'y' ? c.tileY : c.tileX;
+      const size = axis === 'y' ? c.heightTiles : c.widthTiles;
+      return v >= start - 3 && v <= start + size + 2;
+    });
+  let i = 0;
+  for (const r of vertical) {
+    for (let y = r.tileY + 4; y < r.tileY + r.heightTiles - 2; y += 6) {
+      if (nearCrossing(y, horizontal, 'y') || nearCrossing(y - 1, horizontal, 'y')) continue;
+      const x = i % 2 === 0 ? r.tileX : r.tileX + r.widthTiles - 1;
+      props.push(solid('car', x, y, cars[i % cars.length]!));
+      i++;
+    }
+  }
+  for (const r of horizontal) {
+    for (let x = r.tileX + 4; x < r.tileX + r.widthTiles - 2; x += 6) {
+      if (nearCrossing(x, vertical, 'x')) continue;
+      const y = i % 2 === 0 ? r.tileY + 1 : r.tileY + r.heightTiles - 1;
+      props.push(solid('car', x, y, cars[i % cars.length]!));
+      i++;
+    }
+  }
+  return props;
+}
+
+/** 지구별 회사 (분야 지구: SME·MID·LARGE) */
+function companiesOf(district: District): DistrictCompany[] {
+  if (district.key === 'PLAZA') return [];
+  if (district.key === 'STARTUP_SI') return [...STREET_COMPANIES];
+  const domain = district.key;
+  return (['SME', 'MID', 'LARGE'] as const).map((tier) => ({ companyId: domainCompanyId(domain, tier), tier }));
+}
+
+function createTownLayout(): TownLayout {
+  const parts = DISTRICTS.map((d) => buildDistrict(d, companiesOf(d)));
+  return {
+    width: MAP_TILES_W,
+    height: MAP_TILES_H,
+    roads: ROADS,
+    districts: DISTRICTS,
+    floors: parts.flatMap((p) => p.floors),
+    fountains: parts.flatMap((p) => p.fountains),
+    buildings: parts.flatMap((p) => p.buildings),
+    props: [...parts.flatMap((p) => p.props), ...parkedCars(ROADS)],
+    wires: parts.flatMap((p) => p.wires),
+    npcRoutes: parts.flatMap((p) => p.routes),
+    labels: parts.flatMap((p) => p.labels),
+  };
+}
+
+export const TOWN_LAYOUT: TownLayout = createTownLayout();
+/** 마을 건물 전체 (지구 순서) */
+export const BUILDINGS: readonly PlacedBuilding[] = TOWN_LAYOUT.buildings;
 
 // ===== 합성 =====
 
@@ -240,9 +633,6 @@ export interface TownMap {
 }
 
 const grid = (w: number, h: number): number[][] => Array.from({ length: h }, () => new Array<number>(w).fill(EMPTY));
-
-const inRect = (x: number, y: number, r: TileRect) =>
-  x >= r.tileX && x < r.tileX + r.widthTiles && y >= r.tileY && y < r.tileY + r.heightTiles;
 
 /** 9조각을 사각형에 깐다 */
 function paintNineSlice(layer: number[][], r: TileRect, nine: NineSlice): void {
@@ -312,6 +702,8 @@ function sidewalkTile(isRoad: (x: number, y: number) => boolean, x: number, y: n
   return SIDEWALK[row]![col]!;
 }
 
+const FLOOR_TILES: Record<Exclude<FloorKind, 'asphalt'>, NineSlice> = { grass: GRASS, plaza: PLAZA, grey: GREY_FLOOR };
+
 /** 레이아웃 → 레이어 5장 (순수 함수, Phaser 없음) */
 export function composeTown(layout: TownLayout = TOWN_LAYOUT): TownMap {
   const { width: W, height: H } = layout;
@@ -322,10 +714,16 @@ export function composeTown(layout: TownLayout = TOWN_LAYOUT): TownMap {
     detail: grid(W, H),
     above: grid(W, H),
   };
-  const isRoad = (x: number, y: number) => layout.roads.some((r) => inRect(x, y, r));
-  const isIntersection = (x: number, y: number) => layout.roads.filter((r) => inRect(x, y, r)).length > 1;
+  const roadAt = grid(W, H);
+  layout.roads.forEach((r) => {
+    for (let y = r.tileY; y < r.tileY + r.heightTiles; y++) {
+      for (let x = r.tileX; x < r.tileX + r.widthTiles; x++) roadAt[y]![x] = roadAt[y]![x] === EMPTY ? 1 : 2;
+    }
+  });
+  const isRoad = (x: number, y: number) => (roadAt[y]?.[x] ?? EMPTY) !== EMPTY;
+  const isIntersection = (x: number, y: number) => roadAt[y]?.[x] === 2;
 
-  // 바닥: 인도(경계석 자동) + 도로(차선)
+  // 바닥: 인도(경계석 자동) + 도로(가운데 점선)
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       if (!isRoad(x, y)) {
@@ -337,10 +735,13 @@ export function composeTown(layout: TownLayout = TOWN_LAYOUT): TownMap {
         const road = layout.roads.find((r) => inRect(x, y, r))!;
         const horizontal = road.widthTiles > road.heightTiles;
         if (horizontal && x % 2 === 0) {
-          // 가운데 점선 = 위 차선 아래 선 + 아래 차선 위 선
-          tile = y === road.tileY ? ROAD.lineBottom : ROAD.lineTop;
+          const mid = road.tileY + road.heightTiles / 2;
+          if (y === mid - 1) tile = ROAD.lineBottom;
+          else if (y === mid) tile = ROAD.lineTop;
         } else if (!horizontal && y % 2 === 0) {
-          tile = x === road.tileX ? ROAD.lineRight : ROAD.lineLeft;
+          const mid = road.tileX + road.widthTiles / 2;
+          if (x === mid - 1) tile = ROAD.lineRight;
+          else if (x === mid) tile = ROAD.lineLeft;
         }
       }
       layers.ground[y]![x] = tile;
@@ -350,7 +751,6 @@ export function composeTown(layout: TownLayout = TOWN_LAYOUT): TownMap {
   // 횡단보도: 교차로에 붙은 도로 칸
   for (const v of layout.roads.filter((r) => r.heightTiles > r.widthTiles)) {
     for (const h of layout.roads.filter((r) => r.widthTiles > r.heightTiles)) {
-      // 세로 도로 위·아래
       for (const y of [h.tileY - 1, h.tileY + h.heightTiles]) {
         for (let x = v.tileX; x < v.tileX + v.widthTiles; x++) {
           if (isRoad(x, y) && !isIntersection(x, y)) {
@@ -360,7 +760,6 @@ export function composeTown(layout: TownLayout = TOWN_LAYOUT): TownMap {
           }
         }
       }
-      // 가로 도로 왼·오른쪽
       for (const x of [v.tileX - 1, v.tileX + v.widthTiles]) {
         for (let y = h.tileY; y < h.tileY + h.heightTiles; y++) {
           if (isRoad(x, y) && !isIntersection(x, y)) {
@@ -373,19 +772,21 @@ export function composeTown(layout: TownLayout = TOWN_LAYOUT): TownMap {
     }
   }
 
-  for (const r of layout.parks) paintNineSlice(layers.ground, r, GRASS);
-  for (const r of layout.plazas) paintNineSlice(layers.ground, r, PLAZA);
-  for (const r of layout.parkingLots) {
-    for (let y = r.tileY; y < r.tileY + r.heightTiles; y++) {
-      for (let x = r.tileX; x < r.tileX + r.widthTiles; x++) {
-        layers.ground[y]![x] = ROAD.plain;
+  for (const f of layout.floors) {
+    if (f.kind === 'asphalt') {
+      const bottom = f.rect.tileY + f.rect.heightTiles - 1;
+      for (let y = f.rect.tileY; y <= bottom; y++) {
+        for (let x = f.rect.tileX; x < f.rect.tileX + f.rect.widthTiles; x++) {
+          layers.ground[y]![x] = y === bottom && (x - f.rect.tileX) % 6 === 2 ? ROAD.parking : ROAD.plain;
+        }
       }
+    } else {
+      paintNineSlice(layers.ground, f.rect, FLOOR_TILES[f.kind]);
     }
-    layers.ground[r.tileY + r.heightTiles - 1]![r.tileX + 1] = ROAD.parking;
   }
-  paintNineSlice(layers.objects, layout.fountain, WATER);
+  for (const f of layout.fountains) paintNineSlice(layers.objects, f, WATER);
 
-  for (const b of layout.buildings) paintBuilding(layers, b, BUILDING_STYLES[b.tier]);
+  for (const b of layout.buildings) paintBuilding(layers, b, b.style);
 
   for (const p of layout.props) {
     const n = p.tiles.length;
@@ -395,6 +796,7 @@ export function composeTown(layout: TownLayout = TOWN_LAYOUT): TownMap {
       layers[layer][y]![p.x] = tile;
     });
   }
+  for (const [x, y] of layout.wires) layers.above[y]![x] = WIRE;
 
   // 울타리
   for (let x = 0; x < W; x++) {
@@ -447,7 +849,12 @@ export function tilesBetween(a: readonly [number, number], b: readonly [number, 
 /**
  * NPC 다음 웨이포인트 (경로 위 이웃 중 무작위, 되돌아가기는 막다른 곳에서만). rand는 [0,1)
  */
-export function nextWaypoint(route: NpcRoute, current: number, previous: number | null, rand: number): number {
+export function nextWaypoint(
+  route: Pick<NpcRoute, 'points' | 'closed'>,
+  current: number,
+  previous: number | null,
+  rand: number,
+): number {
   const n = route.points.length;
   const neighbors: number[] = [];
   if (current + 1 < n) neighbors.push(current + 1);

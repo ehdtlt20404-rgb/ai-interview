@@ -2,6 +2,7 @@ import type { CompanyTier } from '../../api/types';
 import { distance, type Door, type Point } from './geometry';
 
 export interface NearbyDoor {
+  companyId: string;
   tier: CompanyTier;
   x: number;
   y: number;
@@ -14,7 +15,7 @@ export function findNearbyDoor(player: Point, doors: readonly Door[], radius: nu
   for (const door of doors) {
     const d = distance(player, door);
     if (d <= radius && (best === null || d < best.distance)) {
-      best = { tier: door.tier, x: door.x, y: door.y, distance: d };
+      best = { companyId: door.companyId, tier: door.tier, x: door.x, y: door.y, distance: d };
     }
   }
   return best;

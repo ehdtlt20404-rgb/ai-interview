@@ -558,3 +558,23 @@
 - 해결:
   - 기존 서버는 건드리지 않고 8081 + 임시 DB로 기동 확인 (V1~V5 적용, 카탈로그 로그, 단건·404·domain 필터 응답 확인 후 종료)
   - 목록 쿼리에 `filterCompany` 플래그 + 분야의 회사 id 목록으로 거르고, 응답 domain은 카탈로그에서 채움
+
+## STEP 5-1d (C) - 마을 96×66 확장과 분야별 지구 (2026-12-04)
+- 한 일:
+  - `world.ts`: 96×66 타일 = 3×3 구역(28×18) + 4차선 대로 + 가장자리 2칸. 구역 원점·대로를 상수로 계산
+  - `districts.ts`: 지구 9곳(7개 분야 + 스타트업·SI 거리 + 광장) 스펙(테마·입구 방향·미니맵 색) + 순수 함수 `findDistrictAt`
+  - `townLayout.ts`: `buildDistrict(구역, 회사들)`를 9번 호출. 둘레 인도 → 생울타리(입구 아치·간판, 뒷문) → 테마 바닥, 건물 자리는 입구 방향으로 계산(입구 쪽 SME, 안쪽 MID, 가장 안쪽 LARGE). 테마 소품은 3칸 격자(서로 붙지 않아 길을 막지 않음) + 사이 칸 바닥 장식. 광장 분수·이정표(지구 방향 화살표 자동), 대로 주차 차량
+  - 레이아웃에는 위치와 companyId만. `/api/companies`를 받은 뒤 게임을 열고(실패해도 열고 "준비 중"), 불일치는 개발 모드 `console.error`
+  - 문·스폰에 companyId. `?from={companyId}`, 예전 `?from={tier}`는 그 규모 첫 건물
+  - 테스트: everyLayoutBuildingMapsToCatalogCompany(백엔드 IT.json을 `?raw`로 직접 읽음), everyDoorReachableFromSpawnInLargeMap(BFS), districtsDoNotOverlap, findDistrictAtReturnsCorrectDomain, returnSpawnByCompanyIdAndLegacyTier + 깊이 순서·소품 겹침·지구별 NPC 수
+- 문제/발견:
+  - 옆 입구 기둥(가로등 1×2)의 위 칸이 생울타리와 겹침
+  - 거리로 깊이를 재면 왼쪽 중견기업이 가운데 대기업보다 멀게 나옴 (요구는 "입구에서 안쪽으로")
+  - 카페 지구 한가운데 화면에 소품 7개 (5-1c 기준 8개)
+  - 게임 지구 중견·대기업 건물이 붙어 보이고, 문 앞에 가로등이 서는 곳이 있음
+  - 사용자 8080 서버는 이전 버전이라 /api/companies가 없음
+- 해결:
+  - 옆 입구 기둥은 돌기둥(1칸). 깊이는 입구 방향 축으로 테스트
+  - 격자 사이 칸에 바닥 장식(꽃 화분) 추가
+  - 대기업 자리를 한 칸 옮기고, 문 앞 두 칸은 소품 금지
+  - 확인용으로 8081 백엔드(임시 DB) + 5174 Vite(프록시 8081)를 따로 띄워 6개 지구 스크린샷 확인

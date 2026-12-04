@@ -1,8 +1,8 @@
 import * as Phaser from 'phaser';
 
-import type { CompanyTier } from '../../api/types';
+import type { Company } from '../../api/types';
 import { devLog } from '../../lib/devLog';
-import { EventBus, TOWN_EVENTS, type EnterBuildingPayload } from '../EventBus';
+import { EventBus, TOWN_EVENTS, type DistrictPayload, type InteractPayload, type NearPayload } from '../EventBus';
 import { DEFAULT_APPEARANCE, isValidAppearance } from '../character/CharacterAppearance';
 import {
   LABEL_OFFSET_Y,
@@ -11,17 +11,18 @@ import {
   createNameLabel,
 } from '../character/buildCharacterTextures';
 import { ANIM, FRAME } from '../character/frames';
-import { BUILDINGS } from '../config/buildings';
-import { REGISTRY_APPEARANCE, REGISTRY_SPAWN_FROM } from '../config/keys';
-import { DOOR_RADIUS, MAP_HEIGHT, MAP_WIDTH, PLAYER_SPEED, TILE, TILE_SCALE } from '../config/world';
+import { REGISTRY_APPEARANCE, REGISTRY_COMPANIES, REGISTRY_SPAWN_FROM } from '../config/keys';
+import { DOOR_RADIUS, MAP_HEIGHT, MAP_TILES_H, MAP_TILES_W, MAP_WIDTH, PLAYER_SPEED, TILE, TILE_SCALE } from '../config/world';
 import { findNearbyDoor } from '../logic/doors';
 import { buildingRect, doorOf, doorRect, type Door } from '../logic/geometry';
 import { facingFrom, normalizeVelocity, type Facing } from '../logic/movement';
 import { getSpawnPoint } from '../logic/spawn';
 import { ABOVE_DEPTH, buildTownTilemap } from '../maps/buildTownTilemap';
-import { TOWN_LAYOUT } from '../maps/townLayout';
+import { districtTitle, findDistrictAt, type DistrictKey } from '../maps/districts';
+import { BUILDINGS, TOWN_LAYOUT, type MapLabel } from '../maps/townLayout';
 import { PEOPLE } from '../maps/urbanTiles';
 import { Npc } from '../town/Npc';
+import { NOT_READY_LABEL, matchBuildingsToCompanies } from '../town/companyMap';
 
 type Keys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'space' | 'e', Phaser.Input.Keyboard.Key>;
 
@@ -30,37 +31,52 @@ const SIGN_DEPTH = ABOVE_DEPTH + 10;
 const LABEL_DEPTH = ABOVE_DEPTH + 20;
 const BUBBLE_DEPTH = ABOVE_DEPTH + 30;
 
+const FONT = 'sans-serif';
+
+const LABEL_STYLE: Record<MapLabel['kind'], Phaser.Types.GameObjects.Text.TextStyle> = {
+  district: { fontSize: '18px', fontStyle: 'bold', color: '#ffffff', backgroundColor: '#1e293bdd', padding: { x: 10, y: 4 } },
+  town: { fontSize: '14px', fontStyle: 'bold', color: '#ffffff', backgroundColor: '#14532dcc', padding: { x: 6, y: 3 } },
+  direction: { fontSize: '12px', fontStyle: 'bold', color: '#fef3c7', backgroundColor: '#78350fcc', padding: { x: 6, y: 3 } },
+};
+
 export class TownScene extends Phaser.Scene {
   private player!: Phaser.Physics.Arcade.Sprite;
   private nameLabel!: Phaser.GameObjects.Text;
   private keys!: Keys;
   private doors: Door[] = [];
-  private bubbles = new Map<CompanyTier, Phaser.GameObjects.Text>();
+  private companies = new Map<string, Company>();
+  private bubbles = new Map<string, Phaser.GameObjects.Text>();
   private npcs: Npc[] = [];
   private facing: Facing = 'up';
-  private nearTier: CompanyTier | null = null;
-  /** 진입 이벤트는 한 번만 */
-  private entered = false;
+  private nearId: string | null = null;
+  private district: DistrictKey | null = null;
 
   constructor() {
     super('TownScene');
   }
 
   create(): void {
-    this.entered = false;
-    this.nearTier = null;
+    this.nearId = null;
+    this.district = null;
     this.npcs = [];
+    this.bubbles.clear();
     this.physics.world.setBounds(0, 0, MAP_WIDTH, MAP_HEIGHT);
 
     const town = buildTownTilemap(this, TOWN_LAYOUT);
+    const catalog = (this.registry.get(REGISTRY_COMPANIES) as Company[] | null | undefined) ?? null;
+    this.companies = matchBuildingsToCompanies(BUILDINGS, catalog).byId;
+    devLog(
+      `[TOWN] map size=${MAP_TILES_W}x${MAP_TILES_H} districts=${TOWN_LAYOUT.districts.length} buildings=${BUILDINGS.length}`,
+    );
 
     // 건물: 입구 위 간판(회사명) + 진입 말풍선. 충돌은 타일맵(문 칸 제외)
     this.doors = BUILDINGS.map(doorOf);
     for (const b of BUILDINGS) {
       const door = doorRect(b);
+      const name = this.companies.get(b.companyId)?.name ?? NOT_READY_LABEL;
       this.add
-        .text(door.x + door.width / 2, door.y - 2, b.label, {
-          fontFamily: 'sans-serif',
+        .text(door.x + door.width / 2, door.y - 2, name, {
+          fontFamily: FONT,
           fontSize: '12px',
           fontStyle: 'bold',
           color: '#ffffff',
@@ -71,8 +87,8 @@ export class TownScene extends Phaser.Scene {
         .setDepth(SIGN_DEPTH);
       const rect = buildingRect(b);
       const bubble = this.add
-        .text(rect.x + rect.width / 2, rect.y - 6, `[E] 들어가기 · ${b.label}\n${b.hint}`, {
-          fontFamily: 'sans-serif',
+        .text(rect.x + rect.width / 2, door.y - 26, `[E] 들어가기 · ${name}`, {
+          fontFamily: FONT,
           fontSize: '13px',
           color: '#1d2129',
           backgroundColor: '#ffffffee',
@@ -82,26 +98,16 @@ export class TownScene extends Phaser.Scene {
         .setOrigin(0.5, 1)
         .setDepth(BUBBLE_DEPTH)
         .setVisible(false);
-      // 맨 위 건물은 말풍선이 화면 밖으로 나가지 않게 문 위에
-      if (rect.y < TILE * 2) {
-        bubble.setPosition(door.x + door.width / 2, door.y - 26);
-      }
-      this.bubbles.set(b.tier, bubble);
+      this.bubbles.set(b.companyId, bubble);
     }
 
-    // 광장 표지판
-    const sign = TOWN_LAYOUT.townSign;
-    this.add
-      .text((sign.x + 0.5) * TILE, sign.y * TILE + 4, sign.text, {
-        fontFamily: 'sans-serif',
-        fontSize: '13px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-        backgroundColor: '#14532dcc',
-        padding: { x: 6, y: 3 },
-      })
-      .setOrigin(0.5, 1)
-      .setDepth(SIGN_DEPTH);
+    // 지구 입구 간판, 광장 표지판·이정표
+    for (const label of TOWN_LAYOUT.labels) {
+      this.add
+        .text(label.x * TILE, label.y * TILE, label.text, { fontFamily: FONT, ...LABEL_STYLE[label.kind] })
+        .setOrigin(0.5, 1)
+        .setDepth(SIGN_DEPTH);
+    }
 
     // 플레이어 (16×20 도트 × 3)
     const spawn = getSpawnPoint(this.registry.get(REGISTRY_SPAWN_FROM) as string | null);
@@ -119,18 +125,22 @@ export class TownScene extends Phaser.Scene {
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.afterPhysics, this);
     devLog(`[TOWN] spawn from=${spawn.from ?? 'default'} x=${spawn.x} y=${spawn.y}`);
 
-    // 인도를 걷는 사람들 (경로마다 1명)
-    TOWN_LAYOUT.npcRoutes.forEach((route, i) => {
-      const person = PEOPLE[i % PEOPLE.length]!;
-      this.npcs.push(new Npc(this, person, route, i % route.points.length));
-    });
-    devLog(`[TOWN] npc spawned=${this.npcs.map((_, i) => PEOPLE[i % PEOPLE.length]).join(',')} count=${this.npcs.length}`);
+    // 지구 둘레 인도를 걷는 사람들 (길마다 walkers명, 시작 모퉁이를 나눈다)
+    let p = 0;
+    for (const route of TOWN_LAYOUT.npcRoutes) {
+      for (let w = 0; w < route.walkers; w++) {
+        const start = Math.floor((w * route.points.length) / route.walkers);
+        this.npcs.push(new Npc(this, PEOPLE[p % PEOPLE.length]!, route, start));
+        p++;
+      }
+    }
+    devLog(`[TOWN] npc spawned=${this.npcs.length} count=${this.npcs.length}`);
 
     // 카메라: 플레이어 추적(lerp 0.1), 맵 경계에서 멈춤
     this.cameras.main.setBounds(0, 0, MAP_WIDTH, MAP_HEIGHT);
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
 
-    // 입력: 방향키 + WASD, 진입은 Space / E
+    // 입력: 방향키 + WASD, 상호작용은 Space / E
     const K = Phaser.Input.Keyboard.KeyCodes;
     this.keys = this.input.keyboard!.addKeys({
       up: K.UP,
@@ -156,7 +166,12 @@ export class TownScene extends Phaser.Scene {
     for (const npc of this.npcs) {
       npc.update(delta);
     }
-    if (this.entered) {
+    this.updateDistrict();
+
+    // 채용공고 카드가 열려 있으면 React가 키 입력을 꺼 둔다 → 멈춰 서 있기
+    if (!this.input.keyboard?.enabled) {
+      this.player.setVelocity(0, 0);
+      this.player.anims.play(ANIM.idle(this.facing), true);
       return;
     }
     const k = this.keys;
@@ -170,27 +185,41 @@ export class TownScene extends Phaser.Scene {
     this.player.anims.play(moving ? ANIM.walk(this.facing) : ANIM.idle(this.facing), true);
 
     const near = findNearbyDoor({ x: this.player.x, y: this.player.y }, this.doors, DOOR_RADIUS);
-    const nearTier = near?.tier ?? null;
-    if (nearTier !== this.nearTier) {
-      if (this.nearTier) {
-        this.bubbles.get(this.nearTier)?.setVisible(false);
+    const nearId = near?.companyId ?? null;
+    if (nearId !== this.nearId) {
+      if (this.nearId) {
+        this.bubbles.get(this.nearId)?.setVisible(false);
       }
       if (near) {
-        this.bubbles.get(near.tier)?.setVisible(true);
-        devLog(`[TOWN] near tier=${near.tier} dist=${Math.round(near.distance)}`);
+        this.bubbles.get(near.companyId)?.setVisible(true);
+        devLog(`[TOWN] near companyId=${near.companyId} dist=${Math.round(near.distance)}`);
       }
-      this.nearTier = nearTier;
+      this.nearId = nearId;
+      const payload: NearPayload = { companyId: nearId };
+      EventBus.emit(TOWN_EVENTS.near, payload);
     }
 
     // JustDown: 누르고 있어도 한 번만
     const pressed = Phaser.Input.Keyboard.JustDown(k.space) || Phaser.Input.Keyboard.JustDown(k.e);
     if (near && pressed) {
-      this.entered = true;
       this.player.setVelocity(0, 0);
       this.player.anims.play(ANIM.idle(this.facing), true);
-      devLog(`[TOWN] enter tier=${near.tier}`);
-      const payload: EnterBuildingPayload = { tier: near.tier };
-      EventBus.emit(TOWN_EVENTS.enterBuilding, payload);
+      devLog(`[TOWN] interact companyId=${near.companyId}`);
+      const payload: InteractPayload = { companyId: near.companyId, tier: near.tier };
+      EventBus.emit(TOWN_EVENTS.interact, payload);
     }
+  }
+
+  /** 지구 경계를 넘으면 배너용 이벤트 (대로 위에서는 직전 지구 유지) */
+  private updateDistrict(): void {
+    const d = findDistrictAt(this.player.x, this.player.y);
+    if (!d || d.key === this.district) {
+      return;
+    }
+    this.district = d.key;
+    const title = districtTitle(d);
+    devLog(`[TOWN] district enter name=${title}`);
+    const payload: DistrictPayload = { key: d.key, title };
+    EventBus.emit(TOWN_EVENTS.district, payload);
   }
 }
