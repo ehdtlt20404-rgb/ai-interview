@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 
+import { characterDepth } from '../config/depth';
 import { TILE, TILE_SCALE } from '../config/world';
 import { nextWaypoint, type NpcRoute } from '../maps/townLayout';
 import { PERSON_FRAME, URBAN_SHEET } from '../maps/urbanTiles';
@@ -52,7 +53,7 @@ export class Npc {
     this.index = start;
     const p = tileCenter(route.points[start]!);
     this.sprite = scene.add.sprite(p.x, p.y, URBAN_SHEET.sheetKey, person + PERSON_FRAME.front).setScale(TILE_SCALE);
-    this.sprite.setDepth(p.y + FOOT_FROM_CENTER);
+    this.sprite.setDepth(characterDepth(p.y + FOOT_FROM_CENTER));
     this.advance();
   }
 
@@ -89,6 +90,6 @@ export class Npc {
       this.face(Math.sign(Math.round(dx)), Math.sign(Math.round(dy)));
       this.sprite.setPosition(this.sprite.x + (dx / dist) * step, this.sprite.y + (dy / dist) * step);
     }
-    this.sprite.setDepth(this.sprite.y + FOOT_FROM_CENTER);
+    this.sprite.setDepth(characterDepth(this.sprite.y + FOOT_FROM_CENTER));
   }
 }

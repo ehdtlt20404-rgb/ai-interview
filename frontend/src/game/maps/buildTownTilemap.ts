@@ -1,13 +1,19 @@
 import * as Phaser from 'phaser';
 
 import { devLog } from '../../lib/devLog';
+import { DEPTH } from '../config/depth';
 import { TILE_SCALE } from '../config/world';
 import { EMPTY, LAYER_ORDER, composeTown, type LayerName, type TownLayout, type TownMap } from './townLayout';
 import { URBAN_SHEET } from './urbanTiles';
 
-/** above(나무 잎·지붕·가로등 윗부분)는 캐릭터(깊이 = 발 y px, 맵 높이 3168 미만)보다 항상 위 */
-export const ABOVE_DEPTH = 10_000;
-const LAYER_DEPTH: Record<LayerName, number> = { ground: -40, deco: -30, objects: -20, detail: -10, above: ABOVE_DEPTH };
+/** 바닥 레이어는 캐릭터(100 + 발 y) 아래, above(나무 잎·지붕·가로등 윗부분)는 항상 위 */
+export const LAYER_DEPTH: Record<LayerName, number> = {
+  ground: DEPTH.ground,
+  deco: DEPTH.deco,
+  objects: DEPTH.objects,
+  detail: DEPTH.detail,
+  above: DEPTH.above,
+};
 
 export interface TownTilemap {
   map: TownMap;

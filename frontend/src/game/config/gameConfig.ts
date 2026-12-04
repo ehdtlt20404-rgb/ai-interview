@@ -42,6 +42,11 @@ export function createTownGameConfig(parent: HTMLElement, options: TownGameOptio
         game.registry.set(REGISTRY_DEBUG_TILES, options.debugTiles ?? false);
         game.registry.set(REGISTRY_DEBUG_COLLISION, options.debugCollision ?? false);
       },
+      // 캔버스를 block으로: inline이면 아래 글줄 틈(몇 px)만큼 부모가 커지고, Scale.RESIZE가 그 부모 크기를
+      // 다시 읽어 캔버스를 키우는 일이 반복된다 (부모 높이 CSS가 빠졌을 때 캔버스가 끝없이 커져 플레이어가 화면 밖으로)
+      postBoot: (game) => {
+        game.canvas.style.display = 'block';
+      },
     },
   };
 }

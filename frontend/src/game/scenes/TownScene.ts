@@ -20,16 +20,19 @@ import {
   buildCharacterTextures,
   createNameLabel,
 } from '../character/buildCharacterTextures';
+import { ensureCharacterTexture } from '../character/ensureCharacterTexture';
 import { ANIM, FRAME } from '../character/frames';
 import { TIER_INFO, TIER_SHORT, TIER_TOKEN } from '../config/buildings';
+import { DEPTH, characterDepth } from '../config/depth';
 import { REGISTRY_APPEARANCE, REGISTRY_COMPANIES, REGISTRY_DEBUG_COLLISION, REGISTRY_SPAWN_FROM } from '../config/keys';
 import { DOOR_RADIUS, MAP_HEIGHT, MAP_TILES_H, MAP_TILES_W, MAP_WIDTH, PLAYER_SPEED, TILE, TILE_SCALE } from '../config/world';
 import { findNearbyDoor } from '../logic/doors';
 import { doorOf, doorRect, type Door } from '../logic/geometry';
 import { facingFrom, normalizeVelocity, resolveBlockedAxes, type Facing } from '../logic/movement';
 import { getSpawnPoint } from '../logic/spawn';
+import { CameraFollow, minimapIgnoreList } from '../logic/townCamera';
 import { townZoomFor, worldToScreen } from '../logic/viewport';
-import { ABOVE_DEPTH, buildTownTilemap } from '../maps/buildTownTilemap';
+import { buildTownTilemap } from '../maps/buildTownTilemap';
 import { FOOT, FOOT_OFFSET, TOWN_COLLISION, boxToPixels } from '../maps/collision';
 import { districtTitle, findDistrictAt, type DistrictKey } from '../maps/districts';
 import { BUILDINGS, TOWN_LAYOUT, type MapLabel } from '../maps/townLayout';
@@ -39,9 +42,6 @@ import { NOT_READY_LABEL, matchBuildingsToCompanies } from '../town/companyMap';
 
 type Keys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'space' | 'e', Phaser.Input.Keyboard.Key>;
 
-/** 간판·이름표는 above(지붕·나무 윗부분)보다 위. 문 앞 말풍선은 React 오버레이 */
-const SIGN_DEPTH = ABOVE_DEPTH + 10;
-const LABEL_DEPTH = ABOVE_DEPTH + 20;
 /** 미니맵 위치 이벤트 간격(ms) */
 const POSITION_INTERVAL = 100;
 
@@ -55,6 +55,7 @@ const LABEL_STYLE: Record<MapLabel['kind'], Phaser.Types.GameObjects.Text.TextSt
 
 export class TownScene extends Phaser.Scene {
   private player!: Phaser.Physics.Arcade.Sprite;
+  private cameraFollow!: CameraFollow;
   private nameLabel!: Phaser.GameObjects.Text;
   private keys!: Keys;
   private doors: Door[] = [];
@@ -112,7 +113,7 @@ export class TownScene extends Phaser.Scene {
           resolution: 2,
         })
         .setOrigin(0.5, 1)
-        .setDepth(SIGN_DEPTH);
+        .setDepth(DEPTH.sign);
       this.add
         .text(cx, badge.y - badge.height, name, {
           fontFamily: FONT,
@@ -124,7 +125,7 @@ export class TownScene extends Phaser.Scene {
           resolution: 2,
         })
         .setOrigin(0.5, 1)
-        .setDepth(SIGN_DEPTH);
+        .setDepth(DEPTH.sign);
       // 말풍선은 간판 위에 뜬다
       this.doorTops.set(b.companyId, { x: cx, y: badge.y - badge.height - 22 });
     }
@@ -134,14 +135,14 @@ export class TownScene extends Phaser.Scene {
       this.add
         .text(label.x * TILE, label.y * TILE, label.text, { fontFamily: FONT, ...LABEL_STYLE[label.kind] })
         .setOrigin(0.5, 1)
-        .setDepth(SIGN_DEPTH);
+        .setDepth(DEPTH.sign);
     }
 
     // 플레이어 (16×20 도트 × 3)
     const spawn = getSpawnPoint(this.registry.get(REGISTRY_SPAWN_FROM) as string | null);
     const stored: unknown = this.registry.get(REGISTRY_APPEARANCE);
     const appearance = isValidAppearance(stored) ? stored : DEFAULT_APPEARANCE;
-    const textureKey = buildCharacterTextures(this, appearance);
+    const textureKey = ensureCharacterTexture(this, appearance, buildCharacterTextures);
     this.player = this.physics.add.sprite(spawn.x, spawn.y, textureKey, FRAME.idle(this.facing)).setScale(TILE_SCALE);
     applyCharacterAnimations(this.player, textureKey);
     this.player.anims.play(ANIM.idle(this.facing));
@@ -149,7 +150,8 @@ export class TownScene extends Phaser.Scene {
     this.player.body!.setSize(FOOT.w, FOOT.h).setOffset(FOOT_OFFSET.x, FOOT_OFFSET.y);
     this.player.setCollideWorldBounds(true);
     this.physics.add.collider(this.player, obstacles);
-    this.nameLabel = createNameLabel(this, appearance.name).setDepth(LABEL_DEPTH);
+    this.player.setDepth(characterDepth(this.player.body!.bottom));
+    this.nameLabel = createNameLabel(this, appearance.name).setDepth(DEPTH.label);
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.afterPhysics, this);
     devLog(`[TOWN] spawn from=${spawn.from ?? 'default'} x=${spawn.x} y=${spawn.y}`);
 
@@ -165,7 +167,10 @@ export class TownScene extends Phaser.Scene {
     devLog(`[TOWN] npc spawned=${this.npcs.length} count=${this.npcs.length}`);
 
     // 카메라: 플레이어 추적(lerp 0.1), 맵 경계에서 멈춤. 캔버스는 창 크기를 따른다 (Scale.RESIZE)
-    this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+    // 미니맵은 React SVG라 미니맵 카메라가 없고, main 카메라에는 ignore를 걸지 않는다
+    this.cameraFollow = new CameraFollow(this.cameras.main, this.player);
+    this.cameraFollow.follow();
+    minimapIgnoreList<Phaser.GameObjects.GameObject>([], this.player);
     this.applyViewport(this.scale.gameSize.width, this.scale.gameSize.height);
     this.scale.on(Phaser.Scale.Events.RESIZE, this.onResize, this);
 
@@ -208,16 +213,29 @@ export class TownScene extends Phaser.Scene {
     this.applyViewport(gameSize.width, gameSize.height);
   }
 
-  /** 화면 크기 → 카메라 크기·줌·경계 다시 계산 (작은 화면은 0.75배로 더 넓게) */
+  /**
+   * 화면 크기 → 카메라 크기·줌·경계만 다시 계산하고 추적을 재확인 (작은 화면은 0.75배로 더 넓게).
+   * centerOn·setScroll은 쓰지 않는다 — 위치는 추적(lerp 0.1)이 맞춘다.
+   */
   private applyViewport(width: number, height: number): void {
-    const cam = this.cameras.main;
     const zoom = townZoomFor(width, height);
-    cam.setSize(width, height);
-    cam.setZoom(zoom);
-    cam.setBounds(0, 0, MAP_WIDTH, MAP_HEIGHT);
+    this.cameraFollow.resize(width, height, zoom, { width: MAP_WIDTH, height: MAP_HEIGHT });
     // 말풍선 위치도 다음 프레임에 다시 보낸다
     this.lastHint = null;
     devLog(`[TOWN] resize w=${Math.round(width)} h=${Math.round(height)} zoom=${zoom}`);
+    // 캔버스가 창보다 크면 부모 높이가 풀린 것 (플레이어가 화면 밖 캔버스 가운데에 그려진다)
+    if (height > window.innerHeight || width > window.innerWidth) {
+      devLog(`[CAM] canvas larger than window canvas=${Math.round(width)}x${Math.round(height)} window=${window.innerWidth}x${window.innerHeight}`);
+    }
+    this.logPlayer();
+  }
+
+  /** 플레이어 상태 (생성 시·리사이즈 시 1회) */
+  private logPlayer(): void {
+    const p = this.player;
+    devLog(
+      `[TOWN] player x=${Math.round(p.x)} y=${Math.round(p.y)} depth=${Math.round(p.depth)} visible=${p.visible} alpha=${p.alpha} texture=${p.texture.key}`,
+    );
   }
 
   private onPause({ paused }: PausePayload): void {
@@ -256,7 +274,7 @@ export class TownScene extends Phaser.Scene {
       this.debugGraphics = null;
       return;
     }
-    const g = this.add.graphics().setDepth(ABOVE_DEPTH + 5);
+    const g = this.add.graphics().setDepth(DEPTH.debug);
     g.lineStyle(2, 0xff0000, 0.9);
     for (const box of TOWN_COLLISION.boxes) {
       const r = boxToPixels(box);
@@ -266,7 +284,7 @@ export class TownScene extends Phaser.Scene {
     for (const door of this.doors) {
       g.strokeCircle(door.x, door.y, DOOR_RADIUS);
     }
-    const foot = this.add.graphics().setDepth(ABOVE_DEPTH + 6);
+    const foot = this.add.graphics().setDepth(DEPTH.debug + 1);
     g.once(Phaser.GameObjects.Events.DESTROY, () => foot.destroy());
     g.setData('foot', foot);
     this.debugGraphics = g;
@@ -279,10 +297,10 @@ export class TownScene extends Phaser.Scene {
     foot.clear().lineStyle(2, 0x00ff00, 1).strokeRect(body.x, body.y, body.width, body.height);
   }
 
-  /** 물리 이동이 끝난 뒤: 깊이 = 발 y, 이름표를 머리 위로 */
+  /** 물리 이동이 끝난 뒤: 깊이 = 100 + 발 y, 이름표를 머리 위로 */
   private afterPhysics(): void {
     const body = this.player.body as Phaser.Physics.Arcade.Body;
-    this.player.setDepth(body.bottom);
+    this.player.setDepth(characterDepth(body.bottom));
     this.drawFootDebug();
     this.nameLabel.setPosition(Math.round(this.player.x), Math.round(this.player.y - LABEL_OFFSET_Y * TILE_SCALE));
   }

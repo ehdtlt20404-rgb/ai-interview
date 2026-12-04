@@ -652,3 +652,22 @@
   - 공용 버튼 적용, 미리보기·마을 캔버스 배경을 토큰으로, 그림자 0.3
   - 실제 브라우저(가짜 API): 빠른 모드·캐릭터·이력·통계·결과·마을 6화면 스크린샷 확인
 - 확인: 백엔드 수정 없음 → `./gradlew test`는 0단계 실행(통과), bootRun 생략. 프론트 lint·test 152개·build 통과
+
+### 버그: 마을에서 플레이어가 안 보임
+- 증상: /town에서 캐릭터가 안 보이고 화면은 위쪽 대로를 비춤. 미니맵 점·패널은 "중앙 광장"(씬은 정상 동작)
+- 원인 확인:
+  1. 카메라 추적: `startFollow(player)`는 호출되고 있었음(`_follow === player`). 리사이즈 핸들러는 setSize·setZoom·setBounds만 부르고 centerOn·setScroll·stopFollow 없음 → 추적은 안 풀림
+  2. ignore: 미니맵은 React SVG라 Phaser 미니맵 카메라가 없고, `cameras.main.ignore` 호출도 없음
+  3. 텍스처: `char-8aea03f8` 존재, frame 15, visible=true, alpha=1
+  4. depth: 플레이어 1830(발 y) < above 10000, 바닥 레이어 -40~-10 → 덮이지 않음
+  5. 진짜 원인: 사용자의 5173 개발 서버가 `TownPage.module.css`를 **빈 파일로 캐시**(편집 도중 빈 순간을 읽고 갱신 안 됨) → `<main>`·캔버스 부모에 클래스가 없어 높이가 정해지지 않음. 캔버스가 inline이라 아래 글줄 틈(6.25px)만큼 부모가 커지고, Scale.RESIZE가 0.5초마다 부모 크기를 다시 읽어 캔버스를 키우는 일이 반복 → 1585×2748까지 커짐. 카메라는 2748px 캔버스 가운데에 플레이어를 두므로 보이는 위쪽 화면 밖에 있었음. 5174(새로 띄운 서버)에서는 재현 안 됨
+- 해결:
+  - 캔버스를 `display:block`(postBoot) → 부모 높이 CSS가 빠져도 캔버스가 커지지 않음 (CSS를 강제로 지운 상태에서 5초 동안 1600×844 유지 확인)
+  - `logic/townCamera.ts` CameraFollow: 리사이즈는 크기·줌·경계만, 직후 추적 재확인(풀렸으면 lerp 0.1로 다시 startFollow). `[CAM] follow`, `[CAM] resize ... following= scrollX= scrollY=` 로그. 창이 캔버스보다 작으면 `[CAM] canvas larger than window` 경고
+  - `config/depth.ts` 고정값: ground 0, deco 1, objects 2, detail 3, 캐릭터·NPC 100 + 발 y(최대 3268), above 10000, 간판 10010, 이름표 10020, 디버그 20000, HUD 30000
+  - `ensureCharacterTexture`: 텍스처를 못 만들면 `[CHAR] texture missing` 후 기본 외형으로
+  - `minimapIgnoreList`: 미니맵 카메라를 만들게 되면 쓸 ignore 목록(플레이어 제외), `[MINIMAP] ignore count= includesPlayer=false`
+  - `[TOWN] player x= y= depth= visible= alpha= texture=` 생성·리사이즈 때 1회
+  - 사용자 5173 서버: 파일 mtime만 갱신(touch)해서 다시 읽게 함 → 정상 CSS 확인
+  - 테스트: cameraFollowsPlayerAfterCreate, cameraKeepsFollowingAfterResize, minimapIgnoreListExcludesPlayer, playerDepthBetweenGroundAndAboveLayer, fallsBackToDefaultTextureWhenMissing
+- 확인: 백엔드 수정 없음 → gradle·bootRun 생략. 프론트 test 157개·lint·build 통과. 브라우저(가짜 API): 첫 진입 가운데, 900×600 줌 0.75, 다시 1600×900, ?from=data-ai-mid 문 앞 모두 플레이어 보임
