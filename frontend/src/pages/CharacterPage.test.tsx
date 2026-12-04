@@ -1,13 +1,15 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppRoutes } from '../App';
 import { SetupForm } from '../components/SetupForm';
 import { REGISTRY_APPEARANCE, REGISTRY_PREVIEW_MODE } from '../game/config/keys';
 import { mockGames, previewGames, townGames } from '../test/phaserMock';
+import { companyHandlers } from '../test/companies';
 import { SAMPLE_PROFILE, readStoredProfile, storeProfile } from '../test/profile';
+import { server } from '../test/server';
 
 vi.mock('phaser', async () => (await import('../test/phaserMock')).phaserModule);
 
@@ -37,7 +39,11 @@ function applicantLabels(root: HTMLElement): string[] {
 }
 
 describe('CharacterPage', () => {
-  it('savesProfileAndReturnsToTown', async () => {
+  beforeEach(() => {
+    server.use(...companyHandlers);
+  });
+
+  it('firstCharacterSaveGoesToWorld', async () => {
     const { user } = renderApp();
     expect(await screen.findByRole('heading', { name: '내 캐릭터' })).toBeInTheDocument();
 
@@ -61,8 +67,8 @@ describe('CharacterPage', () => {
 
     await user.click(screen.getByRole('button', { name: '저장' }));
 
-    // /town은 지연 로딩(마을 레이아웃·충돌 계산 포함) → 테스트를 병렬로 돌리면 1초를 넘길 수 있다
-    await waitFor(() => expect(location()).toBe('/town'), { timeout: 4000 });
+    // 처음 만든 캐릭터는 지역 선택(월드맵)으로
+    await waitFor(() => expect(location()).toBe('/world'), { timeout: 4000 });
     expect(readStoredProfile()).toEqual({
       appearance: { name: '동이', skin: '#FAD9B8', hairStyle: 'bob', hairColor: '#2B2118', outfit: '#10B981', accessory: 'glasses' },
       applicant: {
@@ -74,11 +80,23 @@ describe('CharacterPage', () => {
         includeAiQuestion: true,
         resume: '',
       },
+      lastRegionId: null,
     });
-    // 마을은 저장한 외형으로 시작하고, 미리보기 게임은 정리된다
-    expect(await screen.findByTestId('town-game')).toBeInTheDocument();
-    expect(townGames()[0]!.registry.get(REGISTRY_APPEARANCE)).toMatchObject({ name: '동이', hairStyle: 'bob' });
+    // 월드맵이 뜨고, 미리보기 게임은 정리된다 (마을 게임은 아직 없다)
+    expect(await screen.findByTestId('world-map')).toBeInTheDocument();
+    expect(townGames()).toHaveLength(0);
     expect(preview.destroy).toHaveBeenCalledWith(true);
+  });
+
+  it('resaveReturnsToLastRegionTown', async () => {
+    storeProfile({ ...SAMPLE_PROFILE, lastRegionId: 'busan' });
+    const { user } = renderApp();
+    await screen.findByRole('heading', { name: '내 캐릭터' });
+    await user.click(screen.getByRole('button', { name: '저장' }));
+    // 이미 캐릭터가 있고 고른 지역이 있으면 그 마을로
+    await waitFor(() => expect(location()).toBe('/town/busan'), { timeout: 4000 });
+    expect(await screen.findByTestId('town-game')).toBeInTheDocument();
+    await waitFor(() => expect(townGames()[0]!.registry.get(REGISTRY_APPEARANCE)).toMatchObject({ name: '동이' }));
   });
 
   it('blocksSaveWithInvalidValuesAndShowsTab', async () => {

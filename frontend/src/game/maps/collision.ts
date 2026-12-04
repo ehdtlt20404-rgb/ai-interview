@@ -1,5 +1,5 @@
 import { MAP_TILES_H, MAP_TILES_W, TILE, type TileRect } from '../config/world';
-import { OBJECT_KINDS, TOWN_LAYOUT, type ObjectKind, type TownLayout } from './townLayout';
+import { OBJECT_KINDS, type ObjectKind, type TownLayout } from './townLayout';
 
 /**
  * 충돌 (5-1e): 타일 인덱스 목록이 아니라 "배치 물체 종류"로 박스를 정한다.
@@ -62,7 +62,7 @@ export function collisionBoxFor(kind: ObjectKind, footprint: TileRect): Box | nu
 }
 
 /** 레이아웃의 모든 배치 물체 (건물·소품·분수·맵 테두리 울타리 + 입구 위 전깃줄은 decor) */
-export function placedObjects(layout: TownLayout = TOWN_LAYOUT): PlacedObject[] {
+export function placedObjects(layout: TownLayout): PlacedObject[] {
   const W = layout.width;
   const H = layout.height;
   return [
@@ -133,7 +133,7 @@ export interface TownCollision {
 }
 
 /** 레이아웃 전체 충돌 박스. 울타리·벽만 합친다 */
-export function buildCollision(layout: TownLayout = TOWN_LAYOUT): TownCollision {
+export function buildCollision(layout: TownLayout): TownCollision {
   const kinds = Object.fromEntries(OBJECT_KINDS.map((k) => [k, 0])) as Record<ObjectKind, number>;
   const mergeable: CollisionBox[] = [];
   const rest: CollisionBox[] = [];
@@ -146,8 +146,6 @@ export function buildCollision(layout: TownLayout = TOWN_LAYOUT): TownCollision 
   const merged = mergeAdjacentBoxes(mergeable);
   return { boxes: [...rest, ...merged], raw: rest.length + mergeable.length, kinds };
 }
-
-export const TOWN_COLLISION: TownCollision = buildCollision(TOWN_LAYOUT);
 
 /** 타일 박스 → 화면 px */
 export function boxToPixels(b: Box): Box {

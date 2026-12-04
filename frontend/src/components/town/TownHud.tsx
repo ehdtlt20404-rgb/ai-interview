@@ -4,9 +4,7 @@ import { Link } from 'react-router';
 
 import type { Company } from '../../api/types';
 import { MAP_TILES_H, MAP_TILES_W, TILE } from '../../game/config/world';
-import { minimapHoverAt, type MinimapHover } from '../../game/logic/minimap';
-import { DISTRICTS } from '../../game/maps/districts';
-import { BUILDINGS } from '../../game/maps/townLayout';
+import { minimapHoverAt, type MinimapHover, type MinimapLayout } from '../../game/logic/minimap';
 import { NOT_READY_LABEL } from '../../game/town/companyMap';
 import { devLog } from '../../lib/devLog';
 import { matchRequiredSkills } from '../../lib/skillMatch';
@@ -19,16 +17,21 @@ interface PlayerPanelProps {
   name: string;
   skills: readonly string[];
   district: string | null;
+  /** 지금 지역 이름 */
+  region?: string;
 }
 
 /** 왼쪽 위: 내 캐릭터 이름·현재 지구·내 스택·조작법 */
-export function PlayerPanel({ name, skills, district }: PlayerPanelProps) {
+export function PlayerPanel({ name, skills, district, region }: PlayerPanelProps) {
   const shown = skills.slice(0, SKILL_CHIPS);
   const more = skills.length - shown.length;
   return (
     <section className={styles.player} aria-label="내 캐릭터">
       <div className={styles.playerName}>{name}</div>
-      <div className={styles.playerPlace}>📍 {district ?? '마을'}</div>
+      <div className={styles.playerPlace}>
+        📍 {region ? `${region} · ` : ''}
+        {district ?? '마을'}
+      </div>
       {skills.length > 0 ? (
         <ul className={styles.skills} aria-label="내 스택">
           {shown.map((s) => (
@@ -42,7 +45,7 @@ export function PlayerPanel({ name, skills, district }: PlayerPanelProps) {
         </p>
       )}
       <p className={styles.keys}>
-        <kbd>WASD</kbd> 이동 · 문 앞 <kbd>E</kbd>
+        <kbd>WASD</kbd> 이동 · 문 앞·정류장 <kbd>E</kbd>
       </p>
       <Link className={styles.customize} to="/character">
         캐릭터 꾸미기
@@ -52,6 +55,8 @@ export function PlayerPanel({ name, skills, district }: PlayerPanelProps) {
 }
 
 interface MinimapProps {
+  /** 지금 마을 (지구·건물) */
+  layout: MinimapLayout;
   /** 플레이어 월드 px */
   position: { x: number; y: number } | null;
   nearId: string | null;
@@ -72,7 +77,7 @@ const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
  * 오른쪽 아래: 지구(구역 색)·건물(규모 색)·내 위치.
  * 마우스를 올리면 그 자리의 지구(이름·분야·규모별 회사 수) 또는 건물(회사명·규모 배지) 툴팁. 클릭해도 이동하지 않는다
  */
-export function Minimap({ position, nearId, companies }: MinimapProps) {
+export function Minimap({ layout, position, nearId, companies }: MinimapProps) {
   const [hover, setHover] = useState<HoverState | null>(null);
   const lastLogged = useRef<string | null>(null);
 
@@ -81,7 +86,7 @@ export function Minimap({ position, nearId, companies }: MinimapProps) {
     if (rect.width === 0 || rect.height === 0) return;
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
-    const next = minimapHoverAt(x, y, rect);
+    const next = minimapHoverAt(x, y, rect, layout);
     if (next.kind === 'district' && lastLogged.current !== next.summary.key) {
       lastLogged.current = next.summary.key;
       devLog(`[MINIMAP] hover district=${next.summary.title} companies=${next.summary.total}`);
@@ -103,7 +108,7 @@ export function Minimap({ position, nearId, companies }: MinimapProps) {
         }}
       >
         <rect className={styles.mapGround} x={0} y={0} width={MAP_TILES_W} height={MAP_TILES_H} />
-        {DISTRICTS.map((d) => (
+        {layout.districts.map((d) => (
           <rect
             key={d.key}
             x={d.rect.tileX}
@@ -114,7 +119,7 @@ export function Minimap({ position, nearId, companies }: MinimapProps) {
             className={styles.mapDistrict}
           />
         ))}
-        {BUILDINGS.map((b) => (
+        {layout.buildings.map((b) => (
           <rect
             key={b.companyId}
             x={b.tileX}
@@ -223,6 +228,20 @@ export function DoorHint({ company, mySkills, screenX, screenY }: DoorHintProps)
       ) : (
         <div className={styles.hintMeta}>회사 정보를 불러오지 못했어요</div>
       )}
+    </div>
+  );
+}
+
+/** 버스 정류장 앞 말풍선: E로 지역 선택 */
+export function BusHint({ screenX, screenY }: { screenX: number; screenY: number }) {
+  return (
+    <div className={styles.hint} style={{ left: screenX, top: screenY }} role="status" data-testid="bus-hint">
+      <div className={styles.hintTitle}>
+        <span>🚌 버스 정류장</span>
+      </div>
+      <div className={styles.hintAction}>
+        <kbd>E</kbd> 다른 지역으로
+      </div>
     </div>
   );
 }

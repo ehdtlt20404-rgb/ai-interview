@@ -32,3 +32,8 @@
   font-family: var(--font-pixel);
   color: var(--c-text-muted);
 }
+
+.retry {
+  composes: button from '../styles/game.module.css';
+  margin-top: var(--space-3);
+}

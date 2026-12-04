@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE, type CharacterAppearance } from '../character/CharacterAppearance';
 import { ensureCharacterTexture } from '../character/ensureCharacterTexture';
 import { DEPTH, characterDepth } from '../config/depth';
-import { DEFAULT_SPAWN, MAP_HEIGHT, MAP_WIDTH } from '../config/world';
+import { layoutOf } from '../../test/regionLayouts';
+import { MAP_HEIGHT, MAP_WIDTH } from '../config/world';
+
+const DEFAULT_SPAWN = layoutOf('pangyo').spawn;
 import { LAYER_DEPTH } from '../maps/buildTownTilemap';
 import { CameraFollow, FOLLOW_LERP, minimapIgnoreList, type FollowCamera } from './townCamera';
 import { townZoomFor } from './viewport';
@@ -134,7 +137,7 @@ describe('town camera', () => {
       expect(d).toBeGreaterThan(below);
       expect(d).toBeLessThan(LAYER_DEPTH.above);
     }
-    expect(characterDepth(MAP_HEIGHT)).toBe(100 + 3168);
+    expect(characterDepth(MAP_HEIGHT)).toBe(100 + 3744);
     expect(DEPTH.above).toBeLessThan(DEPTH.sign);
     expect(DEPTH.label).toBeLessThan(DEPTH.debug);
     expect(DEPTH.debug).toBe(20_000);

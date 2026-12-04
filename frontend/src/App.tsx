@@ -11,6 +11,8 @@ import styles from './App.module.css';
 
 /** phaser가 메인 번들에 들어가지 않게 마을은 지연 로딩 */
 const TownPage = lazy(() => import('./pages/TownPage'));
+const LegacyTownRedirect = lazy(() => import('./pages/TownPage').then((m) => ({ default: m.LegacyTownRedirect })));
+const WorldPage = lazy(() => import('./pages/WorldPage'));
 const CharacterPage = lazy(() => import('./pages/CharacterPage'));
 const RoomPage = lazy(() => import('./pages/RoomPage'));
 
@@ -47,7 +49,23 @@ export function AppRoutes() {
         }
       />
       <Route
+        path="/world"
+        element={
+          <Suspense fallback={<p style={{ padding: 24 }}>지도를 불러오는 중…</p>}>
+            <WorldPage />
+          </Suspense>
+        }
+      />
+      <Route
         path="/town"
+        element={
+          <Suspense fallback={<p style={{ padding: 24 }}>마을을 불러오는 중…</p>}>
+            <LegacyTownRedirect />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/town/:regionId"
         element={
           <Suspense fallback={<p style={{ padding: 24 }}>마을을 불러오는 중…</p>}>
             <TownPage />

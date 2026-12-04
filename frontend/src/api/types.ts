@@ -329,4 +329,27 @@ export interface Company {
   requirements: string[];
   preferred: string[];
   description: string;
+  /** 소속 지역 (5-1g) */
+  regionId: string;
+}
+
+// ===== GET /api/regions =====
+
+/** RegionResponse (월드맵 지역 카드) */
+export interface Region {
+  id: string;
+  name: string;
+  description: string;
+  /** 특화 분야 (비중 큰 순) */
+  specialty: CompanyDomain[];
+  specialtyLabels: string[];
+  /** 지역 마을 배치 시드 */
+  mapSeed: number;
+  /** 월드맵 핀 위치 (%) */
+  pin: { x: number; y: number };
+  companyCount: number;
+  /** 규모 5개 모두 (0 포함, 작은 회사부터) */
+  tierCounts: Array<{ tier: CompanyTier; label: string; count: number }>;
+  /** 있는 분야만, 많은 순 */
+  domainCounts: Array<{ domain: CompanyDomain; label: string; count: number }>;
 }

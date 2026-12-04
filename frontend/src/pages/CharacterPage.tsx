@@ -91,7 +91,7 @@ function Segment<T extends string>({ label, options, labels, value, onChange }: 
   );
 }
 
-/** 내 캐릭터: 외형 꾸미기 + 이력서(지원자 정보). 저장하면 마을로 */
+/** 내 캐릭터: 외형 꾸미기 + 이력서(지원자 정보). 처음 저장하면 지역 선택(/world), 이후엔 마지막 지역 마을로 */
 export default function CharacterPage() {
   const navigate = useNavigate();
   const ids = useId();
@@ -112,7 +112,9 @@ export default function CharacterPage() {
   const onSave = () => {
     const result = saveProfile({ appearance, applicant });
     if (result.ok) {
-      navigate('/town');
+      // 처음 만들었거나 고른 지역이 없으면 지역 선택, 아니면 마지막 지역 마을로
+      const last = result.profile.lastRegionId;
+      navigate(initial.exists && last ? `/town/${encodeURIComponent(last)}` : '/world');
       return;
     }
     const e = result.errors;

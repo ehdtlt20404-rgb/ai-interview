@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SAMPLE_PROFILE, readStoredProfile, storeProfile } from '../../test/profile';
 import { DEFAULT_APPEARANCE } from '../character/CharacterAppearance';
 import { DEFAULT_APPLICANT, validateApplicant, type ApplicantProfile } from './ApplicantProfile';
-import { DEFAULT_PROFILE, PROFILE_STORAGE_KEY, loadProfile, saveProfile, type StoredProfile } from './profileStorage';
+import { DEFAULT_PROFILE, PROFILE_STORAGE_KEY, loadProfile, saveLastRegion, saveProfile, type StoredProfile } from './profileStorage';
 
 const withApplicant = (patch: Partial<ApplicantProfile>): StoredProfile => ({
   ...SAMPLE_PROFILE,
@@ -125,5 +125,22 @@ describe('profileStorage', () => {
     a.appearance.name = 'Mutated';
     expect(loadProfile().profile).toEqual(DEFAULT_PROFILE);
     expect(DEFAULT_PROFILE.applicant.skills).toEqual([]);
+  });
+
+  it('keepsLastRegionAcrossProfileSaves', () => {
+    storeProfile();
+    // 예전 프로필(lastRegionId 없음)도 그대로 열린다
+    const { lastRegionId: _omit, ...legacy } = SAMPLE_PROFILE;
+    void _omit;
+    storeProfile(legacy);
+    expect(loadProfile()).toMatchObject({ exists: true, ok: true, profile: { lastRegionId: null } });
+    saveLastRegion('gangnam');
+    expect(loadProfile().profile.lastRegionId).toBe('gangnam');
+    // 캐릭터를 다시 저장해도(지역을 안 넘기면) 마지막 지역은 남는다
+    saveProfile({ ...legacy, appearance: { ...legacy.appearance, name: '동삼' } });
+    expect(loadProfile().profile).toMatchObject({ lastRegionId: 'gangnam', appearance: { name: '동삼' } });
+    // 잘못된 지역 id는 저장하지 않는다
+    saveLastRegion('../etc');
+    expect(loadProfile().profile.lastRegionId).toBe('gangnam');
   });
 });

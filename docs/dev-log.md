@@ -713,3 +713,21 @@
   - 테스트: catalogLoadsSevenRegionsAnd168Companies, noRealCompanyNameInCatalog, companyNamesUnique, legacyCompanyIdsPreserved, regionsEndpointReturnsCountsByTierAndDomain, companiesFilterByRegion (+ catalogRejectsBadRegionData, historyFiltersByRegion)
 - 문제/발견: 내 bootRun이 8080·H2 파일 잠금으로 실패 — 이미 떠 있는 서버(사용자 것)가 쥐고 있음. 건드리지 않고 8091 + 스크래치 DB로 기동 확인
 - 확인: gradle test 통과, bootRun 기동(8091), /api/regions 7곳 회사 수 표와 일치
+### 3~5. 지역 마을 + 월드맵 + 버스 정류장 (프론트)
+- 한 일:
+  - 마을 격자 4×3 지구(지구 32×22) = 128×78 타일. 모든 지역이 같은 대로·격자를 쓰고 내용만 바뀐다
+  - `buildRegionLayout(region, companies, seed)`(시드 고정, 같은 입력 → 같은 마을): 광장 1(분수·벤치·지역 이름 표지판·스폰·버스 정류장) + 공원 1(호수·벤치) + 회사 블록 10. 회사는 분야별로 블록 2~3곳씩 나누고(많은 분야부터, 넓은 건물부터 덜 찬 블록에), 블록 이름은 "웹 백엔드 1지구·2지구"(분야에 블록이 하나면 "임베디드 지구"). 광장은 가운데 줄 2·3열 중 시드로, 공원은 광장에서 2칸 이상 떨어진 칸, 블록은 광장에 가까운 칸부터, 정문은 광장 쪽
+  - 블록 안 건물은 한 줄로 문 높이를 맞추고(정문이 위면 아래쪽 줄), 5-1f 규칙(울타리·정문+뒷문·문 앞 매트·주차 칸에만 차)과 `validateLayout` 그대로. validateLayout에 추가: 건물 겹침·지구 밖, 문 앞 막힘, 블록 출입구 2곳 이상, 정류장 앞 막힘
+  - 예전 전역 `TOWN_LAYOUT`·`BUILDINGS`·`TOWN_COLLISION`·`DEFAULT_SPAWN` 제거 → 레이아웃을 인자로 받거나 registry(`layout`)로 씬에 넘김. 텍스처는 그대로 재사용
+  - NPC는 카메라 ±1화면 안에서만 움직인다(`isNearView`). `[TOWN] region= size= blocks= buildings= npcs=`
+  - 라우팅: `/world`(지역 선택), `/town/:regionId`(지역 마을), `/town`은 마지막 지역으로(없으면 /world, `?from=` 유지). 첫 캐릭터 저장 → /world, 이미 있으면 마지막 지역 마을로. 프로필 localStorage에 lastRegionId(예전 프로필도 그대로 열림). 없는 지역 id → /world
+  - 월드맵: React + SVG 한반도 윤곽, 핀 7개. 마우스를 올리면 카드(이름·설명·특화 칩·회사 수·규모별 막대·분야별 수), 누르면 카드 고정 + [이 지역으로 출발]. `?from=`이면 그 핀·카드에 "지금 지역". `[WORLD] hover region= companies=`
+  - 버스 정류장: 광장 서쪽 표지판 + 벤치. 가까이 가면 "E 다른 지역으로" 말풍선, E → `/world?from={지역}`(문 앞이면 문이 우선). 면접실은 그대로(나가면 /town?from= → 마지막 지역 마을)
+  - 생성 스크립트 핀 좌표 조정(수도권 핀이 겹쳐서): regions.json의 pin만 바뀜
+  - 테스트: regionLayoutDeterministicForSameSeed, everyRegionLayoutValid(7곳 validateLayout + 발 박스 BFS로 스폰→모든 문·정류장), everyRegionCompanyHasBuilding, worldHoverShowsRegionCounts, firstCharacterSaveGoesToWorld, busStopReturnsToWorld, legacyTownRouteRedirectsToLastRegion (+ 기존 마을·충돌 테스트를 7개 지역 전부로 확장, 카탈로그 실패·없는 지역·NPC 컬링·lastRegion 보존)
+- 문제/발견:
+  - 마을 배치가 그 지역 회사 목록으로 정해지므로, 예전처럼 "목록 실패 → 준비 중 건물"로 마을을 열 수 없음 → 오류 + [다시 시도] + 지역 선택 링크
+  - 테스트 픽스처가 지운 IT.json을 읽고 있었음(직전 백엔드 커밋 시점의 프론트 테스트는 깨진 상태) → `import.meta.glob`으로 IT/*.json + regions.json을 읽고 RegionResponse와 같은 계산
+  - 핀을 실제 위치대로 찍으면 판교·강남·여의도·구로가 한데 몰림 → 대략적 위치로 벌림(정밀 지도 아님)
+  - useRegionTown 안에서 setState(loading) → lint(set-state-in-effect). 지역이 바뀌면 key로 새로 마운트하므로 다시 시도에서만 loading으로
+- 확인: 프론트 lint·test 177개·build 통과. gradle test 통과, bootRun(8091, dummy 키) 기동. 브라우저(가짜 API, 5174): 월드맵 호버 카드(판교 28, 기흥 22 = 마을 건물 수), 핀 클릭 → 출발 → /town/giheung `[TOWN] region=giheung size=128x78 blocks=10 buildings=22 npcs=24`, 정류장 E → /world?from=giheung "지금 지역"

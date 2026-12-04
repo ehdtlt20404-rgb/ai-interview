@@ -1,4 +1,4 @@
-/** 마을 수치 (5-1c: Kenney 16px 타일 × 3, 5-1d: 96×66 타일, 3×3 구역) */
+/** 마을 수치 (5-1c: Kenney 16px 타일 × 3, 5-1g: 지역 마을 128×78 타일, 4×3 구역 — 모든 지역이 같은 격자) */
 export const SOURCE_TILE = 16;
 export const TILE_SCALE = 3;
 /** 화면상 타일 크기 */
@@ -6,17 +6,17 @@ export const TILE = SOURCE_TILE * TILE_SCALE; // 48
 
 /** 구역 1칸 크기(타일)와 구역 사이 대로 폭(4차선) */
 export const DISTRICT_W = 28;
-export const DISTRICT_H = 18;
+export const DISTRICT_H = 22;
 export const AVENUE = 4;
 /** 맵 가장자리: 울타리 1칸 + 바깥 인도 1칸 */
 export const MAP_MARGIN = 2;
-export const DISTRICT_COLS = 3;
+export const DISTRICT_COLS = 4;
 export const DISTRICT_ROWS = 3;
 
-export const MAP_TILES_W = MAP_MARGIN * 2 + DISTRICT_COLS * DISTRICT_W + (DISTRICT_COLS - 1) * AVENUE; // 96
-export const MAP_TILES_H = MAP_MARGIN * 2 + DISTRICT_ROWS * DISTRICT_H + (DISTRICT_ROWS - 1) * AVENUE; // 66
-export const MAP_WIDTH = TILE * MAP_TILES_W; // 4608
-export const MAP_HEIGHT = TILE * MAP_TILES_H; // 3168
+export const MAP_TILES_W = MAP_MARGIN * 2 + DISTRICT_COLS * DISTRICT_W + (DISTRICT_COLS - 1) * AVENUE; // 128
+export const MAP_TILES_H = MAP_MARGIN * 2 + DISTRICT_ROWS * DISTRICT_H + (DISTRICT_ROWS - 1) * AVENUE; // 78
+export const MAP_WIDTH = TILE * MAP_TILES_W; // 6144
+export const MAP_HEIGHT = TILE * MAP_TILES_H; // 3744
 
 /** 기본 화면 크기 (캔버스는 창 크기를 따르고, 이 값은 테스트·최소 기준) */
 export const VIEW_WIDTH = 960;
@@ -57,9 +57,3 @@ export const ROADS: readonly TileRect[] = [
     heightTiles: AVENUE,
   })),
 ];
-
-/** 기본 스폰: 가운데 광장 분수 아래 (맵 가로 가운데) */
-export const DEFAULT_SPAWN = {
-  x: MAP_WIDTH / 2,
-  y: (districtOrigin(1, 1).y + 13 + 0.5) * TILE,
-} as const;

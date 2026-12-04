@@ -5,14 +5,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppRoutes } from '../App';
 import { EventBus, TOWN_EVENTS } from '../game/EventBus';
-import { REGISTRY_APPEARANCE, REGISTRY_COMPANIES, REGISTRY_SPAWN_FROM } from '../game/config/keys';
+import { REGISTRY_APPEARANCE, REGISTRY_COMPANIES, REGISTRY_LAYOUT, REGISTRY_SPAWN_FROM } from '../game/config/keys';
+import type { TownLayout } from '../game/maps/townLayout';
+import { loadProfile } from '../game/profile/profileStorage';
 import { http, HttpResponse } from 'msw';
 
-import { COMPANIES, companyHandlers } from '../test/companies';
+import { COMPANIES, companiesIn, companyHandlers } from '../test/companies';
 import { mockGames, previewGames, townGames } from '../test/phaserMock';
 import { server } from '../test/server';
 import { SAMPLE_PROFILE, storeProfile } from '../test/profile';
-import TownPage from './TownPage';
+import TownPage, { LegacyTownRedirect } from './TownPage';
 
 vi.mock('phaser', async () => (await import('../test/phaserMock')).phaserModule);
 
@@ -21,12 +23,15 @@ function LocationDisplay() {
   return <p data-testid="location">{loc.pathname + loc.search}</p>;
 }
 
-function renderTown(path = '/town') {
+const TOWN = '/town/pangyo';
+
+function renderTown(path = TOWN) {
   mockGames.length = 0;
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/town" element={<TownPage />} />
+        <Route path="/town" element={<LegacyTownRedirect />} />
+        <Route path="/town/:regionId" element={<TownPage />} />
         <Route path="*" element={<p>other page</p>} />
       </Routes>
       <LocationDisplay />
@@ -95,7 +100,7 @@ describe('TownPage', () => {
 
     // 면접실로 가지 않고 카드만 열린다
     const card = screen.getByRole('dialog', { name: '코드나무소프트' });
-    expect(location()).toBe('/town');
+    expect(location()).toBe(TOWN);
     expect(game.destroy).not.toHaveBeenCalled();
     // 카드: 소개·직무·필수 요건·우대·스택 일치도·면접관 수·꼬리질문 강도·합격 기준
     const company = COMPANIES.find((c) => c.id === 'web-backend-sme')!;
@@ -117,7 +122,7 @@ describe('TownPage', () => {
     await userEvent.click(within(card).getByRole('button', { name: '닫기' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(paused[paused.length - 1]).toEqual({ paused: false });
-    expect(location()).toBe('/town');
+    expect(location()).toBe(TOWN);
     EventBus.off(TOWN_EVENTS.pause, onPause);
   });
 
@@ -129,7 +134,7 @@ describe('TownPage', () => {
       EventBus.emit(TOWN_EVENTS.interact, { companyId: 'no-such-company', tier: 'SME' });
     });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(location()).toBe('/town');
+    expect(location()).toBe(TOWN);
 
     act(() => {
       EventBus.emit(TOWN_EVENTS.interact, { companyId: 'data-ai-large', tier: 'LARGE' });
@@ -139,7 +144,7 @@ describe('TownPage', () => {
     expect(within(card).getByRole('button', { name: '면접 보기' })).toHaveFocus();
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(location()).toBe('/town');
+    expect(location()).toBe(TOWN);
 
     act(() => {
       EventBus.emit(TOWN_EVENTS.interact, { companyId: 'data-ai-large', tier: 'LARGE' });
@@ -176,24 +181,86 @@ describe('TownPage', () => {
   });
 
   it('passesFromQueryAndAppearanceToGame', async () => {
-    const view = renderTown('/town?from=embedded-mid');
-    expect((await townGame()).registry.get(REGISTRY_SPAWN_FROM)).toBe('embedded-mid');
+    const view = renderTown(`${TOWN}?from=game-mid`);
+    expect((await townGame()).registry.get(REGISTRY_SPAWN_FROM)).toBe('game-mid');
     expect(mockGames[0]!.registry.get(REGISTRY_APPEARANCE)).toEqual(SAMPLE_PROFILE.appearance);
     view.unmount();
 
-    renderTown('/town');
+    renderTown(TOWN);
     expect((await townGame()).registry.get(REGISTRY_SPAWN_FROM)).toBeNull();
   });
 
-  it('opensTownWithNotReadyBuildingsWhenCatalogFails', async () => {
-    server.use(http.get('*/api/companies', () => HttpResponse.json({ code: 'INTERNAL_ERROR', message: 'x' }, { status: 500 })));
+  it('showsRetryWhenCatalogFails', async () => {
+    // 마을 배치가 그 지역 회사로 정해지므로, 목록을 못 받으면 마을 대신 다시 시도
+    let fail = true;
+    server.use(
+      http.get('*/api/companies', () =>
+        fail ? HttpResponse.json({ code: 'INTERNAL_ERROR', message: 'x' }, { status: 500 }) : HttpResponse.json(companiesIn('pangyo')),
+      ),
+    );
     renderTown();
     expect(screen.getByText('마을 지도를 불러오는 중…')).toBeInTheDocument();
-    expect((await townGame()).registry.get(REGISTRY_COMPANIES)).toBeNull();
+    const alert = await screen.findByRole('alert', {}, { timeout: 5000 });
+    expect(alert).toHaveTextContent('마을 정보를 불러오지 못했어요');
+    expect(mockGames).toHaveLength(0);
+    fail = false;
+    await userEvent.click(within(alert).getByRole('button', { name: '다시 시도' }));
+    expect((await townGame()).registry.get(REGISTRY_COMPANIES)).toEqual(companiesIn('pangyo'));
+  });
+
+  it('unknownRegionGoesToWorld', async () => {
+    renderTown('/town/atlantis');
+    await waitFor(() => expect(location()).toBe('/world'));
+    expect(mockGames).toHaveLength(0);
+  });
+
+  it('legacyTownRouteRedirectsToLastRegion', async () => {
+    // 고른 지역이 없으면 지역 선택으로
+    renderTown('/town?from=SME').unmount();
+    expect(loadProfile().profile.lastRegionId).toBeNull();
+    const first = renderTown('/town?from=SME');
+    await waitFor(() => expect(location()).toBe('/world'));
+    first.unmount();
+    // 지역 마을에 한 번 들어가면 마지막 지역으로 기억 → /town은 그 마을로 (?from= 복귀 유지)
+    const guro = renderTown('/town/guro');
+    await townGame();
+    expect(loadProfile().profile.lastRegionId).toBe('guro');
+    guro.unmount();
+    renderTown('/town?from=si-mid');
+    await waitFor(() => expect(location()).toBe('/town/guro?from=si-mid'));
+    expect((await townGame()).registry.get(REGISTRY_SPAWN_FROM)).toBe('si-mid');
+  });
+
+  it('busStopReturnsToWorld', async () => {
+    renderTown();
+    const game = await townGame();
+    act(() => {
+      EventBus.emit(TOWN_EVENTS.busNear, { screenX: 320, screenY: 240 });
+    });
+    expect(screen.getByTestId('bus-hint')).toHaveTextContent('E');
+    act(() => {
+      EventBus.emit(TOWN_EVENTS.busFar);
+    });
+    expect(screen.queryByTestId('bus-hint')).not.toBeInTheDocument();
+    act(() => {
+      EventBus.emit(TOWN_EVENTS.bus);
+    });
+    // 지역 선택으로, 지금 지역을 표시해서
+    await waitFor(() => expect(location()).toBe('/world?from=pangyo'));
+    expect(game.destroy).toHaveBeenCalledWith(true);
+  });
+
+  it('passesRegionLayoutToGame', async () => {
+    renderTown('/town/giheung');
+    const layout = (await townGame()).registry.get(REGISTRY_LAYOUT) as TownLayout;
+    expect(layout.regionId).toBe('giheung');
+    expect(layout.buildings.map((b) => b.companyId).sort()).toEqual(companiesIn('giheung').map((c) => c.id).sort());
+    expect(screen.getByTestId('town-page')).toHaveAttribute('data-region', 'giheung');
+    expect(screen.getByRole('region', { name: '내 캐릭터' })).toHaveTextContent('기흥·동탄');
   });
 
   it('townRoute_lazyLoadsPage', async () => {
-    renderApp('/town');
+    renderApp(TOWN);
 
     expect(await screen.findByTestId('town-game')).toBeInTheDocument();
     await waitFor(() => expect(townGames()).toHaveLength(1));
@@ -217,7 +284,7 @@ describe('TownPage', () => {
     const game = await townGame();
     // Phaser Scale.RESIZE + 부모 100% → 창 크기를 따라간다. 페이지 제목·안내 줄은 없고 HUD로 옮겼다
     expect(game.config.scale).toMatchObject({ mode: 5, width: '100%', height: '100%' });
-    expect(game.registry.get(REGISTRY_COMPANIES)).toEqual(COMPANIES);
+    expect(game.registry.get(REGISTRY_COMPANIES)).toEqual(companiesIn('pangyo'));
     expect(game.config.parent).toBe(screen.getByTestId('town-game'));
     const page = screen.getByTestId('town-page');
     expect(page).toHaveClass('page');
@@ -245,11 +312,11 @@ describe('TownPage', () => {
     renderTown();
     await townGame();
     act(() => {
-      EventBus.emit(TOWN_EVENTS.district, { key: 'WEB_BACKEND', title: '웹 백엔드 지구' });
+      EventBus.emit(TOWN_EVENTS.district, { key: 'b0', title: '웹 백엔드 1지구' });
       EventBus.emit(TOWN_EVENTS.position, { x: 480, y: 480 });
       EventBus.emit(TOWN_EVENTS.near, { companyId: 'web-backend-sme', screenX: 300, screenY: 200 });
     });
-    expect(screen.getByTestId('district-banner')).toHaveTextContent('웹 백엔드 지구');
+    expect(screen.getByTestId('district-banner')).toHaveTextContent('웹 백엔드 1지구');
     expect(screen.getByTestId('minimap-player')).toHaveAttribute('cx', '10');
     const hint = screen.getByTestId('door-hint');
     expect(hint).toHaveTextContent('코드나무소프트');
@@ -263,7 +330,7 @@ describe('TownPage', () => {
 
   it('corruptedProfile_stillEntersTownWithDefaults', async () => {
     window.localStorage.setItem('ai-interview.profile.v1', '{broken');
-    renderApp('/town');
+    renderApp(TOWN);
 
     expect(await screen.findByTestId('town-game')).toBeInTheDocument();
     // 게임은 회사 목록을 받은 뒤 만들어진다 (부하가 있으면 늦게 생김)

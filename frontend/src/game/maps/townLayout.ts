@@ -1,8 +1,8 @@
-import type { CompanyDomain, CompanyTier } from '../../api/types';
+import { COMPANY_TIERS, type CompanyTier } from '../../api/types';
 import { BUILDING_SIZE, type BuildingConfig } from '../config/buildings';
-import { DISTRICT_H, DISTRICT_W, MAP_TILES_H, MAP_TILES_W, ROADS, type TileRect } from '../config/world';
+import { TILE, type TileRect } from '../config/world';
 import { doorTile } from '../logic/geometry';
-import { DISTRICTS, districtTitle, type District, type DistrictKey, type DistrictTheme, type Side } from './districts';
+import { districtTitle, type District, type DistrictKey, type DistrictTheme, type Side } from './districts';
 import {
   AWNING,
   BARRIER,
@@ -37,12 +37,12 @@ import {
 } from './urbanTiles';
 
 /**
- * 마을 레이아웃 (Tiled 없이 코드로). 96×66 타일 = 3×3 구역(28×18) + 사이 4차선 대로.
- * 구역마다 buildDistrict()를 한 번씩 불러 만든다 (좌표를 하나하나 찍지 않는다).
+ * 마을 레이아웃 (Tiled 없이 코드로). 지역 마을은 regionLayout.ts의 buildRegionLayout이 구역마다 buildDistrict()를
+ * 한 번씩 불러 만든다 (좌표를 하나하나 찍지 않는다). 구역 크기는 district.rect를 따른다 (지금은 28×22).
  *
- *   구역 안 (지역 좌표): 0·27열, 0·17행 = 둘레 인도(NPC 길) / 1·26열, 1·16행 = 생울타리(입구만 뚫림)
- *                        2~25열 × 2~15행 = 지구 바닥(테마), 건물·소품
- *   입구는 가운데 광장 쪽. 입구 가까이 중소기업, 안쪽 중견기업, 가장 안쪽 대기업
+ *   구역 안 (지역 좌표, 28×22 기준): 0·27열, 0·21행 = 둘레 인도(NPC 길) / 1·26열, 1·20행 = 울타리(출입구만 뚫림)
+ *                                   2~25열 × 2~19행 = 지구 바닥(테마), 건물·소품
+ *   회사 블록: 건물 2~3채를 한 줄로(문이 같은 줄), 정문은 가운데 광장 쪽
  */
 
 export type LayerName = 'ground' | 'deco' | 'objects' | 'detail' | 'above';
@@ -146,6 +146,7 @@ const PROP_KIND = {
   bollard: 'sign',
   cone: 'sign',
   signpost: 'sign',
+  busstop: 'sign',
   plant: 'planter',
   bush: 'planter',
   bench: 'bench',
@@ -206,7 +207,7 @@ export interface MapLabel {
   x: number;
   y: number;
   text: string;
-  kind: 'district' | 'town' | 'direction';
+  kind: 'district' | 'town' | 'direction' | 'bus';
 }
 
 /** 차를 세울 수 있는 칸 (1×2 세로 차의 아래 칸). curb: 세로 대로 가장자리 주차 차선 / lot: 공장 지구 주차장(P) */
@@ -229,9 +230,21 @@ export interface DistrictGate {
   floorTile: number;
 }
 
+/** 버스 정류장 (광장, E → 지역 선택). tile = 표지판 기둥 칸, stand = 진입 판정 중심(px, 표지판 앞) */
+export interface BusStop {
+  tile: readonly [number, number];
+  stand: { x: number; y: number };
+}
+
 export interface TownLayout {
+  /** 지역 id·이름 (월드맵·로그) */
+  regionId: string;
+  name: string;
   width: number;
   height: number;
+  /** 기본 스폰(px): 광장 분수 아래 */
+  spawn: { x: number; y: number };
+  busStop: BusStop;
   roads: readonly TileRect[];
   gates: readonly DistrictGate[];
   parkingSlots: readonly ParkingSlot[];
@@ -252,27 +265,24 @@ export interface DistrictCompany {
   tier: CompanyTier;
 }
 
-/** 분야 지구의 회사 id = 분야(kebab) + 규모. 예: DATA_AI + LARGE → data-ai-large */
-export function domainCompanyId(domain: CompanyDomain, tier: CompanyTier): string {
-  return `${domain.toLowerCase().replace(/_/g, '-')}-${tier.toLowerCase()}`;
+// ----- 구역 안 지역 좌표 (구역 크기 w×h) -----
+
+interface Inner {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
 }
-
-/** 스타트업·SI 거리 회사 (카탈로그 순서) */
-export const STREET_COMPANIES: readonly DistrictCompany[] = [
-  { companyId: 'startup-launchpad', tier: 'STARTUP' },
-  { companyId: 'startup-prompthouse', tier: 'STARTUP' },
-  { companyId: 'startup-sproutapp', tier: 'STARTUP' },
-  { companyId: 'si-nuri', tier: 'SI' },
-  { companyId: 'si-hangyeol', tier: 'SI' },
-];
-
-// ----- 구역 안 지역 좌표 -----
-
 /** 경계 울타리 줄 (지역 좌표, 둘레 인도 바로 안쪽) */
-const RING = { tileX: 1, tileY: 1, widthTiles: DISTRICT_W - 2, heightTiles: DISTRICT_H - 2 };
+const ringOf = (w: number, h: number): TileRect => ({ tileX: 1, tileY: 1, widthTiles: w - 2, heightTiles: h - 2 });
 /** 지구 바닥 (울타리 안쪽) */
-const INNER = { x0: 2, y0: 2, x1: DISTRICT_W - 3, y1: DISTRICT_H - 3 };
+const innerOf = (w: number, h: number): Inner => ({ x0: 2, y0: 2, x1: w - 3, y1: h - 3 });
 const GATE_WIDTH = 4;
+/** 회사 블록 건물 줄: 문 앞 칸(아래 줄) 위치 — 정문이 위면 아래쪽 줄, 나머지는 위쪽 줄 */
+const FRONT_ROW_TOP_ENTRANCE = 2; // inner.y1 - 2
+const FRONT_ROW_DEFAULT = 12;
+/** 옆(왼·오른) 출입구는 건물 줄 아래 마당 높이에 낸다 (울타리 변의 몇 번째 칸부터) */
+const SIDE_GATE_START = 13;
 const LATTICE = 3;
 
 const OPPOSITE: Record<Side, Side> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
@@ -374,59 +384,53 @@ export function buildBoundary(rect: TileRect, gates: readonly BoundaryGate[], ti
   return { props, openings };
 }
 
-type DomainTier = 'SME' | 'MID' | 'LARGE';
+/** 규모 순서 (작은 회사부터) */
+const TIER_RANK = Object.fromEntries(COMPANY_TIERS.map((t, i) => [t, i])) as Record<CompanyTier, number>;
+
+/** 회사 블록 건물이 한 줄에 들어가는지 (구역 폭 w): 바닥 테두리 길 2열과 울타리·인도를 빼고, 건물 사이 1칸 이상 */
+export function blockRowFits(tiers: readonly CompanyTier[], w: number): boolean {
+  const usable = w - 6;
+  const sum = tiers.reduce((acc, t) => acc + BUILDING_SIZE[t].w, 0);
+  return sum + Math.max(0, tiers.length - 1) <= usable;
+}
 
 /**
- * 분야 지구 건물 자리 (지역 좌표, 왼쪽 위). 문은 항상 아래를 보므로 문 앞 칸이 지구 바닥 안에 오도록 정한다.
- * 입구가 오른쪽이면 왼쪽 입구 배치를 좌우로 뒤집는다.
+ * 회사 블록 건물 자리 (지역 좌표, 왼쪽 위): 2~3채를 한 줄로, 문(맨 아래 줄)이 같은 높이.
+ * 정문이 위면 줄을 아래쪽에, 아니면 위쪽에 두고 반대편은 마당(소품·주차장). 작은 회사가 왼쪽(정문이 오른쪽이면 오른쪽).
+ * 반환 순서는 companies 순서와 같다
  */
-function domainSlots(entrance: Side): Record<DomainTier, [number, number]> {
-  const L = BUILDING_SIZE.LARGE;
-  const M = BUILDING_SIZE.MID;
-  const S = BUILDING_SIZE.SME;
-  // 가운데에서 한 칸 오른쪽: 왼쪽 중견기업과 한 칸 띄운다
-  const centerX = Math.floor((DISTRICT_W - L.w) / 2) + 1;
-  const midY = Math.floor((DISTRICT_H - M.h) / 2) - 1;
-  if (entrance === 'bottom') {
-    return { LARGE: [centerX, INNER.y0], MID: [INNER.x0 + 1, midY], SME: [INNER.x1 - S.w, INNER.y1 - S.h - 1] };
+function blockSlots(companies: readonly DistrictCompany[], entrance: Side, w: number, h: number): Array<[number, number]> {
+  const inner = innerOf(w, h);
+  const order = companies
+    .map((c, i) => ({ c, i }))
+    .sort((p, q) => TIER_RANK[p.c.tier] - TIER_RANK[q.c.tier] || p.i - q.i);
+  if (entrance === 'right') order.reverse();
+  const widths = order.map(({ c }) => BUILDING_SIZE[c.tier].w);
+  const usable = w - 6;
+  const free = usable - widths.reduce((acc, x) => acc + x, 0);
+  if (free < order.length - 1) {
+    throw new Error('block row does not fit: ' + companies.map((c) => c.tier).join(','));
   }
-  if (entrance === 'top') {
-    return { LARGE: [centerX, INNER.y1 - L.h], MID: [INNER.x0 + 1, midY], SME: [INNER.x1 - S.w, INNER.y0] };
-  }
-  // 입구 왼쪽 기준: 왼쪽(입구)부터 중소 → 중견 → 대기업
-  const fromLeft: Record<DomainTier, [number, number]> = {
-    SME: [INNER.x0 + 1, midY + 1],
-    MID: [INNER.x0 + 1 + S.w + 3, midY],
-    LARGE: [INNER.x1 - L.w + 1, midY - 1],
-  };
-  if (entrance === 'left') {
-    return fromLeft;
-  }
-  const mirror = (tier: DomainTier): [number, number] => [DISTRICT_W - fromLeft[tier][0] - BUILDING_SIZE[tier].w, fromLeft[tier][1]];
-  return { SME: mirror('SME'), MID: mirror('MID'), LARGE: mirror('LARGE') };
+  const gap = order.length > 1 ? Math.max(1, Math.floor(free / (order.length + 1))) : 0;
+  const outer = Math.floor((free - gap * (order.length - 1)) / 2);
+  const front = entrance === 'top' ? inner.y1 - FRONT_ROW_TOP_ENTRANCE : FRONT_ROW_DEFAULT;
+  const slots: Array<[number, number]> = new Array<[number, number]>(companies.length);
+  let x = inner.x0 + 1 + outer;
+  order.forEach(({ c, i }, k) => {
+    slots[i] = [x, front - BUILDING_SIZE[c.tier].h];
+    x += widths[k]! + gap;
+  });
+  return slots;
 }
 
-/** 스타트업·SI 거리 (입구 위): 위 줄 스타트업 3채(입구 양옆), 아래 줄 SI 2채 */
-function streetSlots(): Array<[number, number]> {
-  const st = BUILDING_SIZE.STARTUP;
-  const si = BUILDING_SIZE.SI;
-  const gateLeft = DISTRICT_W / 2 - GATE_WIDTH / 2;
-  return [
-    [INNER.x0 + 1, INNER.y0],
-    [INNER.x0 + 1 + st.w + 1, INNER.y0],
-    [gateLeft + GATE_WIDTH + 1, INNER.y0],
-    [INNER.x0 + 2, INNER.y1 - si.h - 1],
-    [INNER.x1 - si.w - 2, INNER.y1 - si.h - 1],
-  ];
-}
-
-const FLOOR_OF: Partial<Record<DistrictTheme, FloorKind>> = {
+const FLOOR_OF: Record<DistrictTheme, FloorKind | null> = {
   modern: 'grey',
   cafe: 'plaza',
   garden: 'grass',
   factory: 'asphalt',
-  street: 'plaza',
+  classic: null,
   plaza: 'plaza',
+  park: 'grass',
 };
 
 /** 테마별 소품 후보 (격자 칸마다 하나씩 돌아가며) */
@@ -473,19 +477,20 @@ const THEME_PROPS: Record<DistrictTheme, ReadonlyArray<(x: number, y: number) =>
     (x, y) => tall('tree', x, y, TREE.cypress),
     (x, y) => solid('trash', x, y, [PROP.trashRed]),
   ],
-  street: [
-    (x, y) => tall('lamp', x, y, LAMP.lantern),
-    (x, y) => solid('plant', x, y, [BUSH.potted]),
-    (x, y) => solid('bench', x, y, [PROP.benchSmall]),
-    (x, y) => pot(x, y, FLOWERS[2]),
-    (x, y) => solid('mailbox', x, y, [PROP.mailbox]),
-  ],
   plaza: [
     (x, y) => tall('tree', x, y, TREE.big),
     (x, y) => pot(x, y, FLOWERS[0]),
     (x, y) => solid('bush', x, y, [BUSH.round]),
     (x, y) => tall('tree', x, y, TREE.cypress),
     (x, y) => pot(x, y, FLOWERS[3]),
+  ],
+  park: [
+    (x, y) => tall('tree', x, y, TREE.big),
+    (x, y) => pot(x, y, FLOWERS[1]),
+    (x, y) => tall('tree', x, y, TREE.cypress),
+    (x, y) => solid('bush', x, y, [BUSH.round]),
+    (x, y) => tall('lamp', x, y, LAMP.green),
+    (x, y) => tall('tree', x, y, TREE.small),
   ],
 };
 
@@ -496,8 +501,8 @@ const FLAT_DECOR: Record<DistrictTheme, readonly number[]> = {
   cafe: [FLOWERS[0], FLOWERS[2]],
   garden: [FLOWERS[1], FLOWERS[3], FLOWERS[2]],
   classic: [FLOWERS[3]],
-  street: [FLOWERS[2], FLOWERS[0]],
   plaza: [FLOWERS[1], FLOWERS[3]],
+  park: [FLOWERS[0], FLOWERS[2]],
 };
 
 /** 경계 울타리 (테마별): 모던·공장은 철망, 나머지는 나무 울타리 */
@@ -507,8 +512,8 @@ const BOUNDARY_FENCE: Record<DistrictTheme, FenceTiles> = {
   cafe: FENCE,
   garden: FENCE,
   classic: FENCE,
-  street: FENCE,
   plaza: FENCE,
+  park: FENCE,
 };
 
 /** 출입구 바닥: 지구 바닥과 대비되는 밝은 보도블록 (베이지 바닥 지구는 회색 타일) */
@@ -518,8 +523,8 @@ const GATE_FLOOR: Record<DistrictTheme, number> = {
   garden: PLAZA[1][1],
   classic: PLAZA[1][1],
   cafe: GREY_FLOOR[1][1],
-  street: GREY_FLOOR[1][1],
   plaza: GREY_FLOOR[1][1],
+  park: GREY_FLOOR[1][1],
 };
 
 /** 지역 좌표 사각형 안인가 */
@@ -536,37 +541,47 @@ export interface DistrictParts {
   wires: Array<[number, number]>;
   routes: NpcRoute[];
   labels: MapLabel[];
+  /** 광장만: 기본 스폰(px)과 버스 정류장 */
+  spawn?: { x: number; y: number };
+  busStop?: BusStop;
 }
 
 const ARROWS: Record<string, string> = {
-  '-1,-1': '↖',
   '0,-1': '↑',
-  '1,-1': '↗',
   '-1,0': '←',
   '1,0': '→',
-  '-1,1': '↙',
   '0,1': '↓',
-  '1,1': '↘',
 };
 
 /** 광장 이정표 글자: 화살표 + 지구 이름 (오른쪽이면 이름 뒤에 화살표) */
-function directionText(from: District, targets: readonly District[]): string {
-  return [...targets]
-    .sort((a, b) => a.col - b.col)
-    .map((d) => {
-      const arrow = ARROWS[`${Math.sign(d.col - from.col)},${Math.sign(d.row - from.row)}`] ?? '';
-      return arrow === '→' ? `${d.label} ${arrow}` : `${arrow} ${d.label}`;
-    })
-    .join('  ');
+function directionText(from: District, target: District): string {
+  const arrow = ARROWS[`${Math.sign(target.col - from.col)},${Math.sign(target.row - from.row)}`] ?? '';
+  return arrow === '→' ? `${target.label} ${arrow}` : `${arrow} ${target.label}`;
+}
+
+/** 광장 분수 크기·위치 (지역 좌표) */
+const FOUNTAIN = { w: 6, h: 4, y: 6 } as const;
+/** 버스 정류장 표지판 자리 (광장 지역 좌표) */
+const BUS_STOP_AT = { x: 5, y: 15 } as const;
+
+export interface DistrictContext {
+  /** 같은 마을의 지구 전체 (광장 이정표용) */
+  districts: readonly District[];
+  /** 광장 표지판 글자 (지역 이름) */
+  townName: string;
 }
 
 /**
- * 구역 1칸을 만든다. origin·theme은 district에서, 회사는 companies 순서대로 자리에 넣는다.
- * 분야 지구: [SME, MID, LARGE], 스타트업·SI 거리: STREET_COMPANIES, 광장: []
+ * 구역 1칸을 만든다. origin·크기·theme은 district에서, 회사는 companies 순서대로 자리에 넣는다.
+ * 회사 블록: 2~3채 한 줄 + 울타리·정문(광장 쪽)·뒷문, 광장: 분수·버스 정류장·이정표, 공원: 호수·벤치
  */
-export function buildDistrict(district: District, companies: readonly DistrictCompany[]): DistrictParts {
+export function buildDistrict(district: District, companies: readonly DistrictCompany[], context: DistrictContext): DistrictParts {
   const ox = district.rect.tileX;
   const oy = district.rect.tileY;
+  const W = district.rect.widthTiles;
+  const H = district.rect.heightTiles;
+  const RING = ringOf(W, H);
+  const INNER = innerOf(W, H);
   const theme = district.theme;
   const parts: DistrictParts = {
     gates: [],
@@ -597,9 +612,9 @@ export function buildDistrict(district: District, companies: readonly DistrictCo
   parts.routes.push({
     points: [
       [ox, oy],
-      [ox + DISTRICT_W - 1, oy],
-      [ox + DISTRICT_W - 1, oy + DISTRICT_H - 1],
-      [ox, oy + DISTRICT_H - 1],
+      [ox + W - 1, oy],
+      [ox + W - 1, oy + H - 1],
+      [ox, oy + H - 1],
     ],
     closed: true,
     walkers: 2,
@@ -608,11 +623,7 @@ export function buildDistrict(district: District, companies: readonly DistrictCo
   // 건물 자리 (경계 출입구가 건물 벽에 막히지 않게 먼저 정한다)
   const entrance = district.entrance;
   const slots: Array<[number, number]> =
-    district.key === 'STARTUP_SI'
-      ? streetSlots()
-      : entrance === null
-        ? []
-        : companies.map((c) => domainSlots(entrance)[c.tier as DomainTier]);
+    entrance === null || companies.length === 0 ? [] : blockSlots(companies, entrance, W, H);
   const buildingRects = companies.flatMap((c, i) => {
     const slot = slots[i];
     if (!slot) return [];
@@ -622,22 +633,29 @@ export function buildDistrict(district: District, companies: readonly DistrictCo
 
   const floor = FLOOR_OF[theme];
   if (entrance === null) {
-    // 광장: 생울타리 없이 사방이 열려 있다
+    // 광장·공원: 울타리 없이 사방이 열려 있다
     if (floor) {
-      parts.floors.push({ rect: { tileX: ox + 1, tileY: oy + 1, widthTiles: DISTRICT_W - 2, heightTiles: DISTRICT_H - 2 }, kind: floor });
+      parts.floors.push({ rect: { tileX: ox + 1, tileY: oy + 1, widthTiles: W - 2, heightTiles: H - 2 }, kind: floor });
     }
   } else {
     if (floor) {
-      parts.floors.push({ rect: { tileX: ox + INNER.x0, tileY: oy + INNER.y0, widthTiles: innerW, heightTiles: innerH }, kind: floor });
+      parts.floors.push({
+        rect: { tileX: ox + INNER.x0, tileY: oy + INNER.y0, widthTiles: innerW, heightTiles: innerH },
+        kind: floor,
+      });
     }
     // 경계 울타리 + 정문(광장 쪽, 아치·전깃줄·간판) + 뒷문. 개구부는 모두 4칸 폭, 양옆 기둥
     const vertical = entrance === 'top' || entrance === 'bottom';
-    const sideLength = (side: Side) => (side === 'top' || side === 'bottom' ? RING.widthTiles : RING.heightTiles);
-    const centerStart = (side: Side) => (sideLength(side) - GATE_WIDTH) / 2;
     const back = OPPOSITE[entrance];
+    const mainStart = vertical ? (RING.widthTiles - GATE_WIDTH) / 2 : SIDE_GATE_START;
     const gates: BoundaryGate[] = [
-      { side: entrance, start: centerStart(entrance), width: GATE_WIDTH, pillar: vertical ? 'arch' : 'post' },
-      { side: back, start: backGateStart(back, buildingRects), width: GATE_WIDTH, pillar: 'post' },
+      { side: entrance, start: mainStart, width: GATE_WIDTH, pillar: vertical ? 'arch' : 'post' },
+      {
+        side: back,
+        start: vertical ? backGateStart(RING, back, buildingRects) : SIDE_GATE_START,
+        width: GATE_WIDTH,
+        pillar: 'post',
+      },
     ];
     const ringWorld = { ...RING, tileX: ox + RING.tileX, tileY: oy + RING.tileY };
     const boundary = buildBoundary(ringWorld, gates, BOUNDARY_FENCE[theme]);
@@ -662,7 +680,7 @@ export function buildDistrict(district: District, companies: readonly DistrictCo
     const [gx0, gy0] = mainCells[0]!;
     if (vertical) {
       for (const [x, y] of mainCells) parts.wires.push([ox + x, oy + y - 1]);
-      parts.labels.push({ x: ox + DISTRICT_W / 2, y: oy + gy0 - 1, text: districtTitle(district), kind: 'district' });
+      parts.labels.push({ x: ox + W / 2, y: oy + gy0 - 1, text: districtTitle(district), kind: 'district' });
     } else {
       parts.labels.push({ x: ox + gx0 + 0.5, y: oy + gy0 - 2, text: districtTitle(district), kind: 'district' });
     }
@@ -688,12 +706,10 @@ export function buildDistrict(district: District, companies: readonly DistrictCo
     reserve(slot[0] + Math.floor(size.w / 2), slot[1] + size.h, 1, 3);
   });
 
-  // 광장: 분수, 벤치·가로등, 안내 표지판, 이정표
-  if (district.key === 'PLAZA') {
-    const fw = 6;
-    const fh = 4;
-    const fx = DISTRICT_W / 2 - fw / 2;
-    const fy = 5;
+  // 광장: 분수, 벤치·가로등, 지역 표지판, 버스 정류장, 이정표
+  if (district.kind === 'plaza') {
+    const { w: fw, h: fh, y: fy } = FOUNTAIN;
+    const fx = W / 2 - fw / 2;
     parts.fountains.push({ tileX: ox + fx, tileY: oy + fy, widthTiles: fw, heightTiles: fh });
     reserve(fx - 2, fy - 2, fw + 4, fh + 4);
     for (const [x, y] of [
@@ -713,32 +729,70 @@ export function buildDistrict(district: District, companies: readonly DistrictCo
       parts.props.push(tall('lamp', ox + x, oy + y, LAMP.green));
     }
     // 스폰 자리와 가운데 길은 비워 둔다
-    reserve(DISTRICT_W / 2 - 2, fy + fh, 4, DISTRICT_H - fy - fh);
-    reserve(1, DISTRICT_H / 2 - 1, DISTRICT_W - 2, 2);
-    const signX = DISTRICT_W / 2 + 2;
+    reserve(W / 2 - 2, fy + fh, 4, H - fy - fh);
+    reserve(1, H / 2 - 1, W - 2, 2);
+    const signX = W / 2 + 2;
     const signY = fy + fh + 2;
     parts.props.push(tall('signpost', ox + signX, oy + signY, SIGNPOST));
     reserve(signX - 1, signY - 2, 3, 4);
-    parts.labels.push({ x: ox + signX + 0.5, y: oy + signY - 1, text: '취업 마을', kind: 'town' });
-    // 이정표: 위·아래·왼쪽·오른쪽 지구 방향
-    const others = DISTRICTS.filter((d) => d.key !== district.key);
-    const posts: Array<{ x: number; y: number; targets: District[] }> = [
-      { x: DISTRICT_W / 2 + 5, y: 3, targets: others.filter((d) => d.row < district.row) },
-      { x: DISTRICT_W / 2 + 5, y: DISTRICT_H - 2, targets: others.filter((d) => d.row > district.row) },
-      { x: 3, y: DISTRICT_H / 2 - 2, targets: others.filter((d) => d.row === district.row && d.col < district.col) },
-      { x: DISTRICT_W - 4, y: DISTRICT_H / 2 - 2, targets: others.filter((d) => d.row === district.row && d.col > district.col) },
+    parts.labels.push({ x: ox + signX + 0.5, y: oy + signY - 1, text: context.townName, kind: 'town' });
+    parts.spawn = { x: (ox + W / 2) * TILE, y: (oy + fy + fh + 4 + 0.5) * TILE };
+
+    // 버스 정류장: 표지판 + 옆 벤치, 표지판 앞 칸에서 E (지역 선택)
+    const bus = BUS_STOP_AT;
+    parts.props.push(tall('busstop', ox + bus.x, oy + bus.y, SIGNPOST));
+    parts.props.push(solid('bench', ox + bus.x + 1, oy + bus.y, [PROP.benchWood]));
+    reserve(bus.x - 1, bus.y - 2, 4, 5);
+    parts.labels.push({ x: ox + bus.x + 1, y: oy + bus.y - 1, text: '버스 정류장', kind: 'bus' });
+    parts.busStop = {
+      tile: [ox + bus.x, oy + bus.y],
+      stand: { x: (ox + bus.x + 0.5) * TILE, y: (oy + bus.y + 1.5) * TILE },
+    };
+
+    // 이정표: 위·아래·왼쪽·오른쪽 바로 옆 지구
+    const neighbor = (dc: number, dr: number) =>
+      context.districts.find((d) => d.col === district.col + dc && d.row === district.row + dr);
+    const posts: Array<{ x: number; y: number; target: District | undefined }> = [
+      { x: W / 2 + 5, y: 3, target: neighbor(0, -1) },
+      { x: W / 2 + 5, y: H - 2, target: neighbor(0, 1) },
+      { x: 3, y: H / 2 - 2, target: neighbor(-1, 0) },
+      { x: W - 4, y: H / 2 - 2, target: neighbor(1, 0) },
     ];
     for (const p of posts) {
-      if (p.targets.length === 0) continue;
+      if (!p.target) continue;
       parts.props.push(tall('signpost', ox + p.x, oy + p.y, SIGNPOST));
       reserve(p.x - 1, p.y - 2, 3, 4);
-      parts.labels.push({ x: ox + p.x + 0.5, y: oy + p.y - 1, text: directionText(district, p.targets), kind: 'direction' });
+      parts.labels.push({ x: ox + p.x + 0.5, y: oy + p.y - 1, text: directionText(district, p.target), kind: 'direction' });
     }
   }
 
-  // 공장 지구 주차장: 아래 테두리 길 바로 위 줄에 P 칸 (차는 한 칸 건너 하나씩, 칸 사이는 지나갈 수 있다)
-  if (theme === 'factory') {
-    const y = INNER.y1 - 1;
+  // 공원: 가운데 호수 + 둘레 벤치, 위에 이름
+  if (district.kind === 'park') {
+    const lw = 12;
+    const lh = 7;
+    const lx = Math.floor((W - lw) / 2);
+    const ly = Math.floor((H - lh) / 2);
+    parts.fountains.push({ tileX: ox + lx, tileY: oy + ly, widthTiles: lw, heightTiles: lh });
+    reserve(lx - 2, ly - 2, lw + 4, lh + 4);
+    for (const [x, y] of [
+      [lx + 2, ly - 2],
+      [lx + lw - 3, ly - 2],
+      [lx + 2, ly + lh + 1],
+      [lx + lw - 3, ly + lh + 1],
+      [lx - 2, ly + Math.floor(lh / 2)],
+      [lx + lw + 1, ly + Math.floor(lh / 2)],
+    ] as const) {
+      parts.props.push(solid('bench', ox + x, oy + y, [PROP.benchWood]));
+    }
+    parts.labels.push({ x: ox + W / 2, y: oy + ly - 2, text: district.label, kind: 'town' });
+    // 가운데 십자 길은 비워 둔다
+    reserve(W / 2 - 1, 1, 2, H - 2);
+    reserve(1, H / 2 - 1, W - 2, 2);
+  }
+
+  // 공장 지구 주차장: 마당 쪽 테두리 길 바로 옆 줄에 P 칸 (차는 한 칸 건너 하나씩, 칸 사이는 지나갈 수 있다)
+  if (theme === 'factory' && entrance !== null) {
+    const y = entrance === 'top' ? INNER.y0 + 2 : INNER.y1 - 1;
     for (let x = INNER.x0 + 1; x <= INNER.x1 - 1; x += 2) {
       if (reserved.has(key(x, y)) || reserved.has(key(x, y - 1))) continue;
       parts.parkingSlots.push({ x: ox + x, y: oy + y, kind: 'lot' });
@@ -777,17 +831,16 @@ export function buildDistrict(district: District, companies: readonly DistrictCo
 }
 
 /**
- * 뒷문 자리: 가운데부터 좌우로 옮겨 가며, 개구부와 안쪽 2칸이 건물(+둘레 1칸)에 닿지 않는 첫 자리.
- * 지역 좌표의 건물 사각형 [x, y, w, h]
+ * 뒷문 자리 (위·아래 변): 가운데부터 좌우로 옮겨 가며, 개구부와 안쪽 2칸이 건물(+둘레 1칸)에 닿지 않는 첫 자리.
+ * 지역 좌표의 울타리 줄과 건물 사각형 [x, y, w, h]
  */
-function backGateStart(side: Side, buildings: ReadonlyArray<readonly [number, number, number, number]>): number {
-  const length = side === 'top' || side === 'bottom' ? RING.widthTiles : RING.heightTiles;
+function backGateStart(ring: TileRect, side: Side, buildings: ReadonlyArray<readonly [number, number, number, number]>): number {
+  const length = side === 'top' || side === 'bottom' ? ring.widthTiles : ring.heightTiles;
   const center = (length - GATE_WIDTH) / 2;
   const [dx, dy] = INWARD[side];
-  const ring = sideCells(RING, side);
-  // 문이 이 변 가까이(문 앞 칸이 울타리 줄이거나 바로 안쪽) 아래를 보고 있으면 뒷문을 그 문 앞에 연다
-  // (문으로 나오면 바로 둘레 인도, 복귀 스폰도 울타리에 걸리지 않는다)
-  const index = ring.findIndex(([x, y]) =>
+  const cellsOfSide = sideCells(ring, side);
+  // 문이 이 변 가까이(문 앞 칸이 울타리 줄이거나 바로 안쪽) 있으면 뒷문을 그 문 앞에 연다
+  const index = cellsOfSide.findIndex(([x, y]) =>
     buildings.some((bd) => {
       const front = bd[1] + bd[3];
       return x === bd[0] + Math.floor(bd[2] / 2) && y - front >= 0 && y - front <= 1;
@@ -796,12 +849,14 @@ function backGateStart(side: Side, buildings: ReadonlyArray<readonly [number, nu
   if (index >= 0) {
     return Math.min(Math.max(index - 1, 2), length - 2 - GATE_WIDTH);
   }
-  for (const shift of [0, -4, 4, -8, 8, -10, 10]) {
+  for (const shift of [0, -2, 2, -4, 4, -6, 6, -8, 8, -10, 10]) {
     const start = center + shift;
     if (start < 2 || start + GATE_WIDTH > length - 2) continue;
-    const cells = ring.slice(start, start + GATE_WIDTH);
+    const cells = cellsOfSide.slice(start, start + GATE_WIDTH);
     const clear = cells.every(([x, y]) =>
-      [0, 1, 2].every((k) => !buildings.some((b) => inLocal(x + k * dx, y + k * dy, [b[0] - 1, b[1] - 1, b[2] + 2, b[3] + 2]))),
+      [0, 1, 2].every(
+        (k) => !buildings.some((b) => inLocal(x + k * dx, y + k * dy, [b[0] - 1, b[1] - 1, b[2] + 2, b[3] + 2])),
+      ),
     );
     if (clear) return start;
   }
@@ -809,7 +864,7 @@ function backGateStart(side: Side, buildings: ReadonlyArray<readonly [number, nu
 }
 
 /** 세로 대로 가장자리 차선의 주차 칸 (교차로·횡단보도 앞뒤 2칸은 비운다). 가로 대로는 세로 차가 가운데 차선을 넘어가서 두지 않는다 */
-function curbSlots(roads: readonly TileRect[]): ParkingSlot[] {
+export function curbSlots(roads: readonly TileRect[]): ParkingSlot[] {
   const vertical = roads.filter((r) => r.heightTiles > r.widthTiles);
   const horizontal = roads.filter((r) => r.widthTiles > r.heightTiles);
   const nearCrossing = (y: number) => horizontal.some((h) => y >= h.tileY - 3 && y <= h.tileY + h.heightTiles + 2);
@@ -826,43 +881,10 @@ function curbSlots(roads: readonly TileRect[]): ParkingSlot[] {
 }
 
 /** 주차 칸에만 차를 세운다 (한 칸 건너 하나씩 — 빈 칸에는 P가 보인다) */
-function carsOn(slots: readonly ParkingSlot[]): Prop[] {
+export function carsOn(slots: readonly ParkingSlot[]): Prop[] {
   const cars = Object.values(CAR);
   return slots.filter((_, i) => i % 2 === 0).map((s, i) => solid('car', s.x, s.y, cars[i % cars.length]!));
 }
-
-/** 지구별 회사 (분야 지구: SME·MID·LARGE) */
-function companiesOf(district: District): DistrictCompany[] {
-  if (district.key === 'PLAZA') return [];
-  if (district.key === 'STARTUP_SI') return [...STREET_COMPANIES];
-  const domain = district.key;
-  return (['SME', 'MID', 'LARGE'] as const).map((tier) => ({ companyId: domainCompanyId(domain, tier), tier }));
-}
-
-function createTownLayout(): TownLayout {
-  const parts = DISTRICTS.map((d) => buildDistrict(d, companiesOf(d)));
-  const lots = parts.flatMap((p) => p.parkingSlots);
-  const curbs = curbSlots(ROADS);
-  return {
-    width: MAP_TILES_W,
-    height: MAP_TILES_H,
-    roads: ROADS,
-    gates: parts.flatMap((p) => p.gates),
-    parkingSlots: [...curbs, ...lots],
-    districts: DISTRICTS,
-    floors: parts.flatMap((p) => p.floors),
-    fountains: parts.flatMap((p) => p.fountains),
-    buildings: parts.flatMap((p) => p.buildings),
-    props: [...parts.flatMap((p) => p.props), ...carsOn(curbs), ...carsOn(lots)],
-    wires: parts.flatMap((p) => p.wires),
-    npcRoutes: parts.flatMap((p) => p.routes),
-    labels: parts.flatMap((p) => p.labels),
-  };
-}
-
-export const TOWN_LAYOUT: TownLayout = createTownLayout();
-/** 마을 건물 전체 (지구 순서) */
-export const BUILDINGS: readonly PlacedBuilding[] = TOWN_LAYOUT.buildings;
 
 // ===== 합성 =====
 
@@ -945,7 +967,7 @@ function sidewalkTile(isRoad: (x: number, y: number) => boolean, x: number, y: n
 const FLOOR_TILES: Record<Exclude<FloorKind, 'asphalt'>, NineSlice> = { grass: GRASS, plaza: PLAZA, grey: GREY_FLOOR };
 
 /** 레이아웃 → 레이어 5장 (순수 함수, Phaser 없음). 그림만 만든다 — 충돌은 collision.ts */
-export function composeTown(layout: TownLayout = TOWN_LAYOUT): TownMap {
+export function composeTown(layout: TownLayout): TownMap {
   const { width: W, height: H } = layout;
   const layers: Record<LayerName, number[][]> = {
     ground: grid(W, H),
@@ -1096,10 +1118,12 @@ function carCellProblem(layout: TownLayout, map: TownMap, x: number, y: number):
 }
 
 /**
- * 배치 검사: 차는 주차 칸에만, 차체가 인도·횡단보도·교차로·차로 가운데와 겹치면 예외.
- * 통과하면 개수를 돌려준다 (invalid는 항상 0)
+ * 배치 검사 (어기면 예외, 통과하면 개수 — invalid는 항상 0):
+ * - 차는 주차 칸에만, 차체가 인도·횡단보도·교차로·차로 가운데와 겹치지 않게
+ * - 건물은 자기 지구 울타리 안, 서로 겹치지 않게, 문 앞 칸은 비어 있게
+ * - 회사 블록마다 출입구 2개 이상(최소 폭 이상), 버스 정류장 앞 칸은 비어 있게
  */
-export function validateLayout(layout: TownLayout = TOWN_LAYOUT, map: TownMap = composeTown(layout)): LayoutReport {
+export function validateLayout(layout: TownLayout, map: TownMap = composeTown(layout)): LayoutReport {
   const problems: string[] = [];
   const slotAt = new Set(layout.parkingSlots.map((s) => `${s.x},${s.y}`));
   const cars = layout.props.filter((p) => p.kind === 'car');
@@ -1112,6 +1136,45 @@ export function validateLayout(layout: TownLayout = TOWN_LAYOUT, map: TownMap = 
       if (problem) problems.push(`${where}: ${problem} at ${car.x},${y}`);
     });
   }
+  // 소품(막히는 칸)·분수가 차지한 칸
+  const blocked = new Set<string>();
+  for (const p of layout.props) {
+    const cells = p.mode === 'tall' ? [p.y] : p.tiles.map((_, i) => p.y - (p.tiles.length - 1 - i));
+    for (const y of cells) blocked.add(`${p.x},${y}`);
+  }
+  for (const f of layout.fountains) {
+    for (let y = f.tileY; y < f.tileY + f.heightTiles; y++) for (let x = f.tileX; x < f.tileX + f.widthTiles; x++) blocked.add(`${x},${y}`);
+  }
+  layout.buildings.forEach((b, i) => {
+    const where = `building ${b.companyId}`;
+    const district = layout.districts.find((d) => d.key === b.district);
+    const inner = district && {
+      tileX: district.rect.tileX + 2,
+      tileY: district.rect.tileY + 2,
+      widthTiles: district.rect.widthTiles - 4,
+      heightTiles: district.rect.heightTiles - 4,
+    };
+    if (!inner || b.tileX < inner.tileX || b.tileY < inner.tileY || b.tileX + b.widthTiles > inner.tileX + inner.widthTiles || b.tileY + b.heightTiles > inner.tileY + inner.heightTiles) {
+      problems.push(`${where}: outside district ${b.district}`);
+    }
+    for (const o of layout.buildings.slice(i + 1)) {
+      const overlap = b.tileX < o.tileX + o.widthTiles && o.tileX < b.tileX + b.widthTiles && b.tileY < o.tileY + o.heightTiles && o.tileY < b.tileY + b.heightTiles;
+      if (overlap) problems.push(`${where}: overlaps ${o.companyId}`);
+    }
+    const door = doorTile(b);
+    const front = `${door.tileX},${door.tileY + 1}`;
+    if (blocked.has(front) || layout.buildings.some((o) => inRect(door.tileX, door.tileY + 1, o))) {
+      problems.push(`${where}: door front blocked`);
+    }
+  });
+  for (const d of layout.districts.filter((x) => x.kind === 'company')) {
+    const gates = layout.gates.filter((g) => g.district === d.key);
+    if (gates.length < 2 || gates.some((g) => g.cells.length < MIN_GATE_WIDTH) || !gates.some((g) => g.main)) {
+      problems.push(`district ${d.key}: needs main + back gate`);
+    }
+  }
+  const stand = [Math.floor(layout.busStop.stand.x / TILE), Math.floor(layout.busStop.stand.y / TILE)] as const;
+  if (blocked.has(`${stand[0]},${stand[1]}`)) problems.push('bus stop: stand blocked');
   if (problems.length > 0) {
     throw new Error(`invalid layout: ${problems.join('; ')}`);
   }

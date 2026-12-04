@@ -9,6 +9,7 @@ import {
   TOWN_EVENTS,
   type DistrictPayload,
   type InteractPayload,
+  type BusNearPayload,
   type NearPayload,
   type PausePayload,
   type PositionPayload,
@@ -24,10 +25,17 @@ import { ensureCharacterTexture } from '../character/ensureCharacterTexture';
 import { ANIM, FRAME } from '../character/frames';
 import { TIER_INFO, TIER_SHORT, TIER_TOKEN } from '../config/buildings';
 import { DEPTH, characterDepth } from '../config/depth';
-import { REGISTRY_APPEARANCE, REGISTRY_COMPANIES, REGISTRY_DEBUG_COLLISION, REGISTRY_SPAWN_FROM } from '../config/keys';
+import {
+  REGISTRY_APPEARANCE,
+  REGISTRY_COMPANIES,
+  REGISTRY_DEBUG_COLLISION,
+  REGISTRY_LAYOUT,
+  REGISTRY_SPAWN_FROM,
+} from '../config/keys';
 import { DOOR_RADIUS, MAP_HEIGHT, MAP_TILES_H, MAP_TILES_W, MAP_WIDTH, PLAYER_SPEED, TILE, TILE_SCALE } from '../config/world';
 import { findNearbyDoor } from '../logic/doors';
-import { doorOf, doorRect, type Door } from '../logic/geometry';
+import { distance, doorOf, doorRect, type Door } from '../logic/geometry';
+import { isNearView } from '../logic/npcCulling';
 import { facingFrom, normalizeVelocity, resolveBlockedAxes, type Facing } from '../logic/movement';
 import { getSpawnPoint } from '../logic/spawn';
 import {
@@ -41,9 +49,9 @@ import {
 import { CameraFollow, minimapIgnoreList } from '../logic/townCamera';
 import { townZoomFor, worldToScreen } from '../logic/viewport';
 import { buildTownTilemap } from '../maps/buildTownTilemap';
-import { FOOT, FOOT_OFFSET, TOWN_COLLISION, boxToPixels, footRectAt } from '../maps/collision';
+import { FOOT, FOOT_OFFSET, boxToPixels, buildCollision, footRectAt, type TownCollision } from '../maps/collision';
 import { districtTitle, findDistrictAt, type DistrictKey } from '../maps/districts';
-import { BUILDINGS, TOWN_LAYOUT, validateLayout, type MapLabel } from '../maps/townLayout';
+import { validateLayout, type MapLabel, type PlacedBuilding, type TownLayout } from '../maps/townLayout';
 import { PEOPLE } from '../maps/urbanTiles';
 import { Npc } from '../town/Npc';
 import { NOT_READY_LABEL, matchBuildingsToCompanies } from '../town/companyMap';
@@ -52,8 +60,8 @@ type Keys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 's
 
 /** 문 글로우 펄스 한 번(밝음 → 흐림 → 밝음) 길이(ms) */
 const GLOW_PULSE_MS = 1000;
-/** 충돌 박스(px) — 막힘 피드백에서 무엇에 막혔는지 찾는다 */
-const PIXEL_BOXES = TOWN_COLLISION.boxes.map((b) => ({ ...boxToPixels(b), kind: b.kind }));
+/** 버스 정류장 표지판 앞 이 반경(px) 안이면 E로 지역 선택 */
+const BUS_RADIUS = 48;
 /** 미니맵 위치 이벤트 간격(ms) */
 const POSITION_INTERVAL = 100;
 
@@ -63,6 +71,7 @@ const LABEL_STYLE: Record<MapLabel['kind'], Phaser.Types.GameObjects.Text.TextSt
   district: { fontSize: '18px', fontStyle: 'bold', color: '#ffffff', backgroundColor: '#1e293bdd', padding: { x: 10, y: 4 } },
   town: { fontSize: '14px', fontStyle: 'bold', color: '#ffffff', backgroundColor: '#14532dcc', padding: { x: 6, y: 3 } },
   direction: { fontSize: '12px', fontStyle: 'bold', color: '#fef3c7', backgroundColor: '#78350fcc', padding: { x: 6, y: 3 } },
+  bus: { fontSize: '13px', fontStyle: 'bold', color: '#ffffff', backgroundColor: '#1d4ed8dd', padding: { x: 6, y: 3 } },
 };
 
 export class TownScene extends Phaser.Scene {
@@ -86,6 +95,13 @@ export class TownScene extends Phaser.Scene {
   private doorGlow!: Phaser.GameObjects.Graphics;
   private glowTween: Phaser.Tweens.Tween | null = null;
   private blockState: BlockState = initialBlockState();
+  private layout!: TownLayout;
+  private buildings: readonly PlacedBuilding[] = [];
+  private collision!: TownCollision;
+  /** 충돌 박스(px) — 막힘 피드백에서 무엇에 막혔는지 찾는다 */
+  private pixelBoxes: Array<{ x: number; y: number; w: number; h: number; kind: TownCollision['boxes'][number]['kind'] }> = [];
+  private busNear = false;
+  private lastBusHint: BusNearPayload | null = null;
 
   constructor() {
     super('TownScene');
@@ -98,26 +114,29 @@ export class TownScene extends Phaser.Scene {
     this.doorTops.clear();
     this.lastHint = null;
     this.positionElapsed = POSITION_INTERVAL;
+    this.busNear = false;
+    this.lastBusHint = null;
     this.physics.world.setBounds(0, 0, MAP_WIDTH, MAP_HEIGHT);
 
-    const { map } = buildTownTilemap(this, TOWN_LAYOUT);
+    this.layout = this.registry.get(REGISTRY_LAYOUT) as TownLayout;
+    this.buildings = this.layout.buildings;
+    this.collision = buildCollision(this.layout);
+    this.pixelBoxes = this.collision.boxes.map((b) => ({ ...boxToPixels(b), kind: b.kind }));
+    const { map } = buildTownTilemap(this, this.layout);
     // 차는 주차 칸에만 (차로 가운데·횡단보도·인도와 겹치면 validateLayout이 예외)
-    const report = validateLayout(TOWN_LAYOUT, map);
+    const report = validateLayout(this.layout, map);
     devLog(`[TOWN] cars=${report.cars} slots=${report.slots} invalid=${report.invalid}`);
     const obstacles = this.createObstacles();
     this.blockState = initialBlockState();
     const catalog = (this.registry.get(REGISTRY_COMPANIES) as Company[] | null | undefined) ?? null;
-    this.companies = matchBuildingsToCompanies(BUILDINGS, catalog).byId;
-    devLog(
-      `[TOWN] map size=${MAP_TILES_W}x${MAP_TILES_H} districts=${TOWN_LAYOUT.districts.length} buildings=${BUILDINGS.length}`,
-    );
+    this.companies = matchBuildingsToCompanies(this.buildings, catalog).byId;
 
     // 건물: 입구 위 간판(회사명 + 아래 작은 규모 배지). 충돌은 건물 외곽 전체(문도 막힘, 문 앞에서 E)
-    this.doors = BUILDINGS.map(doorOf);
+    this.doors = this.buildings.map(doorOf);
     const signBg = cssVar('--c-panel', '#141b2e');
     const signText = cssVar('--c-text', '#e5e7eb');
     const tierText = cssVar('--tier-text', '#0b1020');
-    for (const b of BUILDINGS) {
+    for (const b of this.buildings) {
       const door = doorRect(b);
       const name = this.companies.get(b.companyId)?.name ?? NOT_READY_LABEL;
       const cx = door.x + door.width / 2;
@@ -151,7 +170,7 @@ export class TownScene extends Phaser.Scene {
     }
 
     // 지구 입구 간판, 광장 표지판·이정표
-    for (const label of TOWN_LAYOUT.labels) {
+    for (const label of this.layout.labels) {
       this.add
         .text(label.x * TILE, label.y * TILE, label.text, { fontFamily: FONT, ...LABEL_STYLE[label.kind] })
         .setOrigin(0.5, 1)
@@ -159,7 +178,7 @@ export class TownScene extends Phaser.Scene {
     }
 
     // 플레이어 (16×20 도트 × 3)
-    const spawn = getSpawnPoint(this.registry.get(REGISTRY_SPAWN_FROM) as string | null);
+    const spawn = getSpawnPoint(this.registry.get(REGISTRY_SPAWN_FROM) as string | null, this.layout);
     const stored: unknown = this.registry.get(REGISTRY_APPEARANCE);
     const appearance = isValidAppearance(stored) ? stored : DEFAULT_APPEARANCE;
     const textureKey = ensureCharacterTexture(this, appearance, buildCharacterTextures);
@@ -177,7 +196,7 @@ export class TownScene extends Phaser.Scene {
 
     // 지구 둘레 인도를 걷는 사람들 (길마다 walkers명, 시작 모퉁이를 나눈다)
     let p = 0;
-    for (const route of TOWN_LAYOUT.npcRoutes) {
+    for (const route of this.layout.npcRoutes) {
       for (let w = 0; w < route.walkers; w++) {
         const start = Math.floor((w * route.points.length) / route.walkers);
         this.npcs.push(new Npc(this, PEOPLE[p % PEOPLE.length]!, route, start));
@@ -185,6 +204,10 @@ export class TownScene extends Phaser.Scene {
       }
     }
     devLog(`[TOWN] npc spawned=${this.npcs.length} count=${this.npcs.length}`);
+    const blocks = this.layout.districts.filter((d) => d.kind === 'company').length;
+    devLog(
+      `[TOWN] region=${this.layout.regionId} size=${MAP_TILES_W}x${MAP_TILES_H} blocks=${blocks} buildings=${this.buildings.length} npcs=${this.npcs.length}`,
+    );
 
     // 카메라: 플레이어 추적(lerp 0.1), 맵 경계에서 멈춤. 캔버스는 창 크기를 따른다 (Scale.RESIZE)
     // 미니맵은 React SVG라 미니맵 카메라가 없고, main 카메라에는 ignore를 걸지 않는다
@@ -320,7 +343,7 @@ export class TownScene extends Phaser.Scene {
     this.blockState = state;
     if (!fire || !state.dir) return;
     const foot = footRectAt(this.player.x, this.player.y, TILE_SCALE);
-    const kind = blockingKind(foot, state.dir, PIXEL_BOXES);
+    const kind = blockingKind(foot, state.dir, this.pixelBoxes);
     devLog(`[TOWN] blocked dir=${state.dir} x=${Math.round(this.player.x)} y=${Math.round(this.player.y)} kind=${kind} heldMs>=${BLOCK_HOLD_MS}`);
     const dust = Phaser.Display.Color.HexStringToColor(cssVar('--c-text-muted', '#9aa3b8')).color;
     const footY = foot.y + foot.h;
@@ -343,16 +366,17 @@ export class TownScene extends Phaser.Scene {
   /** 보이지 않는 zone 바디 (Arcade static). 박스는 종류별 규칙으로 계산돼 있다 */
   private createObstacles(): Phaser.Physics.Arcade.StaticGroup {
     const group = this.physics.add.staticGroup();
-    for (const box of TOWN_COLLISION.boxes) {
+    const collision = this.collision;
+    for (const box of collision.boxes) {
       const r = boxToPixels(box);
       const zone = this.add.zone(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h);
       group.add(zone);
     }
     group.refresh();
-    const kinds = Object.entries(TOWN_COLLISION.kinds)
+    const kinds = Object.entries(collision.kinds)
       .map(([k, n]) => `${k}:${n}`)
       .join(',');
-    devLog(`[TOWN] collision boxes=${TOWN_COLLISION.boxes.length} merged=${TOWN_COLLISION.raw - TOWN_COLLISION.boxes.length} kinds={${kinds}}`);
+    devLog(`[TOWN] collision boxes=${collision.boxes.length} merged=${collision.raw - collision.boxes.length} kinds={${kinds}}`);
     return group;
   }
 
@@ -365,7 +389,7 @@ export class TownScene extends Phaser.Scene {
     }
     const g = this.add.graphics().setDepth(DEPTH.debug);
     g.lineStyle(2, 0xff0000, 0.9);
-    for (const box of TOWN_COLLISION.boxes) {
+    for (const box of this.collision.boxes) {
       const r = boxToPixels(box);
       g.strokeRect(r.x, r.y, r.w, r.h);
     }
@@ -395,8 +419,10 @@ export class TownScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
+    // 화면 근처(카메라 ±1화면) NPC만 움직인다
+    const view = this.cameras.main.worldView;
     for (const npc of this.npcs) {
-      npc.update(delta);
+      if (isNearView(npc.sprite.x, npc.sprite.y, view)) npc.update(delta);
     }
     this.updateDistrict();
     this.positionElapsed += delta;
@@ -428,9 +454,18 @@ export class TownScene extends Phaser.Scene {
 
     const near = findNearbyDoor({ x: this.player.x, y: this.player.y }, this.doors, DOOR_RADIUS);
     this.updateDoorHint(near?.companyId ?? null);
+    const atBus = !near && distance({ x: this.player.x, y: this.player.y }, this.layout.busStop.stand) <= BUS_RADIUS;
+    this.updateBusHint(atBus);
 
     // JustDown: 누르고 있어도 한 번만
     const pressed = Phaser.Input.Keyboard.JustDown(k.space) || Phaser.Input.Keyboard.JustDown(k.e);
+    if (atBus && pressed) {
+      this.player.setVelocity(0, 0);
+      this.player.anims.play(ANIM.idle(this.facing), true);
+      devLog(`[TOWN] bus stop region=${this.layout.regionId}`);
+      EventBus.emit(TOWN_EVENTS.bus);
+      return;
+    }
     if (near && pressed) {
       this.player.setVelocity(0, 0);
       this.player.anims.play(ANIM.idle(this.facing), true);
@@ -471,9 +506,31 @@ export class TownScene extends Phaser.Scene {
     EventBus.emit(TOWN_EVENTS.near, payload);
   }
 
+  /** 버스 정류장 말풍선(React)용: 앞에 서 있으면 표지판 위 화면 좌표, 벗어나면 busFar 한 번 */
+  private updateBusHint(atBus: boolean): void {
+    if (!atBus) {
+      if (this.busNear) {
+        this.busNear = false;
+        this.lastBusHint = null;
+        EventBus.emit(TOWN_EVENTS.busFar);
+      }
+      return;
+    }
+    const [tx, ty] = this.layout.busStop.tile;
+    const cam = this.cameras.main;
+    const screen = worldToScreen((tx + 0.5) * TILE, (ty - 1.6) * TILE, { x: cam.worldView.x, y: cam.worldView.y, zoom: cam.zoom });
+    const payload: BusNearPayload = { screenX: Math.round(screen.x), screenY: Math.round(screen.y) };
+    const last = this.lastBusHint;
+    if (last && last.screenX === payload.screenX && last.screenY === payload.screenY) return;
+    if (!this.busNear) devLog(`[TOWN] bus near region=${this.layout.regionId}`);
+    this.busNear = true;
+    this.lastBusHint = payload;
+    EventBus.emit(TOWN_EVENTS.busNear, payload);
+  }
+
   /** 지구 경계를 넘으면 배너용 이벤트 (대로 위에서는 직전 지구 유지) */
   private updateDistrict(): void {
-    const d = findDistrictAt(this.player.x, this.player.y);
+    const d = findDistrictAt(this.layout.districts, this.player.x, this.player.y);
     if (!d || d.key === this.district) {
       return;
     }

@@ -1,0 +1,118 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AppRoutes } from '../App';
+import { COMPANY_TIERS } from '../api/types';
+import { REGIONS, companiesIn, companyHandlers } from '../test/companies';
+import { layoutOf } from '../test/regionLayouts';
+import { mockGames, townGames } from '../test/phaserMock';
+import { storeProfile } from '../test/profile';
+import { server } from '../test/server';
+
+vi.mock('phaser', async () => (await import('../test/phaserMock')).phaserModule);
+
+function LocationDisplay() {
+  const loc = useLocation();
+  return <p data-testid="location">{loc.pathname + loc.search}</p>;
+}
+
+function renderWorld(path = '/world') {
+  mockGames.length = 0;
+  const user = userEvent.setup();
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <AppRoutes />
+      <LocationDisplay />
+    </MemoryRouter>,
+  );
+  return { user };
+}
+
+const location = () => screen.getByTestId('location').textContent;
+const pin = (name: string) => screen.getByRole('button', { name });
+
+describe('WorldPage', () => {
+  beforeEach(() => {
+    storeProfile();
+    server.use(...companyHandlers);
+  });
+
+  it('worldHoverShowsRegionCounts', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { user } = renderWorld();
+    await screen.findByTestId('world-map');
+    // 핀 7개
+    for (const r of REGIONS) expect(pin(r.name)).toBeInTheDocument();
+    expect(screen.queryByTestId('region-card')).not.toBeInTheDocument();
+
+    for (const id of ['pangyo', 'giheung', 'busan']) {
+      const region = REGIONS.find((r) => r.id === id)!;
+      await user.hover(pin(region.name));
+      const card = screen.getByTestId('region-card');
+      expect(within(card).getByRole('heading', { name: region.name })).toBeInTheDocument();
+      expect(card).toHaveTextContent(region.description);
+      for (const label of region.specialtyLabels) {
+        expect(within(within(card).getByRole('list', { name: '특화 분야' })).getByText(label)).toBeInTheDocument();
+      }
+      // 카드의 회사 수 = 카탈로그 = 그 지역 마을의 건물 수
+      const companies = companiesIn(id);
+      const buildings = layoutOf(id).buildings;
+      expect(within(card).getByTestId('region-total')).toHaveTextContent(String(companies.length));
+      expect(buildings).toHaveLength(companies.length);
+      for (const tier of COMPANY_TIERS) {
+        const n = companies.filter((c) => c.tier === tier).length;
+        expect(within(card).getByTestId(`tier-${tier}`), `${id} ${tier}`).toHaveTextContent(new RegExp(`${n}$`));
+        expect(buildings.filter((b) => b.tier === tier)).toHaveLength(n);
+      }
+      // 분야별 수 (많은 순)
+      const domains = within(within(card).getByRole('list', { name: '분야별 회사 수' })).getAllByRole('listitem');
+      expect(domains.map((d) => d.textContent)).toEqual(region.domainCounts.map((d) => `${d.label} ${d.count}`));
+      // 마우스만 올렸을 때는 출발 버튼이 없다
+      expect(within(card).queryByRole('button', { name: '이 지역으로 출발' })).not.toBeInTheDocument();
+      expect(log).toHaveBeenCalledWith(`[WORLD] hover region=${id} companies=${companies.length}`);
+    }
+    // 지역별 특화가 다르다: 판교는 웹 백엔드·게임, 기흥은 임베디드 중심
+    const top = (id: string) => REGIONS.find((r) => r.id === id)!.domainCounts[0]!.domain;
+    expect(top('giheung')).toBe('EMBEDDED');
+    expect(top('pangyo')).not.toBe('EMBEDDED');
+
+    // 지도 밖으로 나가면 카드가 비어 있다
+    await user.unhover(screen.getByTestId('world-map'));
+    log.mockRestore();
+  });
+
+  it('clickPinFixesCardAndDepartsToRegionTown', async () => {
+    const { user } = renderWorld();
+    await screen.findByTestId('world-map');
+    await user.click(pin('기흥·동탄'));
+    expect(pin('기흥·동탄')).toHaveAttribute('aria-pressed', 'true');
+    // 다른 핀에 마우스를 올리면 그 지역을 보여 주고, 지도 밖으로 나가면 고른 지역으로 돌아온다
+    await user.hover(pin('부산 센텀'));
+    expect(screen.getByRole('heading', { name: '부산 센텀' })).toBeInTheDocument();
+    await user.unhover(screen.getByTestId('world-map'));
+    const card = screen.getByTestId('region-card');
+    expect(within(card).getByRole('heading', { name: '기흥·동탄' })).toBeInTheDocument();
+
+    await user.click(within(card).getByRole('button', { name: '이 지역으로 출발' }));
+    await waitFor(() => expect(location()).toBe('/town/giheung'));
+    await waitFor(() => expect(townGames()).toHaveLength(1));
+  });
+
+  it('marksCurrentRegionFromBusStop', async () => {
+    renderWorld('/world?from=gangnam');
+    await screen.findByTestId('world-map');
+    expect(pin('강남·역삼')).toHaveAttribute('data-current', 'true');
+    expect(pin('판교')).toHaveAttribute('data-current', 'false');
+    const card = screen.getByTestId('region-card');
+    expect(card).toHaveTextContent('지금 지역');
+    expect(within(card).getByRole('heading', { name: '강남·역삼' })).toBeInTheDocument();
+  });
+
+  it('redirectsToCharacterWithoutProfile', async () => {
+    window.localStorage.clear();
+    renderWorld();
+    await waitFor(() => expect(location()).toBe('/character'));
+  });
+});

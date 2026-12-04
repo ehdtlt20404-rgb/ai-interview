@@ -10,6 +10,7 @@ import type {
   InterviewSummary,
   LlmStats,
   PageResponse,
+  Region,
   SubmitAnswerRequest,
   SubmitAnswerResponse,
 } from './types';
@@ -45,6 +46,10 @@ export const interviewApi = {
     request<PageResponse<InterviewSummary>>('GET', `/api/interviews?${listQuery(params)}`, undefined, signal),
 };
 
+export const regionApi = {
+  list: (signal?: AbortSignal) => request<Region[]>('GET', '/api/regions', undefined, signal),
+};
+
 export const statsApi = {
   interviews: (days: number, signal?: AbortSignal) =>
     request<InterviewStats>('GET', `/api/stats/interviews?days=${days}`, undefined, signal),
@@ -54,5 +59,8 @@ export const statsApi = {
 
 export const companyApi = {
   list: (signal?: AbortSignal) => request<Company[]>('GET', '/api/companies', undefined, signal),
+  /** 한 지역 회사 (카탈로그 순서) */
+  listByRegion: (regionId: string, signal?: AbortSignal) =>
+    request<Company[]>('GET', `/api/companies?region=${enc(regionId)}`, undefined, signal),
   get: (id: string, signal?: AbortSignal) => request<Company>('GET', `/api/companies/${enc(id)}`, undefined, signal),
 };

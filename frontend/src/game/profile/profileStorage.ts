@@ -18,7 +18,13 @@ export const PROFILE_STORAGE_KEY = 'ai-interview.profile.v1';
 export interface StoredProfile {
   appearance: CharacterAppearance;
   applicant: ApplicantProfile;
+  /** 마지막으로 들어간 지역 (없으면 /town → /world) */
+  lastRegionId?: string | null;
 }
+
+/** 지역 id 형식 (regions.json id) */
+const REGION_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const isRegionId = (v: unknown): v is string => typeof v === 'string' && v.length <= 30 && REGION_ID.test(v);
 
 export const DEFAULT_PROFILE: StoredProfile = {
   appearance: { ...DEFAULT_APPEARANCE },
@@ -163,7 +169,15 @@ export function loadProfile(): ProfileLoadResult {
   }
   const r = raw as Record<string, unknown>;
   const invalid: string[] = [];
-  const profile = { appearance: sanitizeAppearance(r.appearance, invalid), applicant: sanitizeApplicant(r.applicant, invalid) };
+  const profile: StoredProfile = {
+    appearance: sanitizeAppearance(r.appearance, invalid),
+    applicant: sanitizeApplicant(r.applicant, invalid),
+    lastRegionId: isRegionId(r.lastRegionId) ? r.lastRegionId : null,
+  };
+  // 예전 프로필에는 lastRegionId가 없다 → 잘못된 값일 때만 invalid
+  if (r.lastRegionId !== undefined && r.lastRegionId !== null && !isRegionId(r.lastRegionId)) {
+    invalid.push('lastRegionId');
+  }
   const ok = invalid.length === 0;
   return finish({ exists: true, ok, reason: ok ? '-' : `fields:${invalid.join(',')}`, profile });
 }
@@ -194,15 +208,17 @@ export function hasProfileErrors(e: ProfileErrors): boolean {
 
 export type SaveProfileResult = { ok: true; profile: StoredProfile } | { ok: false; errors: ProfileErrors };
 
-/** 검증 후 저장. 저장값은 다듬어서(trim) 넣는다 */
+/** 검증 후 저장. 저장값은 다듬어서(trim) 넣는다. lastRegionId를 안 넘기면 저장돼 있던 값을 유지 */
 export function saveProfile(p: StoredProfile): SaveProfileResult {
   const errors = validateProfile(p);
   if (hasProfileErrors(errors)) {
     return { ok: false, errors };
   }
+  const kept = p.lastRegionId === undefined ? loadProfile().profile.lastRegionId : p.lastRegionId;
   const profile: StoredProfile = {
     appearance: { ...p.appearance, name: p.appearance.name.trim() },
     applicant: { ...p.applicant, role: p.applicant.role.trim(), skills: p.applicant.skills.map((s) => s.trim()) },
+    lastRegionId: isRegionId(kept) ? kept : null,
   };
   try {
     window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
@@ -213,4 +229,18 @@ export function saveProfile(p: StoredProfile): SaveProfileResult {
     `[CHAR] save name=${profile.appearance.name} hair=${profile.appearance.hairStyle} acc=${profile.appearance.accessory}`,
   );
   return { ok: true, profile };
+}
+
+/** 지역에 들어갈 때 마지막 지역만 바꿔 저장 (프로필이 없거나 깨졌으면 아무것도 안 함) */
+export function saveLastRegion(regionId: string): void {
+  const loaded = loadProfile();
+  if (!loaded.exists || !isRegionId(regionId) || loaded.profile.lastRegionId === regionId) {
+    return;
+  }
+  try {
+    window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify({ ...loaded.profile, lastRegionId: regionId }));
+    devLog(`[CHAR] lastRegion=${regionId}`);
+  } catch {
+    // 저장소를 못 쓰면 다음에 /world를 다시 보여 줄 뿐
+  }
 }

@@ -17,7 +17,18 @@ export const TOWN_EVENTS = {
   position: 'town:position',
   /** React → 씬: 카드가 열리면 멈춤(키 입력·키 가로채기 끔) */
   pause: 'town:pause',
+  /** 버스 정류장 앞 (들어올 때 + 화면 위치가 바뀔 때). 말풍선 위치 = 표지판 위 화면 좌표 */
+  busNear: 'town:bus-near',
+  /** 버스 정류장 앞에서 벗어남 */
+  busFar: 'town:bus-far',
+  /** 버스 정류장 앞에서 E/Space → 지역 선택(/world) */
+  bus: 'town:bus',
 } as const;
+
+export interface BusNearPayload {
+  screenX: number;
+  screenY: number;
+}
 
 export interface InteractPayload {
   companyId: string;

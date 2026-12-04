@@ -11,6 +11,7 @@ export const SAMPLE_PROFILE: StoredProfile = {
     includeAiQuestion: false,
     resume: '쇼핑몰 주문 API 개발',
   },
+  lastRegionId: null,
 };
 
 export function storeProfile(profile: StoredProfile = SAMPLE_PROFILE): void {

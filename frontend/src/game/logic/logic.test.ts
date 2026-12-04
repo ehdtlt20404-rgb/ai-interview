@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_SPAWN, MAP_HEIGHT, MAP_WIDTH, SPAWN_BELOW_DOOR, TILE, TILE_SCALE } from '../config/world';
+import { layoutOf } from '../../test/regionLayouts';
+import { MAP_HEIGHT, MAP_WIDTH, SPAWN_BELOW_DOOR, TILE, TILE_SCALE } from '../config/world';
 import { footRectAt } from '../maps/collision';
-import { BUILDINGS } from '../maps/townLayout';
+
+const LAYOUT = layoutOf('pangyo');
+const BUILDINGS = LAYOUT.buildings;
+const DEFAULT_SPAWN = LAYOUT.spawn;
 import { findNearbyDoor } from './doors';
 import { buildingRect, doorOf, type Door, type Rect } from './geometry';
 import { facingFrom, normalizeVelocity, resolveBlockedAxes } from './movement';
@@ -74,7 +78,7 @@ describe('getSpawnPoint', () => {
   it('returnSpawnByCompanyIdAndLegacyTier', () => {
     for (const b of BUILDINGS) {
       const door = doorOf(b);
-      const spawn = getSpawnPoint(b.companyId);
+      const spawn = getSpawnPoint(b.companyId, LAYOUT);
       expect(spawn).toEqual({ x: door.x, y: door.y + SPAWN_BELOW_DOOR, from: b.companyId });
       // 건물 밖, 맵 안
       expect(inside(spawn, buildingRect(b))).toBe(false);
@@ -85,15 +89,17 @@ describe('getSpawnPoint', () => {
     // 예전 주소 ?from={tier}: 그 규모의 첫 건물 앞
     for (const tier of ['STARTUP', 'SME', 'SI', 'MID', 'LARGE'] as const) {
       const first = BUILDINGS.find((b) => b.tier === tier)!;
-      expect(getSpawnPoint(tier)).toEqual(getSpawnPoint(first.companyId));
+      expect(getSpawnPoint(tier, LAYOUT)).toEqual(getSpawnPoint(first.companyId, LAYOUT));
     }
   });
 
   it('spawnsAtDefaultWhenFromInvalid', () => {
     for (const from of [null, undefined, '', 'HUGE', 'sme', 'no-such-company']) {
-      expect(getSpawnPoint(from)).toEqual({ x: DEFAULT_SPAWN.x, y: DEFAULT_SPAWN.y, from: null });
+      expect(getSpawnPoint(from, LAYOUT)).toEqual({ x: DEFAULT_SPAWN.x, y: DEFAULT_SPAWN.y, from: null });
     }
-    expect(DEFAULT_SPAWN.x).toBe(MAP_WIDTH / 2);
+    // 기본 스폰은 광장 분수 아래
+    const plaza = LAYOUT.districts.find((d) => d.kind === 'plaza')!;
+    expect(DEFAULT_SPAWN.x).toBe((plaza.rect.tileX + plaza.rect.widthTiles / 2) * TILE);
   });
 });
 

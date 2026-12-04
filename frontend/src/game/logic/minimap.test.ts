@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { MAP_HEIGHT, MAP_WIDTH, TILE } from '../config/world';
-import { districtByKey } from '../maps/districts';
+import { companiesIn } from '../../test/companies';
+import { layoutOf } from '../../test/regionLayouts';
 import { BLOCK_HOLD_MS, BLOCK_REPEAT_MS, blockingKind, initialBlockState, pressedDirs, stepBlocked } from './blockedFeedback';
 import { districtSummary, minimapHoverAt, minimapToWorld } from './minimap';
 
-const SIZE = { width: 192, height: 132 }; // 96×66 타일 × 2px
+const SIZE = { width: 256, height: 156 }; // 128×78 타일 × 2px
+const LAYOUT = layoutOf('pangyo');
+const block = (label: string) => LAYOUT.districts.find((d) => d.label === label)!;
 
 describe('minimap', () => {
   it('minimapToWorldMapsCorners', () => {
@@ -14,7 +17,7 @@ describe('minimap', () => {
     expect(minimapToWorld(SIZE.width, SIZE.height, SIZE)).toEqual({ x: MAP_WIDTH - 1, y: MAP_HEIGHT - 1 });
     expect(minimapToWorld(SIZE.width / 2, SIZE.height / 2, SIZE)).toEqual({ x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2 });
     // 미니맵 크기가 달라도(좁은 화면 150px) 비율로 같은 자리
-    expect(minimapToWorld(75, 0, { width: 150, height: 103.125 })).toEqual({ x: MAP_WIDTH / 2, y: 0 });
+    expect(minimapToWorld(75, 0, { width: 150, height: 91.40625 })).toEqual({ x: MAP_WIDTH / 2, y: 0 });
     // 밖은 가장자리로
     expect(minimapToWorld(-10, 9999, SIZE)).toEqual({ x: 0, y: MAP_HEIGHT - 1 });
     // 미니맵 1px = 타일 반 칸
@@ -22,17 +25,24 @@ describe('minimap', () => {
   });
 
   it('summarizesDistrictCompaniesByTier', () => {
-    expect(districtSummary(districtByKey('DATA_AI'))).toMatchObject({
-      title: '데이터·AI 지구',
-      field: '데이터·AI',
-      total: 3,
-      countText: '중소 1 · 중견 1 · 대기업 1',
-    });
-    expect(districtSummary(districtByKey('STARTUP_SI')).countText).toBe('스타트업 3 · SI 2');
-    expect(districtSummary(districtByKey('PLAZA'))).toMatchObject({ field: '광장', total: 0, countText: '회사 없음' });
+    // 블록마다: 블록 이름 · 분야 · 규모별 수 (건물 = 그 지역 회사)
+    const companies = companiesIn('pangyo');
+    for (const d of LAYOUT.districts.filter((x) => x.kind === 'company')) {
+      const s = districtSummary(d, LAYOUT.buildings);
+      const ids = LAYOUT.buildings.filter((b) => b.district === d.key).map((b) => b.companyId);
+      expect(s.title).toBe(d.label);
+      expect(s.field).toBe(companies.find((c) => c.id === ids[0])!.domainLabel);
+      expect(s.total).toBe(ids.length);
+      expect(s.countText).toMatch(/^(스타트업|중소|SI|중견|대기업) \d/);
+    }
+    expect(districtSummary(block('게임 1지구'), LAYOUT.buildings).field).toBe('게임');
+    const plaza = LAYOUT.districts.find((d) => d.kind === 'plaza')!;
+    const park = LAYOUT.districts.find((d) => d.kind === 'park')!;
+    expect(districtSummary(plaza, LAYOUT.buildings)).toMatchObject({ field: '광장', total: 0, countText: '회사 없음' });
+    expect(districtSummary(park, LAYOUT.buildings)).toMatchObject({ field: '공원', total: 0 });
     // 대로 위
-    const road = districtByKey('PLAZA').rect;
-    expect(minimapHoverAt((road.tileX - 2) * 2 + 1, (road.tileY + 5) * 2 + 1, SIZE).kind).toBe('road');
+    const road = LAYOUT.roads[0]!;
+    expect(minimapHoverAt((road.tileX + 1) * 2 + 1, (road.tileY + 5) * 2 + 1, SIZE, LAYOUT).kind).toBe('road');
   });
 
   it('firesBlockedFeedbackAfterHoldingIntoWall', () => {

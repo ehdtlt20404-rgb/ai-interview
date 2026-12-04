@@ -14,6 +14,7 @@ import { APOLOGY_TEXT, FAREWELL_TEXT, ROOM_TIMINGS } from '../game/room/roomScri
 import { POLL_SETTINGS } from '../hooks/useInterviewPolling';
 import { INTERVIEW_ID, THREE_QUESTIONS, api, detail, errorResponse } from '../test/fixtures';
 import { mockGames } from '../test/phaserMock';
+import { companyHandlers } from '../test/companies';
 import { SAMPLE_PROFILE, storeProfile } from '../test/profile';
 import { server } from '../test/server';
 
@@ -84,7 +85,9 @@ describe('RoomPage', () => {
   beforeEach(() => {
     Object.assign(ROOM_TIMINGS, { enterTimeoutMs: 0, greetPauseMs: 0, reactMs: 0, evaluatingMemoMs: 60_000 });
     POLL_SETTINGS.intervalMs = 10;
-    storeProfile();
+    // 면접실은 예전처럼 /town?from= 으로 돌아가고, /town이 마지막 지역 마을로 보낸다
+    storeProfile({ ...SAMPLE_PROFILE, lastRegionId: 'pangyo' });
+    server.use(...companyHandlers);
     startRecording();
   });
 
@@ -287,7 +290,7 @@ describe('RoomPage', () => {
     await user.click(screen.getByRole('button', { name: '나가기' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '나가기' }));
 
-    await waitFor(() => expect(location()).toBe('/town?from=SME'));
+    await waitFor(() => expect(location()).toBe('/town/pangyo?from=SME'));
     expect(game.destroy).toHaveBeenCalledWith(true);
     // 면접실 리스너는 전부 해제 (마을 게임만 남음)
     for (const name of ['room:ready', 'room:typing-done', 'room:open-history'] as const) {
@@ -363,7 +366,7 @@ describe('RoomPage', () => {
 
   it('redirectsWhenEntryInvalid', async () => {
     renderApp('/room/new?tier=HUGE');
-    await waitFor(() => expect(location()).toBe('/town'));
+    await waitFor(() => expect(location()).toBe('/town/pangyo'));
     cleanup();
 
     window.localStorage.clear();

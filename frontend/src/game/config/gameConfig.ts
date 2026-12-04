@@ -6,7 +6,15 @@ import { BootScene } from '../scenes/BootScene';
 import { DebugTilesScene } from '../scenes/DebugTilesScene';
 import { TownScene } from '../scenes/TownScene';
 import type { CharacterAppearance } from '../character/CharacterAppearance';
-import { REGISTRY_APPEARANCE, REGISTRY_COMPANIES, REGISTRY_DEBUG_COLLISION, REGISTRY_DEBUG_TILES, REGISTRY_SPAWN_FROM } from './keys';
+import type { TownLayout } from '../maps/townLayout';
+import {
+  REGISTRY_APPEARANCE,
+  REGISTRY_COMPANIES,
+  REGISTRY_DEBUG_COLLISION,
+  REGISTRY_DEBUG_TILES,
+  REGISTRY_LAYOUT,
+  REGISTRY_SPAWN_FROM,
+} from './keys';
 
 export interface TownGameOptions {
   /** ?from= 값 그대로 (검증은 getSpawnPoint가 함) */
@@ -14,6 +22,8 @@ export interface TownGameOptions {
   appearance: CharacterAppearance;
   /** 회사 카탈로그 (불러오지 못했으면 null → 건물은 "준비 중") */
   companies: Company[] | null;
+  /** 지역 마을 레이아웃 (buildRegionLayout) */
+  layout: TownLayout;
   /** 마을 대신 타일 카탈로그 (개발 모드에서만 호출부가 켠다) */
   debugTiles?: boolean;
   /** 충돌 박스 오버레이를 켠 채 시작 (개발 모드에서만 호출부가 켠다) */
@@ -39,6 +49,7 @@ export function createTownGameConfig(parent: HTMLElement, options: TownGameOptio
         game.registry.set(REGISTRY_SPAWN_FROM, options.spawnFrom);
         game.registry.set(REGISTRY_APPEARANCE, options.appearance);
         game.registry.set(REGISTRY_COMPANIES, options.companies);
+        game.registry.set(REGISTRY_LAYOUT, options.layout);
         game.registry.set(REGISTRY_DEBUG_TILES, options.debugTiles ?? false);
         game.registry.set(REGISTRY_DEBUG_COLLISION, options.debugCollision ?? false);
       },
