@@ -13,7 +13,8 @@ import {
   validateName,
   type CharacterAppearance,
 } from './CharacterAppearance';
-import { ANIM, DIRECTIONS, FRAME, FRAME_COUNT, SHEET_H, SHEET_W, frameOrigin, textureKeyOf } from './frames';
+import { outlinePixels } from './drawCharacter';
+import { ANIM, DIRECTIONS, FRAME, FRAME_COUNT, FRAME_H, FRAME_W, SHEET_H, SHEET_W, frameOrigin, textureKeyOf } from './frames';
 import { INTERVIEWER_PRESETS } from './interviewerPresets';
 
 describe('CharacterAppearance', () => {
@@ -102,8 +103,8 @@ describe('frames', () => {
     expect(new Set(indices).size).toBe(FRAME_COUNT);
     for (const i of indices) {
       const o = frameOrigin(i);
-      expect(o.x + 32).toBeLessThanOrEqual(SHEET_W);
-      expect(o.y + 48).toBeLessThanOrEqual(SHEET_H);
+      expect(o.x + FRAME_W).toBeLessThanOrEqual(SHEET_W);
+      expect(o.y + FRAME_H).toBeLessThanOrEqual(SHEET_H);
     }
     expect([ANIM.walk('left'), ANIM.idle('up'), ANIM.sitFront, ANIM.sitBack, ANIM.nod, ANIM.tilt]).toEqual([
       'walk-left',
@@ -113,6 +114,23 @@ describe('frames', () => {
       'react-nod',
       'react-tilt',
     ]);
+  });
+});
+
+describe('pixel outline', () => {
+  it('outlinesOpaquePixelsWithoutCrossingFrameEdge', () => {
+    // 4×3 이미지, 영역은 왼쪽 3×3. (1,1)만 불투명
+    const w = 4;
+    const data = new Uint8ClampedArray(w * 3 * 4);
+    const set = (x: number, y: number) => (data[(y * w + x) * 4 + 3] = 255);
+    set(1, 1);
+    set(3, 1); // 영역 밖 픽셀은 영향 없음
+    outlinePixels(data, w, { x: 0, y: 0, w: 3, h: 3 }, 0x1f2937);
+    const alpha = (x: number, y: number) => data[(y * w + x) * 4 + 3];
+    // 상하좌우 4칸만 외곽선, 대각선은 그대로
+    expect([alpha(1, 0), alpha(0, 1), alpha(2, 1), alpha(1, 2)]).toEqual([255, 255, 255, 255]);
+    expect([alpha(0, 0), alpha(2, 2)]).toEqual([0, 0]);
+    expect(Array.from(data.slice((0 * w + 1) * 4, (0 * w + 1) * 4 + 3))).toEqual([0x1f, 0x29, 0x37]);
   });
 });
 

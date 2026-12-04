@@ -22,6 +22,8 @@ function TownGame({ appearance }: { appearance: CharacterAppearance }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const from = params.get('from');
+  // 개발 모드에서만: /town?debugTiles=1 → 타일 카탈로그
+  const debugTiles = import.meta.env.DEV && params.get('debugTiles') === '1';
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -29,7 +31,7 @@ function TownGame({ appearance }: { appearance: CharacterAppearance }) {
     if (!container) {
       return undefined;
     }
-    const game = new Phaser.Game(createTownGameConfig(container, from, appearance));
+    const game = new Phaser.Game(createTownGameConfig(container, from, appearance, debugTiles));
     const onEnter = ({ tier }: EnterBuildingPayload) => {
       navigate(`/room/new?tier=${encodeURIComponent(tier)}`);
     };
@@ -39,7 +41,7 @@ function TownGame({ appearance }: { appearance: CharacterAppearance }) {
       EventBus.off(TOWN_EVENTS.enterBuilding, onEnter);
       game.destroy(true);
     };
-  }, [from, navigate, appearance]);
+  }, [from, navigate, appearance, debugTiles]);
 
   return (
     <main className={styles.page}>

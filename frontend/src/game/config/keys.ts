@@ -4,10 +4,5 @@ export const REGISTRY_SPAWN_FROM = 'spawnFrom';
 export const REGISTRY_APPEARANCE = 'appearance';
 /** 캐릭터 미리보기 모드 (PreviewMode) */
 export const REGISTRY_PREVIEW_MODE = 'previewMode';
-
-/** 생성 텍스처 키 */
-export const TEXTURES = {
-  grass: 'grass',
-  road: 'road',
-  building: (tier: string) => `building-${tier}`,
-} as const;
+/** 개발용 타일 카탈로그 보기 (true면 마을 대신 DebugTilesScene) */
+export const REGISTRY_DEBUG_TILES = 'debugTiles';

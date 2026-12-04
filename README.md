@@ -323,19 +323,24 @@ frontend/src/
 | 네트워크 오류, 백엔드 다운 | 입력 내용 유지 + 토스트 + "다시 시도" |
 
 ### 마을 (/town, Phaser 4.2.1)
-- 40×30 타일(32px) 맵을 960×640 화면으로, 카메라가 플레이어를 따라가고 맵 경계에서 멈춘다. 방향키·WASD 160px/s(대각선 정규화)
-- 건물 5개: 아래(스폰 근처) 스타트업·중소기업·SI/SM → 위 중견기업 → 맨 위 대기업. 문 칸은 충돌에서 빠져 있다
+- Kenney RPG Urban Pack 16px 타일 ×3(화면 48px, `pixelArt`·`roundPixels`). 40×30 타일(1920×1440) 맵을 960×640 화면으로, 카메라가 플레이어를 따라가고(lerp 0.1) 맵 경계에서 멈춘다. 방향키·WASD 160px/s(대각선 정규화)
+- 구성: 2차선 차도 격자(가로 2·세로 2, 점선 차선, 교차로 횡단보도) + 도로 쪽 경계석이 있는 인도, 주차된 차 7대, 하단 중앙 스폰 광장(분수·벤치 4·가로등 4·"취업 마을" 표지판), 공원(나무·덤불·꽃), 외곽 나무 울타리
+- 건물 5개: 가운데 줄 스타트업(4×4)·중소기업(5×4)·SI/SM(5×5) → 왼쪽 위 중견기업(6×6) → 맨 위 가운데 대기업(8×8, 앞 광장). 지붕 + 벽돌 외벽 + 창문 + 문, 입구 위 간판에 회사명
+- 맵은 Tiled 없이 코드로: `game/maps/townLayout.ts`(도로·건물·소품·NPC 경로) → `composeTown`(순수 함수) → `buildTownTilemap`이 레이어 5장(ground·deco·objects·detail·above) 생성. 충돌은 objects 레이어에 인덱스 목록으로(문 타일 제외)
+- 깊이: 플레이어·NPC는 y값. 나무 윗부분·건물 지붕 맨 윗줄은 above 레이어라 뒤로 지나가면 가려진다
+- NPC 5명(팩 캐릭터): 인도 위 웨이포인트를 무작위로 걷고, 플레이어와 부딪히지 않고 통과한다
+- 타일 인덱스는 `game/maps/urbanTiles.ts`에 이름 상수로. 개발 모드에서 `/town?debugTiles=1`이면 타일시트 전체를 번호와 함께 보여 준다
 - 문 중심 40px 안에서 말풍선 "[E] 들어가기 · {회사명}" → E/Space로 면접실 `/room/new?tier={tier}` (빠른 모드 `/`와 `/?tier=` 프리필은 그대로)
 - 결과 화면 "마을로 돌아가기" → `/town?from={tier}` → 그 건물 문 48px 아래에서 시작
-- 이미지 에셋 없음: BootScene이 Graphics로 텍스처 생성. phaser는 /town 지연 로딩 청크에만 들어간다
-- 개발 모드 콘솔: `[TOWN] spawn from= x= y=`, `[TOWN] near tier= dist=`, `[TOWN] enter tier=`
+- 에셋: `frontend/public/assets/kenney-rpg-urban/` (License.txt 포함). phaser는 지연 로딩 청크에만 들어간다
+- 개발 모드 콘솔: `[ASSET] load key= ok=`, `[TOWN] tilemap layers= collideTiles= size=`, `[TOWN] npc spawned= count=`, `[TOWN] spawn from= x= y=`, `[TOWN] near tier= dist=`, `[TOWN] enter tier=`
 
 ### 내 캐릭터 (/character)
 - [외형] 탭: 이름(1~10자, 머리 위 이름표), 피부색 4 / 헤어 4(짧은머리·단발·긴머리·까까머리) / 헤어색 6 / 옷색 8 / 소품 4(없음·안경·넥타이·후드), 랜덤. 왼쪽 미리보기는 Phaser 작은 인스턴스(200×240)로 회전·걷기·앉기(앞/뒤)
 - [이력서] 탭: 빠른 모드와 같은 `ApplicantFields` (경력·기술 스택·직무·면접관 말투·질문 수·AI 활용 질문·이력 요약). 회사 규모·회사명은 건물이 정함
 - 저장: localStorage `ai-interview.profile.v1` = { appearance, applicant }. 백엔드와 같은 제한으로 검증, 깨진 값은 항목별 기본값
 - /town은 저장된 프로필이 없으면 /character로. 건물에 들어가면 면접실에서 회사 규모 + 저장된 이력서로 면접을 만든다
-- 캐릭터 프레임(32×48, 높이 40px·머리 24px): 4방향 × (idle 1 + walk 4) + sit-front + sit-back + 반응(nod, tilt) = 24. 텍스처 키 `char-{hash}` (같은 외형은 재사용)
+- 캐릭터 프레임(16×20 도트 + 1px 외곽선 #1F2937, 마을 ×3·면접실 ×4·미리보기 ×7 nearest 확대): 4방향 × (idle 1 + walk 4) + sit-front + sit-back + 반응(nod, tilt) = 24. 텍스처 키 `char-{hash}` (같은 외형은 재사용)
 - 애니메이션(스프라이트 로컬): `walk-{dir}`(8fps), `idle-{dir}`, `sit-front`, `sit-back`, `react-nod`, `react-tilt`
 - 면접관 프리셋(`interviewerPresets.ts`): 박대표(스타트업)·김팀장(중소)·이부장(SI)·최실장(중견)·정상무(대기업)
 - 면접관 패널(`interviewerPanels.ts`, 5-2용): 스타트업·중소·SI 2명, 중견 3명, 대기업 4명. 역할 TECH / MANAGER / LEAD_EXEC / HR
@@ -355,6 +360,10 @@ frontend/src/
 - [나가기]: 확인 모달 → `/town?from={tier}` (면접은 IN_PROGRESS로 이력에 남음)
 - 상태는 React가 갖고 Phaser는 이벤트(`room:say/think/react/player-say/skip-typing` → 씬, `room:ready/typing-done/open-history` → React)로 보여 주기만 한다. API 호출은 React에서만
 - 개발 모드 콘솔: `[ROOM] state from= to= event=`, `[ROOM] assign qid= category= speaker= reason=`, `[ROOM] react speaker= kind= level=`, `[ROOM] restore id= status= answered= total=`
+
+## 에셋 출처
+
+- Assets: Kenney RPG Urban Pack (CC0) — kenney.nl
 
 ## 개발 기록
 단계별 작업 내용과 문제·해결은 [docs/dev-log.md](docs/dev-log.md) 참고.

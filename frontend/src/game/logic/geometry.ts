@@ -23,10 +23,15 @@ export function buildingRect(b: BuildingConfig): Rect {
   return { x: b.tileX * TILE, y: b.tileY * TILE, width: b.widthTiles * TILE, height: b.heightTiles * TILE };
 }
 
-/** 문 사각형(px): 건물 맨 아래 줄, 가로 가운데에 1타일 크기 */
+/** 문 타일 좌표: 맨 아랫줄, 가로 가운데 (짝수 폭이면 가운데 오른쪽 칸 — 타일맵 칸에 맞춘다) */
+export function doorTile(b: BuildingConfig): { tileX: number; tileY: number } {
+  return { tileX: b.tileX + Math.floor(b.widthTiles / 2), tileY: b.tileY + b.heightTiles - 1 };
+}
+
+/** 문 사각형(px): 문 타일 1칸 */
 export function doorRect(b: BuildingConfig): Rect {
-  const rect = buildingRect(b);
-  return { x: rect.x + rect.width / 2 - TILE / 2, y: rect.y + rect.height - TILE, width: TILE, height: TILE };
+  const t = doorTile(b);
+  return { x: t.tileX * TILE, y: t.tileY * TILE, width: TILE, height: TILE };
 }
 
 /** 문 중심점 (진입 반경 기준) */

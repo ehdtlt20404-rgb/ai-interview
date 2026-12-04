@@ -3,7 +3,8 @@ export const ROOM_WIDTH = 960;
 export const ROOM_HEIGHT = 640;
 /** 상단 40%는 벽 */
 export const WALL_HEIGHT = Math.round(ROOM_HEIGHT * 0.4); // 256
-export const CHARACTER_SCALE = 2;
+/** 16×20 캐릭터 → 64×80 */
+export const CHARACTER_SCALE = 4;
 /** 면접관 1명당 책상 폭 */
 export const DESK_PER_PERSON = 150;
 /** 면접관은 벽-바닥 경계보다 아래에 앉힌다: 머리 위로 8줄 말풍선이 들어갈 자리 */

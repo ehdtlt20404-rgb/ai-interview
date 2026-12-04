@@ -1,87 +1,36 @@
 import * as Phaser from 'phaser';
 
-import { BUILDINGS } from '../config/buildings';
-import { TEXTURES } from '../config/keys';
-import { TILE } from '../config/world';
-import { shade } from '../logic/color';
-import { buildingRect, doorRect } from '../logic/geometry';
+import { devLog } from '../../lib/devLog';
+import { REGISTRY_DEBUG_TILES } from '../config/keys';
+import { URBAN_SHEET } from '../maps/urbanTiles';
 
-/** 외부 이미지 없이 Graphics로 마을 텍스처를 만든다 (캐릭터는 buildCharacterTextures, 스프라이트 교체는 6단계) */
+/** Kenney RPG Urban Pack 타일시트를 불러온 뒤 마을(또는 개발용 타일 목록)로 */
 export class BootScene extends Phaser.Scene {
   constructor() {
     super('BootScene');
   }
 
+  preload(): void {
+    const url = `${import.meta.env.BASE_URL}${URBAN_SHEET.path}`;
+    this.load.on(Phaser.Loader.Events.FILE_COMPLETE, (key: string) => devLog(`[ASSET] load key=${key} ok=true`));
+    this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, (file: Phaser.Loader.File) =>
+      devLog(`[ASSET] load key=${file.key} ok=false`),
+    );
+    // 같은 이미지를 타일셋용(image)과 NPC 프레임용(16×16 spritesheet)으로
+    this.load.image(URBAN_SHEET.imageKey, url);
+    this.load.spritesheet(URBAN_SHEET.sheetKey, url, {
+      frameWidth: URBAN_SHEET.tileSize,
+      frameHeight: URBAN_SHEET.tileSize,
+    });
+  }
+
   create(): void {
-    this.makeGrass();
-    this.makeRoad();
-    for (const b of BUILDINGS) {
-      this.makeBuilding(b.tier, b.color, buildingRect(b), doorRect(b));
+    if (!this.textures.exists(URBAN_SHEET.imageKey)) {
+      this.add
+        .text(16, 16, '마을 이미지를 불러오지 못했습니다. 새로고침해 주세요.', { fontSize: '16px', color: '#ffffff' })
+        .setScrollFactor(0);
+      return;
     }
-    this.scene.start('TownScene');
-  }
-
-  private bake(key: string, width: number, height: number, draw: (g: Phaser.GameObjects.Graphics) => void): void {
-    const g = this.add.graphics();
-    draw(g);
-    g.generateTexture(key, width, height);
-    g.destroy();
-  }
-
-  private makeGrass(): void {
-    this.bake(TEXTURES.grass, TILE, TILE, (g) => {
-      g.fillStyle(0x7cb36b).fillRect(0, 0, TILE, TILE);
-      g.fillStyle(0x6fa65e);
-      for (const [x, y] of [
-        [5, 7],
-        [20, 4],
-        [12, 22],
-        [26, 18],
-        [8, 28],
-      ] as const) {
-        g.fillRect(x, y, 2, 3);
-      }
-    });
-  }
-
-  private makeRoad(): void {
-    this.bake(TEXTURES.road, TILE, TILE, (g) => {
-      g.fillStyle(0xd9c49b).fillRect(0, 0, TILE, TILE);
-      g.fillStyle(0xcbb58a).fillRect(4, 6, 3, 2).fillRect(20, 18, 4, 2).fillRect(12, 27, 2, 2);
-    });
-  }
-
-  private makeBuilding(
-    tier: string,
-    color: number,
-    rect: { x: number; y: number; width: number; height: number },
-    door: { x: number; y: number; width: number; height: number },
-  ): void {
-    const { width: w, height: h } = rect;
-    const roofH = Math.min(TILE, Math.round(h / 3));
-    const dx = door.x - rect.x;
-    const dy = door.y - rect.y;
-    this.bake(TEXTURES.building(tier), w, h, (g) => {
-      // 본체
-      g.fillStyle(color).fillRect(0, 0, w, h);
-      // 지붕
-      g.fillStyle(shade(color, 0.7)).fillRect(0, 0, w, roofH);
-      g.fillStyle(shade(color, 0.55)).fillRect(0, roofH - 3, w, 3);
-      // 창문 (문 칸 제외)
-      g.fillStyle(0xe8f1ff);
-      for (let x = 8; x + 12 <= w - 4; x += 24) {
-        for (let y = roofH + 8; y + 10 <= h - 6; y += 20) {
-          const overlapsDoor = x + 12 > dx - 2 && x < dx + door.width + 2 && y + 10 > dy - 2;
-          if (!overlapsDoor) {
-            g.fillRect(x, y, 12, 10);
-          }
-        }
-      }
-      // 문
-      g.fillStyle(0x5b3a1e).fillRect(dx + 4, dy + 2, door.width - 8, door.height - 2);
-      g.fillStyle(0xf5d06f).fillRect(dx + door.width - 11, dy + door.height / 2, 3, 3);
-      // 외곽선
-      g.lineStyle(2, shade(color, 0.45)).strokeRect(1, 1, w - 2, h - 2);
-    });
+    this.scene.start(this.registry.get(REGISTRY_DEBUG_TILES) === true ? 'DebugTilesScene' : 'TownScene');
   }
 }

@@ -9,7 +9,7 @@ import {
   buildCharacterTextures,
   createNameLabel,
 } from '../character/buildCharacterTextures';
-import { ANIM, FRAME, FRAME_H } from '../character/frames';
+import { ANIM, FRAME, FRAME_H, HEAD_TOP_Y, SIT_DY } from '../character/frames';
 import { ROLE_LABEL, type PanelMember } from '../character/interviewerPanels';
 import { shade } from '../logic/color';
 import { PLAYER_SPEAKER_ID, roomBus, type RoomEventMap } from './roomEvents';
@@ -328,9 +328,9 @@ export class RoomScene extends Phaser.Scene {
       .setDepth(7);
   }
 
-  /** 머리 꼭대기 y (프레임 48px 중 머리 꼭대기 4px, 앉으면 2px 아래) */
+  /** 머리 꼭대기 y (앉은 자세 기준) */
   private headTop(seat: Seat): number {
-    return seat.baseY - (FRAME_H / 2 - 4 - 2) * CHARACTER_SCALE;
+    return seat.baseY - (FRAME_H / 2 - HEAD_TOP_Y - SIT_DY) * CHARACTER_SCALE;
   }
 
   // ===== 이벤트 =====

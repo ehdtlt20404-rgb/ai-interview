@@ -521,3 +521,24 @@
   - Toast에 `placement="top"` 옵션 추가 (기본값은 그대로 아래)
   - 실제 브라우저(가짜 API) 확인: 생성 → URL 교체, 기술 질문 실무 배정, 꼬리질문 같은 사람, 타이핑 중 입력 막힘·Enter 스킵, L4 끄덕임·L0 갸웃·꼬리질문 idle, LLM 에러 토스트 + 사과 말풍선 후 재답변, 새로고침 복구, 대화기록, 나가기 → /town?from=, 캔버스 1개
 
+## STEP 5-1c - 마을 비주얼 개편 (Kenney RPG Urban Pack) (2026-12-04)
+- 한 일:
+  - 에셋 확인: `public/assets/kenney-rpg-urban/` — `Tilemap/tilemap.png`(458×305, 16px, 간격 1px), `Tilemap/tilemap_packed.png`(432×288, 간격 0 → 27×18 = 486칸), `Tiles/tile_0000~0485.png`(16×16 낱장), Preview·Sample, License.txt(CC0). 간격 없는 packed 사용
+  - 타일 카탈로그 `game/maps/urbanTiles.ts`: 타일시트를 번호 격자로 렌더링해 직접 보고 이름 상수로 정리(인도 9조각·잔디·광장·차도 차선·횡단보도·물·지붕·벽돌 외벽 4종·문·창문·차양·나무·가로등·벤치·차·울타리·사람 6명). 개발용 `/town?debugTiles=1`(DebugTilesScene)
+  - `townLayout.ts`: 도로 격자·건물·공원·광장·주차장·분수·소품 87개·NPC 경로 5개 스펙 + `composeTown`(순수 함수, 레이어 5장 + 충돌 인덱스). 인도 경계석은 이웃 도로 방향으로 자동 선택
+  - `buildTownTilemap`: 레이어 ×3, objects는 `setCollision(인덱스 목록)`(문 제외). above(지붕 맨 윗줄·나무 윗부분)는 캐릭터 위
+  - 건물: 지붕 9조각 + 외벽(위·가운데·층 띠·아래) + 창문(detail) + 문, 입구 위 회사명 간판(Phaser Text 12px)
+  - 문 좌표: 짝수 폭 건물의 문이 반 칸 어긋나지 않게 `doorRect`를 타일 칸(가운데 오른쪽)에 맞춤. `findNearbyDoor`·이동·스폰 로직은 그대로
+  - 캐릭터: 16×20 논리 픽셀로 다시 그림(캔버스 텍스처 + 프레임별 1px 외곽선 `outlinePixels`). 외형 옵션·애니메이션 키 그대로, 마을 ×3·면접실 ×4·미리보기 ×7
+  - NPC: 팩 캐릭터 5명이 인도 경로에서 무작위 웨이포인트로 걷기(물리 없음, 깊이 = y)
+  - 테스트: layoutBuildingsDoNotOverlap, everyDoorIsReachableFromSpawn(BFS), spawnTileIsWalkable, everyTierHasBuildingAndDoor, npcWaypointsAreOnSidewalk + NPC 다음 지점, 화면당 소품 8개 이상, 충돌 목록, 외곽선
+- 문제/발견:
+  - 팩 캐릭터의 4번째 열도 왼쪽을 봄 → 오른쪽은 옆모습을 좌우 반전
+  - 사용자 dev 서버가 파일을 쓰는 중간 상태를 캐시해 export 없음 예외 (이전과 같은 현상, 코드 문제 아님)
+  - 16px 해상도에서 안경이 렌즈 안까지 검게 칠해져 선글라스처럼 보임
+  - 세로 울타리 조각(385)은 양쪽 가장자리에 얇은 기둥만 있는 그림이라 좌우 끝은 얇은 난간처럼 보임
+- 해결:
+  - 파일 touch로 재변환
+  - 안경알을 밝은 색으로 채우고 테는 윗선만
+  - 실제 브라우저 확인: 5개 건물 모두 문 앞 E → /room/new?tier=, 가로등·분수 충돌, 대기업 지붕 뒤로 지나가면 하반신 가림, NPC 5명 인도 걷기, 면접실·캐릭터 미리보기 새 해상도 정상
+

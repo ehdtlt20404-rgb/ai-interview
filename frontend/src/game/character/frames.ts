@@ -1,9 +1,18 @@
 import { fnv1a } from '../../lib/hash';
 import type { CharacterAppearance } from './CharacterAppearance';
 
-/** 스프라이트시트 한 칸 (캐릭터 높이 40px + 위쪽 여유·그림자) */
-export const FRAME_W = 32;
-export const FRAME_H = 48;
+/**
+ * 스프라이트시트 한 칸: 16×20 논리 픽셀(외곽선 포함). 화면에서는 정수 배율(마을 ×3, 면접실 ×4)로 확대한다.
+ * Kenney 16px 타일과 같은 도트 밀도.
+ */
+export const FRAME_W = 16;
+export const FRAME_H = 20;
+/** 머리 꼭대기 y (프레임 안) */
+export const HEAD_TOP_Y = 1;
+/** 앉으면 몸이 내려가는 픽셀 */
+export const SIT_DY = 1;
+/** 외곽선 색 */
+export const OUTLINE_COLOR = 0x1f2937;
 export const SHEET_COLUMNS = 8;
 
 export const DIRECTIONS = ['down', 'left', 'right', 'up'] as const;
@@ -42,8 +51,8 @@ export const ANIM = {
   tilt: 'react-tilt',
 } as const;
 
-/** 걷기 프레임별 몸 bob(px, 아래로 +) */
-export const WALK_BOB = [1, 0, 1, 0] as const;
+/** 걷기 프레임별 몸 bob(논리 px, 아래로 +) */
+export const WALK_BOB = [0, 1, 0, 1] as const;
 
 /**
  * 외형 → 텍스처 키 `char-{hash}`. 이름은 텍스처에 그리지 않으므로(이름표는 Text) 키에 넣지 않는다.

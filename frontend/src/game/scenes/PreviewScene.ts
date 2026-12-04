@@ -15,7 +15,8 @@ export type PreviewMode = (typeof PREVIEW_MODES)[number];
 
 export const PREVIEW_WIDTH = 200;
 export const PREVIEW_HEIGHT = 240;
-const SCALE = 3;
+/** 16×20 캐릭터 → 112×140 */
+const SCALE = 7;
 const CX = PREVIEW_WIDTH / 2;
 const CY = 136;
 /** 회전 순서 (시계 방향으로 보이게) */
