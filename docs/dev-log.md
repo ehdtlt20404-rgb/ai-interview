@@ -119,3 +119,11 @@
   - AnthropicLlmClient의 오류 로그를 DEBUG로 낮추고, 원인은 `[ERR]` 1줄이 담당 (`[LLM] ... ok=false` 줄은 유지)
   - README의 Windows 예시는 `curl.exe ... --data-binary "@docs/samples/xxx.json"` 형식으로 작성
   - STEP 4의 "dummy 호출 시 500 + ERROR 스택" 문제 해소 확인
+
+## STEP 8 - 실제 API 테스트 준비 (2026-12-04)
+- 한 일:
+  - `docs/test-results.md` 템플릿 작성 (정상 흐름 / 점수 일관성 5회 / 엉터리 답변 / 인젝션 3회 / 꼬리질문 / 비용 / 발견한 문제). 값은 비워 둠
+- 문제/발견:
+  - 실제 API 호출은 사용자가 직접 진행 (비용 발생). 코드 변경 없음
+- 해결:
+  - 결과는 사용자가 템플릿에 기록 → 발견한 문제는 이후 STEP에서 처리
