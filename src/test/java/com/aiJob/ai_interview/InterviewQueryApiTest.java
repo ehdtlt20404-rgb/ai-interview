@@ -421,6 +421,30 @@ class InterviewQueryApiTest {
         getJson("/api/interviews?domain=COBOL").andExpect(status().isBadRequest());
         getJson("/api/interviews/" + chip)
                 .andExpect(jsonPath("$.context.companyId").value("embedded-sme"))
-                .andExpect(jsonPath("$.context.domain").value("EMBEDDED"));
+                .andExpect(jsonPath("$.context.domain").value("EMBEDDED"))
+                .andExpect(jsonPath("$.context.regionId").value("guro"));
+    }
+
+    @Test
+    void historyFiltersByRegion() throws Exception {
+        String chip = saveWithCompany("embedded-sme", hoursAgo(3)); // 구로
+        String data = saveWithCompany("data-ai-sme", hoursAgo(2)); // 판교
+        String fresh = saveWithCompany("giheung-embedded-large-1", hoursAgo(1)); // 기흥 (새 회사)
+        saveWithCompany(null, hoursAgo(4)); // 빠른 모드
+
+        getJson("/api/interviews?region=guro")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(chip))
+                .andExpect(jsonPath("$.content[0].regionId").value("guro"));
+        getJson("/api/interviews?region=pangyo")
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(data));
+        getJson("/api/interviews?region=giheung&domain=EMBEDDED")
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(fresh));
+        getJson("/api/interviews?region=giheung&domain=GAME").andExpect(jsonPath("$.totalElements").value(0));
+        getJson("/api/interviews?region=busan").andExpect(jsonPath("$.totalElements").value(0));
+        getJson("/api/interviews?region=atlantis").andExpect(status().isBadRequest());
     }
 }

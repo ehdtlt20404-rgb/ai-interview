@@ -4,6 +4,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.is;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -24,10 +27,11 @@ class CompanyApiTest {
     void listReturnsAllCompaniesWithCardFields() throws Exception {
         mockMvc.perform(get("/api/companies"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(26))
-                .andExpect(jsonPath("$[0].id").value("web-backend-sme"))
+                .andExpect(jsonPath("$.length()").value(168))
+                .andExpect(jsonPath("$[0].id").value("pangyo-web-backend-startup-1"))
+                .andExpect(jsonPath("$[0].regionId").value("pangyo"))
                 .andExpect(jsonPath("$[0].domainLabel").value("웹 백엔드"))
-                .andExpect(jsonPath("$[0].tierLabel").value("중소기업"))
+                .andExpect(jsonPath("$[0].tierLabel").value("스타트업"))
                 .andExpect(jsonPath("$[0].requiredSkills.length()").value(4))
                 .andExpect(jsonPath("$[0].requirements").isArray())
                 .andExpect(jsonPath("$[0].preferred").isArray())
@@ -37,8 +41,8 @@ class CompanyApiTest {
     @Test
     void listFiltersByDomainAndTier() throws Exception {
         mockMvc.perform(get("/api/companies?domain=EMBEDDED"))
-                .andExpect(jsonPath("$.length()").value(3));
-        mockMvc.perform(get("/api/companies?domain=DATA_AI&tier=LARGE"))
+                .andExpect(jsonPath("$.length()").value(25));
+        mockMvc.perform(get("/api/companies?region=pangyo&domain=DATA_AI&tier=LARGE"))
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].name").value("누리AI"));
         mockMvc.perform(get("/api/companies?domain=COBOL"))
@@ -47,11 +51,55 @@ class CompanyApiTest {
     }
 
     @Test
+    void companiesFilterByRegion() throws Exception {
+        mockMvc.perform(get("/api/companies?region=giheung"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(22))
+                .andExpect(jsonPath("$[*].regionId", everyItem(is("giheung"))));
+        mockMvc.perform(get("/api/companies?region=giheung&domain=EMBEDDED"))
+                .andExpect(jsonPath("$.length()").value(11));
+        mockMvc.perform(get("/api/companies?region=gangnam&tier=STARTUP"))
+                .andExpect(jsonPath("$.length()").value(9));
+        mockMvc.perform(get("/api/companies?region=atlantis"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+    }
+
+    @Test
+    void regionsEndpointReturnsCountsByTierAndDomain() throws Exception {
+        mockMvc.perform(get("/api/regions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(7))
+                .andExpect(jsonPath("$[0].id").value("pangyo"))
+                .andExpect(jsonPath("$[0].name").value("판교"))
+                .andExpect(jsonPath("$[0].companyCount").value(28))
+                .andExpect(jsonPath("$[0].specialty[0]").value("GAME"))
+                .andExpect(jsonPath("$[0].specialtyLabels[0]").value("게임"))
+                .andExpect(jsonPath("$[0].pin.x").isNumber())
+                .andExpect(jsonPath("$[0].mapSeed").isNumber())
+                // 규모 5개 (0 포함, 작은 회사부터), 합 = 회사 수
+                .andExpect(jsonPath("$[0].tierCounts.length()").value(5))
+                .andExpect(jsonPath("$[0].tierCounts[0].tier").value("STARTUP"))
+                .andExpect(jsonPath("$[0].tierCounts[0].count").value(5))
+                .andExpect(jsonPath("$[0].tierCounts[1].count").value(9))
+                .andExpect(jsonPath("$[0].tierCounts[4].tier").value("LARGE"))
+                .andExpect(jsonPath("$[0].tierCounts[4].count").value(6))
+                // 분야는 많은 순
+                .andExpect(jsonPath("$[0].domainCounts[0].domain").value("GAME"))
+                .andExpect(jsonPath("$[0].domainCounts[0].label").value("게임"))
+                .andExpect(jsonPath("$[0].domainCounts[0].count").value(9))
+                .andExpect(jsonPath("$[4].id").value("giheung"))
+                .andExpect(jsonPath("$[4].domainCounts[0].domain").value("EMBEDDED"))
+                .andExpect(jsonPath("$[4].domainCounts[0].count").value(11));
+    }
+
+    @Test
     void getCompanyReturns404WhenMissing() throws Exception {
         mockMvc.perform(get("/api/companies/embedded-sme"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("칩앤보드"))
-                .andExpect(jsonPath("$.domain").value("EMBEDDED"));
+                .andExpect(jsonPath("$.domain").value("EMBEDDED"))
+                .andExpect(jsonPath("$.regionId").value("guro"));
         mockMvc.perform(get("/api/companies/no-such-company"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMPANY_NOT_FOUND"));

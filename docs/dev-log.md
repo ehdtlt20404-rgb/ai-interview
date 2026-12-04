@@ -702,3 +702,14 @@
   - 음절을 아무거나 붙이면 "해물모바일", "무리소프트"처럼 뜻이 생김 → 음절 풀을 앞·뒤로 나누고 금지 어간 목록
   - 차단 목록 접두 일치를 너무 넓게 잡으면 기존 "스마트누리"가 "스마일게이트"에 걸림 → 이름이 차단어를 품거나, 새로 만든 어간이 차단어 안에 있을 때만 차단
 - 확인: 이 커밋은 데이터만 추가(백엔드는 아직 IT.json). gradle test 통과, bootRun 기동
+### 2. 백엔드 지역·필터
+- 한 일:
+  - `CompanyCatalog`: regions.json → 지역마다 `IT/{id}.json`을 읽어 메모리에. 검증 추가: 지역 id 형식·중복, 회사의 지역 존재, 지역별 회사 수 = companyCount, 회사 이름 중복, 실존 기업명(blocked-names.json 부분 일치) — 하나라도 어기면 기동 실패. `[CATALOG] regions=7 companies=168 blocked=0`
+  - `Company`·`CompanyResponse`에 regionId, 새 `Region` 레코드
+  - `GET /api/regions`: 지역 정보 + companyCount + tierCounts(5개 규모, 0 포함) + domainCounts(많은 순)
+  - `GET /api/companies?region=`: 지역 필터 (없는 지역은 INVALID_INPUT 400)
+  - 이력 `GET /api/interviews?region=`: 그 지역 회사로 본 면접만, 목록·상세에 regionId (domain과 같이 쓰면 교집합)
+  - 예전 `companies/IT.json` 삭제 (원본은 scripts/legacy-companies.json)
+  - 테스트: catalogLoadsSevenRegionsAnd168Companies, noRealCompanyNameInCatalog, companyNamesUnique, legacyCompanyIdsPreserved, regionsEndpointReturnsCountsByTierAndDomain, companiesFilterByRegion (+ catalogRejectsBadRegionData, historyFiltersByRegion)
+- 문제/발견: 내 bootRun이 8080·H2 파일 잠금으로 실패 — 이미 떠 있는 서버(사용자 것)가 쥐고 있음. 건드리지 않고 8091 + 스크래치 DB로 기동 확인
+- 확인: gradle test 통과, bootRun 기동(8091), /api/regions 7곳 회사 수 표와 일치

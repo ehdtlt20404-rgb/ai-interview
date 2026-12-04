@@ -3,15 +3,22 @@ package com.aiJob.ai_interview.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
 
 import com.aiJob.ai_interview.dto.CompanyDomain;
 import com.aiJob.ai_interview.dto.CompanyTier;
 import com.aiJob.ai_interview.exception.CompanyNotFoundException;
+
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 class CompanyCatalogTest {
 
@@ -22,21 +29,123 @@ class CompanyCatalogTest {
                 List.of("C#", "Unity", "자료구조"), List.of("요건1", "요건2", "요건3"), List.of("우대1", "우대2"), "소개");
     }
 
+    /** 예전 companies/IT.json의 26곳 (기존 면접 기록이 이 id를 들고 있다) */
+    private static final List<String> LEGACY_IDS = List.of(
+            "web-backend-sme", "web-backend-mid", "web-backend-large",
+            "web-frontend-sme", "web-frontend-mid", "web-frontend-large",
+            "data-ai-sme", "data-ai-mid", "data-ai-large",
+            "embedded-sme", "embedded-mid", "embedded-large",
+            "game-sme", "game-mid", "game-large",
+            "mobile-sme", "mobile-mid", "mobile-large",
+            "infra-sme", "infra-mid", "infra-large",
+            "startup-launchpad", "startup-prompthouse", "startup-sproutapp",
+            "si-nuri", "si-hangyeol");
+
+    private static Region region(String id, int count) {
+        return new Region(id, "지역" + id, "설명", List.of(CompanyDomain.GAME), count, 1L, new Region.Pin(50, 50));
+    }
+
+    private static Company in(String regionId, String id, String name) {
+        Company c = company(id);
+        return new Company(c.id(), name, c.domain(), c.tier(), c.role(), c.requiredSkills(), c.requirements(),
+                c.preferred(), c.description(), regionId);
+    }
+
     @Test
-    void catalogLoadsTwentySixCompanies() {
-        assertThat(catalog.size()).isEqualTo(26);
-        // 7개 분야마다 SME·MID·LARGE가 하나씩
-        for (CompanyDomain domain : CompanyDomain.values()) {
-            for (CompanyTier tier : List.of(CompanyTier.SME, CompanyTier.MID, CompanyTier.LARGE)) {
-                assertThat(catalog.find(domain, tier)).as(domain + " " + tier).hasSize(1);
+    void catalogLoadsSevenRegionsAnd168Companies() {
+        assertThat(catalog.regions()).extracting(Region::id)
+                .containsExactly("pangyo", "gangnam", "guro", "yeouido", "giheung", "daedeok", "busan");
+        assertThat(catalog.size()).isEqualTo(168);
+        Map<String, Integer> expected = Map.of("pangyo", 28, "gangnam", 26, "guro", 26, "yeouido", 22,
+                "giheung", 22, "daedeok", 22, "busan", 22);
+        for (Region r : catalog.regions()) {
+            List<Company> here = catalog.find(r.id(), null, null);
+            assertThat(here).as(r.id()).hasSize(expected.get(r.id()));
+            assertThat(r.companyCount()).isEqualTo(here.size());
+            long small = here.stream().filter(c -> c.tier() == CompanyTier.STARTUP || c.tier() == CompanyTier.SME).count();
+            long middle = here.stream().filter(c -> c.tier() == CompanyTier.SI || c.tier() == CompanyTier.MID).count();
+            long large = here.stream().filter(c -> c.tier() == CompanyTier.LARGE).count();
+            // 규모 비율 50 / 30 / 20 (반올림 ±1). 구로는 SI 비중을 위해 중간 규모가 더 많다
+            if (!r.id().equals("guro")) {
+                assertThat(small).as(r.id() + " small").isBetween(Math.round(here.size() * 0.5) - 1, Math.round(here.size() * 0.5) + 1);
+                assertThat(middle).as(r.id() + " middle").isBetween(Math.round(here.size() * 0.3) - 1, Math.round(here.size() * 0.3) + 1);
             }
+            assertThat(large).as(r.id() + " large").isBetween(Math.round(here.size() * 0.2) - 1, Math.round(here.size() * 0.2) + 1);
+            // 특화 1순위 분야가 그 지역에서 가장 많다
+            CompanyDomain top = r.specialty().getFirst();
+            long topCount = here.stream().filter(c -> c.domain() == top).count();
+            for (CompanyDomain d : CompanyDomain.values()) {
+                assertThat(here.stream().filter(c -> c.domain() == d).count()).as(r.id() + " " + d).isLessThanOrEqualTo(topCount);
+            }
+            assertThat(here).allMatch(c -> c.regionId().equals(r.id()));
         }
-        assertThat(catalog.find(null, CompanyTier.STARTUP)).extracting(Company::name)
-                .containsExactly("런치패드", "프롬프트하우스", "스프라우트앱");
-        assertThat(catalog.find(null, CompanyTier.SI)).extracting(Company::name)
-                .containsExactly("누리정보기술", "한결시스템즈");
+        assertThat(catalog.find("giheung", CompanyDomain.EMBEDDED, null)).hasSize(11);
+        assertThat(catalog.find("pangyo", CompanyDomain.GAME, null)).hasSize(9);
+    }
+
+    @Test
+    void noRealCompanyNameInCatalog() {
+        List<String> blocked = loadBlocked();
+        assertThat(blocked).hasSizeGreaterThanOrEqualTo(60);
+        assertThat(CompanyCatalog.blockedNames(catalog.find(null, null, null), blocked)).isEmpty();
+        // 부분 일치(대소문자 무시)도 걸리고, 걸리면 기동이 막힌다
+        List<Company> fake = List.of(in("r", "r-a", "넥슨랩스"), in("r", "r-b", "새솔lg전자"));
+        assertThat(CompanyCatalog.blockedNames(fake, blocked)).containsExactly("넥슨랩스", "새솔lg전자");
+        assertThatThrownBy(() -> new CompanyCatalog(List.of(region("r", 2)), fake, blocked))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("실존");
+    }
+
+    @Test
+    void companyNamesUnique() {
+        List<String> names = catalog.find(null, null, null).stream().map(Company::name).toList();
+        assertThat(names).doesNotHaveDuplicates();
+        assertThatThrownBy(() -> new CompanyCatalog(List.of(region("r", 2)),
+                List.of(in("r", "r-a", "같은이름"), in("r", "r-b", "같은이름")), List.of()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("이름이 중복");
+    }
+
+    @Test
+    void legacyCompanyIdsPreserved() {
+        for (String id : LEGACY_IDS) {
+            assertThat(catalog.findById(id)).as(id).isPresent();
+        }
         assertThat(catalog.get("embedded-sme").name()).isEqualTo("칩앤보드");
         assertThat(catalog.get("embedded-sme").requiredSkills()).contains("C", "C++");
+        assertThat(catalog.get("data-ai-large").name()).isEqualTo("누리AI");
+        // 판교(웹·AI·게임), 강남(스타트업), 구로(SI)
+        assertThat(catalog.regionOf("web-backend-mid")).isEqualTo("pangyo");
+        assertThat(catalog.regionOf("data-ai-sme")).isEqualTo("pangyo");
+        assertThat(catalog.regionOf("game-large")).isEqualTo("pangyo");
+        assertThat(catalog.regionOf("startup-launchpad")).isEqualTo("gangnam");
+        assertThat(catalog.regionOf("si-nuri")).isEqualTo("guro");
+        assertThat(catalog.regionOf("si-hangyeol")).isEqualTo("guro");
+        // 새 회사 id 형식
+        assertThat(catalog.find(null, null, null)).filteredOn(c -> !LEGACY_IDS.contains(c.id()))
+                .allMatch(c -> c.id().matches(c.regionId() + "-" + c.domain().name().toLowerCase().replace('_', '-') + "-"
+                        + c.tier().name().toLowerCase() + "-\\d+"), "id = {region}-{domain}-{tier}-{n}");
+    }
+
+    @Test
+    void catalogRejectsBadRegionData() {
+        // 없는 지역, 회사 수 불일치, 지역 id 중복
+        assertThatThrownBy(() -> new CompanyCatalog(List.of(region("r", 1)), List.of(in("x", "x-a", "가")), List.of()))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("없는 지역");
+        assertThatThrownBy(() -> new CompanyCatalog(List.of(region("r", 2)), List.of(in("r", "r-a", "가")), List.of()))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("회사 수");
+        assertThatThrownBy(() -> new CompanyCatalog(List.of(region("r", 1), region("r", 0)),
+                List.of(in("r", "r-a", "가")), List.of()))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("중복");
+    }
+
+    private static List<String> loadBlocked() {
+        try (InputStream in = new ClassPathResource(CompanyCatalog.BLOCKED_PATH).getInputStream()) {
+            return JsonMapper.builder().build().readValue(in, new TypeReference<List<String>>() {
+            });
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test
@@ -72,8 +181,9 @@ class CompanyCatalogTest {
     void getThrowsNotFoundForUnknownId() {
         assertThatThrownBy(() -> catalog.get("nope")).isInstanceOf(CompanyNotFoundException.class);
         assertThat(catalog.domainOf(null)).isNull();
-        assertThat(catalog.idsOf(CompanyDomain.EMBEDDED))
-                .containsExactly("embedded-sme", "embedded-mid", "embedded-large");
+        assertThat(catalog.idsOf("guro", CompanyDomain.EMBEDDED)).contains("embedded-sme", "embedded-mid", "embedded-large");
+        assertThat(catalog.idsOf(null, CompanyDomain.EMBEDDED)).hasSize(8 + 11 + 6);
+        assertThat(catalog.regionOf("nope")).isNull();
     }
 
     @Test

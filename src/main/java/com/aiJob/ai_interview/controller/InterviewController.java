@@ -35,14 +35,15 @@ public class InterviewController {
         this.queryService = queryService;
     }
 
-    /** 목록 (최신순). size 1~50, tier·pass·domain 필터 선택 */
+    /** 목록 (최신순). size 1~50, tier·pass·domain·region 필터 선택 */
     @GetMapping
     public PageResponse<InterviewSummary> list(@RequestParam(name = "page", defaultValue = "0") int page,
                                                @RequestParam(name = "size", defaultValue = "10") int size,
                                                @RequestParam(name = "tier", required = false) CompanyTier tier,
                                                @RequestParam(name = "pass", required = false) Boolean pass,
-                                               @RequestParam(name = "domain", required = false) CompanyDomain domain) {
-        return queryService.list(page, size, tier, pass, domain);
+                                               @RequestParam(name = "domain", required = false) CompanyDomain domain,
+                                               @RequestParam(name = "region", required = false) String region) {
+        return queryService.list(page, size, tier, pass, domain, region);
     }
 
     /** 상세: 컨텍스트 + 질문·답변·평가 + 결과 */

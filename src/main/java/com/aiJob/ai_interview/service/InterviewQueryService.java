@@ -59,19 +59,35 @@ public class InterviewQueryService {
         return list(page, size, tier, pass, null);
     }
 
-    /** domain: 카탈로그 회사로 본 면접 중 그 분야만 (빠른 모드 면접은 제외) */
     public PageResponse<InterviewSummary> list(int page, int size, CompanyTier tier, Boolean pass,
                                                CompanyDomain domain) {
+        return list(page, size, tier, pass, domain, null);
+    }
+
+    /**
+     * domain·region: 카탈로그 회사로 본 면접 중 그 분야·지역만 (빠른 모드 면접은 제외).
+     * 없는 지역이면 InvalidQueryException
+     */
+    public PageResponse<InterviewSummary> list(int page, int size, CompanyTier tier, Boolean pass,
+                                               CompanyDomain domain, String region) {
         if (page < 0) {
             throw new InvalidQueryException("page는 0 이상이어야 합니다");
         }
         if (size < 1 || size > MAX_PAGE_SIZE) {
             throw new InvalidQueryException("size는 1~" + MAX_PAGE_SIZE + " 사이여야 합니다");
         }
-        List<String> companyIds = domain == null ? NO_COMPANY_FILTER : companyCatalog.idsOf(domain);
+        if (region != null && companyCatalog.findRegion(region).isEmpty()) {
+            throw new InvalidQueryException("없는 지역입니다: " + region);
+        }
+        boolean filterCompany = domain != null || region != null;
+        List<String> companyIds = filterCompany ? companyCatalog.idsOf(region, domain) : NO_COMPANY_FILTER;
+        if (companyIds.isEmpty()) {
+            companyIds = NO_COMPANY_FILTER; // IN () 방지: 맞는 회사가 없으면 빈 id로 아무것도 안 걸리게
+        }
         return PageResponse.of(interviewRepository
-                .findSummaries(tier, pass, domain != null, companyIds, PageRequest.of(page, size))
-                .map(s -> s.withDomain(companyCatalog.domainOf(s.companyId()))));
+                .findSummaries(tier, pass, filterCompany, companyIds, PageRequest.of(page, size))
+                .map(s -> s.withCompany(companyCatalog.domainOf(s.companyId()),
+                        companyCatalog.regionOf(s.companyId()))));
     }
 
     // ===== 상세 =====
@@ -83,7 +99,7 @@ public class InterviewQueryService {
         InterviewDetail.Context context = new InterviewDetail.Context(i.getRole(), i.getJobFamily(),
                 i.getCompanyTier(), i.getSkills(), i.getCompanyName(), i.getCareer(), i.getInterviewType(),
                 i.getLevel(), i.getQuestionCount(), i.isIncludeAiQuestion(), i.getCompanyId(),
-                companyCatalog.domainOf(i.getCompanyId()));
+                companyCatalog.domainOf(i.getCompanyId()), companyCatalog.regionOf(i.getCompanyId()));
         List<InterviewDetail.QuestionDetail> questions = i.getQuestions().stream()
                 .map(InterviewQueryService::toQuestionDetail)
                 .toList();

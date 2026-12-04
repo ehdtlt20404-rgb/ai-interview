@@ -40,7 +40,8 @@ public record InterviewDetail(
             int count,
             boolean includeAiQuestion,
             String companyId,
-            CompanyDomain domain
+            CompanyDomain domain,
+            String regionId
     ) {
     }
 

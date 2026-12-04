@@ -16,10 +16,11 @@ public record CompanyResponse(
         List<String> requiredSkills,
         List<String> requirements,
         List<String> preferred,
-        String description
+        String description,
+        String regionId
 ) {
     public static CompanyResponse of(Company c) {
         return new CompanyResponse(c.id(), c.name(), c.domain(), c.domain().label(), c.tier(), c.tier().label(),
-                c.role(), c.requiredSkills(), c.requirements(), c.preferred(), c.description());
+                c.role(), c.requiredSkills(), c.requirements(), c.preferred(), c.description(), c.regionId());
     }
 }

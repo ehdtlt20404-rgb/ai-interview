@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -29,15 +30,18 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 회사 카탈로그. 시작할 때 companies/IT.json을 읽어 검증하고, 검증에 실패하면 예외로 기동을 막는다.
- * DB 테이블이 아니라 읽기 전용 메모리 목록이다.
+ * 회사 카탈로그. 시작할 때 companies/regions.json과 지역별 companies/IT/{regionId}.json을 읽어 검증하고,
+ * 검증에 실패하면 예외로 기동을 막는다. DB 테이블이 아니라 읽기 전용 메모리 목록이다.
+ * 데이터는 scripts/generate-companies.mjs로 만들어 커밋한다 (런타임 생성 없음).
  */
 @Component
 public class CompanyCatalog {
 
     private static final Logger log = LoggerFactory.getLogger(CompanyCatalog.class);
 
-    static final String DEFAULT_PATH = "companies/IT.json";
+    static final String REGIONS_PATH = "companies/regions.json";
+    static final String REGION_DIR = "companies/IT/";
+    static final String BLOCKED_PATH = "companies/blocked-names.json";
     static final Pattern ID_PATTERN = Pattern.compile("[a-z0-9]+(-[a-z0-9]+)*");
     static final int MAX_ID_LENGTH = 50;
     /** interview.company_name 컬럼 길이 */
@@ -53,28 +57,109 @@ public class CompanyCatalog {
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .build();
 
+    private final List<Region> regions;
+    private final Map<String, Region> regionById;
     private final List<Company> companies;
     private final Map<String, Company> byId;
 
     public CompanyCatalog() {
-        this(load(DEFAULT_PATH));
+        this(loadRegions(), CompanyCatalog::loadRegionCompanies, readJson(BLOCKED_PATH, new TypeReference<List<String>>() {
+        }));
     }
 
+    private CompanyCatalog(List<Region> regions, Function<String, List<Company>> loader,
+                           List<String> blockedNames) {
+        this(regions, regions.stream().flatMap(r -> loader.apply(r.id()).stream()).toList(), blockedNames);
+    }
+
+    /** 지역 없이 회사만 (테스트용): 지역 검증은 건너뛴다 */
     CompanyCatalog(List<Company> companies) {
+        this(List.of(), companies, List.of());
+    }
+
+    CompanyCatalog(List<Region> regions, List<Company> companies, List<String> blockedNames) {
         validate(companies);
+        validateRegions(regions, companies);
+        int blocked = blockedNames(companies, blockedNames).size();
+        log.info("[CATALOG] regions={} companies={} blocked={} domains={}", regions.size(), companies.size(), blocked,
+                companies.stream().map(Company::domain).distinct().sorted(Comparator.naturalOrder()).toList());
+        if (blocked > 0) {
+            throw new IllegalStateException("실존 기업명과 겹치는 회사 이름: " + blockedNames(companies, blockedNames));
+        }
+        this.regions = List.copyOf(regions);
+        this.regionById = regions.stream()
+                .collect(Collectors.toMap(Region::id, r -> r, (a, b) -> a, LinkedHashMap::new));
         this.companies = List.copyOf(companies);
         this.byId = companies.stream()
                 .collect(Collectors.toMap(Company::id, c -> c, (a, b) -> a, LinkedHashMap::new));
-        log.info("[CATALOG] loaded count={} domains={}", companies.size(),
-                companies.stream().map(Company::domain).distinct().sorted(Comparator.naturalOrder()).toList());
+    }
+
+    static List<Region> loadRegions() {
+        return readJson(REGIONS_PATH, new TypeReference<List<Region>>() {
+        });
+    }
+
+    static List<Company> loadRegionCompanies(String regionId) {
+        return load(REGION_DIR + regionId + ".json");
     }
 
     static List<Company> load(String path) {
+        return readJson(path, new TypeReference<List<Company>>() {
+        });
+    }
+
+    private static <T> T readJson(String path, TypeReference<T> type) {
         try (InputStream in = new ClassPathResource(path).getInputStream()) {
-            return MAPPER.readValue(in, new TypeReference<List<Company>>() {
-            });
+            return MAPPER.readValue(in, type);
         } catch (IOException | JacksonException e) {
             throw new IllegalStateException("회사 카탈로그를 읽지 못했습니다: " + path + " (" + e.getMessage() + ")", e);
+        }
+    }
+
+    /** 이름에 실존 기업명(대소문자 무시)이 들어 있는 회사 이름들 */
+    static List<String> blockedNames(List<Company> companies, Collection<String> blocked) {
+        return companies.stream()
+                .map(Company::name)
+                .filter(name -> blocked.stream().anyMatch(b -> name.toLowerCase(Locale.ROOT)
+                        .contains(b.strip().toLowerCase(Locale.ROOT))))
+                .toList();
+    }
+
+    /** 지역 id 중복, 회사의 지역 존재 여부, 지역별 회사 수(regions.json companyCount), 회사 이름 중복 */
+    static void validateRegions(List<Region> regions, List<Company> companies) {
+        if (regions.isEmpty()) {
+            return;
+        }
+        Set<String> regionIds = new HashSet<>();
+        for (Region r : regions) {
+            if (r == null || r.id() == null || !ID_PATTERN.matcher(r.id()).matches()) {
+                throw new IllegalStateException("region id는 kebab-case 영문이어야 합니다: " + (r == null ? null : r.id()));
+            }
+            if (!regionIds.add(r.id())) {
+                throw new IllegalStateException("region id=" + r.id() + ": id가 중복되었습니다");
+            }
+            requireText(r.name(), "region id=" + r.id(), "name");
+            if (r.pin() == null) {
+                throw new IllegalStateException("region id=" + r.id() + ": pin이 없습니다");
+            }
+        }
+        Map<String, Long> perRegion = new LinkedHashMap<>();
+        Set<String> names = new HashSet<>();
+        for (Company c : companies) {
+            if (c.regionId() == null || !regionIds.contains(c.regionId())) {
+                throw new IllegalStateException("company id=" + c.id() + ": 없는 지역입니다 (" + c.regionId() + ")");
+            }
+            if (!names.add(c.name())) {
+                throw new IllegalStateException("company id=" + c.id() + ": 이름이 중복되었습니다 (" + c.name() + ")");
+            }
+            perRegion.merge(c.regionId(), 1L, Long::sum);
+        }
+        for (Region r : regions) {
+            long n = perRegion.getOrDefault(r.id(), 0L);
+            if (n != r.companyCount()) {
+                throw new IllegalStateException("region id=" + r.id() + ": 회사 수가 " + r.companyCount()
+                        + "이어야 하는데 " + n + "입니다");
+            }
         }
     }
 
@@ -132,7 +217,13 @@ public class CompanyCatalog {
 
     /** 카탈로그 순서 그대로. domain·tier는 null이면 필터 없음 */
     public List<Company> find(CompanyDomain domain, CompanyTier tier) {
+        return find(null, domain, tier);
+    }
+
+    /** 카탈로그 순서(지역 순 → 분야 → 규모). regionId·domain·tier는 null이면 필터 없음 */
+    public List<Company> find(String regionId, CompanyDomain domain, CompanyTier tier) {
         return companies.stream()
+                .filter(c -> regionId == null || regionId.equals(c.regionId()))
                 .filter(c -> domain == null || c.domain() == domain)
                 .filter(c -> tier == null || c.tier() == tier)
                 .toList();
@@ -158,6 +249,23 @@ public class CompanyCatalog {
 
     public int size() {
         return companies.size();
+    }
+
+    public List<Region> regions() {
+        return regions;
+    }
+
+    public Optional<Region> findRegion(String id) {
+        return id == null ? Optional.empty() : Optional.ofNullable(regionById.get(id));
+    }
+
+    public String regionOf(String companyId) {
+        return findById(companyId).map(Company::regionId).orElse(null);
+    }
+
+    /** 이력 필터용: 지역·분야 조건에 맞는 회사 id들 (둘 다 null이면 전체) */
+    public List<String> idsOf(String regionId, CompanyDomain domain) {
+        return find(regionId, domain, null).stream().map(Company::id).toList();
     }
 
     // ===== 스택 일치 =====

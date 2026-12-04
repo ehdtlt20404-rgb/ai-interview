@@ -12,6 +12,7 @@ import com.aiJob.ai_interview.catalog.CompanyCatalog;
 import com.aiJob.ai_interview.dto.CompanyDomain;
 import com.aiJob.ai_interview.dto.CompanyResponse;
 import com.aiJob.ai_interview.dto.CompanyTier;
+import com.aiJob.ai_interview.exception.InvalidQueryException;
 
 /** 회사 카탈로그 조회 (읽기 전용, LLM 호출 없음) */
 @RestController
@@ -24,11 +25,15 @@ public class CompanyController {
         this.catalog = catalog;
     }
 
-    /** 목록. domain·tier 필터 선택 */
+    /** 목록. region·domain·tier 필터 선택 (없는 지역이면 INVALID_INPUT 400) */
     @GetMapping
-    public List<CompanyResponse> list(@RequestParam(name = "domain", required = false) CompanyDomain domain,
+    public List<CompanyResponse> list(@RequestParam(name = "region", required = false) String region,
+                                      @RequestParam(name = "domain", required = false) CompanyDomain domain,
                                       @RequestParam(name = "tier", required = false) CompanyTier tier) {
-        return catalog.find(domain, tier).stream().map(CompanyResponse::of).toList();
+        if (region != null && catalog.findRegion(region).isEmpty()) {
+            throw new InvalidQueryException("없는 지역입니다: " + region);
+        }
+        return catalog.find(region, domain, tier).stream().map(CompanyResponse::of).toList();
     }
 
     /** 단건. 없으면 COMPANY_NOT_FOUND 404 */
