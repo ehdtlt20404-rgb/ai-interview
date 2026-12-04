@@ -1,0 +1,108 @@
+[
+  {
+    "id": "pangyo",
+    "name": "판교",
+    "description": "IT·게임 대기업과 플랫폼 회사가 모인 테크노밸리",
+    "specialty": [
+      "GAME",
+      "WEB_BACKEND",
+      "DATA_AI"
+    ],
+    "companyCount": 28,
+    "mapSeed": 20261205,
+    "pin": {
+      "x": 47,
+      "y": 33
+    }
+  },
+  {
+    "id": "gangnam",
+    "name": "강남·역삼",
+    "description": "스타트업이 가장 많은 동네, 서비스 프론트엔드·앱 개발이 활발",
+    "specialty": [
+      "WEB_FRONTEND",
+      "MOBILE"
+    ],
+    "companyCount": 26,
+    "mapSeed": 20269124,
+    "pin": {
+      "x": 44,
+      "y": 27
+    }
+  },
+  {
+    "id": "guro",
+    "name": "구로·가산",
+    "description": "SI/SM 회사와 중소 개발사, 임베디드 기업이 많은 디지털단지",
+    "specialty": [
+      "WEB_BACKEND",
+      "EMBEDDED"
+    ],
+    "companyCount": 26,
+    "mapSeed": 20277043,
+    "pin": {
+      "x": 34,
+      "y": 30
+    }
+  },
+  {
+    "id": "yeouido",
+    "name": "여의도",
+    "description": "금융·핀테크 회사의 백엔드와 인프라, 보안 요건이 까다로운 공고",
+    "specialty": [
+      "WEB_BACKEND",
+      "INFRA"
+    ],
+    "companyCount": 22,
+    "mapSeed": 20284962,
+    "pin": {
+      "x": 38,
+      "y": 25
+    }
+  },
+  {
+    "id": "giheung",
+    "name": "기흥·동탄",
+    "description": "반도체·전자 생산 단지 주변의 임베디드·시스템 소프트웨어 회사",
+    "specialty": [
+      "EMBEDDED",
+      "INFRA"
+    ],
+    "companyCount": 22,
+    "mapSeed": 20292881,
+    "pin": {
+      "x": 43,
+      "y": 38
+    }
+  },
+  {
+    "id": "daedeok",
+    "name": "대덕",
+    "description": "연구소와 연구소 출신 기업이 많은 데이터·AI 연구 단지",
+    "specialty": [
+      "DATA_AI",
+      "EMBEDDED"
+    ],
+    "companyCount": 22,
+    "mapSeed": 20300800,
+    "pin": {
+      "x": 45,
+      "y": 52
+    }
+  },
+  {
+    "id": "busan",
+    "name": "부산 센텀",
+    "description": "게임·모바일 스튜디오와 지역 중소 웹 회사가 모인 바닷가 단지",
+    "specialty": [
+      "GAME",
+      "MOBILE"
+    ],
+    "companyCount": 22,
+    "mapSeed": 20308719,
+    "pin": {
+      "x": 72,
+      "y": 76
+    }
+  }
+]
