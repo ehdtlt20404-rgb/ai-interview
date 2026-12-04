@@ -9,19 +9,24 @@ export interface TierInfo {
   color: number;
   /** 꼬리질문 강도 안내 */
   hint: string;
+  /** 꼬리질문 정책 문구 (백엔드 interview.follow-up.policy와 같은 내용) */
+  followUp: string;
 }
 
 export const TIER_INFO: Record<CompanyTier, TierInfo> = {
-  STARTUP: { tier: 'STARTUP', label: '스타트업', color: 0xf59e0b, hint: '꼬리질문 보통' },
-  SME: { tier: 'SME', label: '중소기업', color: 0x10b981, hint: '기초·포트폴리오 위주' },
-  SI: { tier: 'SI', label: 'SI/SM', color: 0x6366f1, hint: '프로세스·경험 위주' },
-  MID: { tier: 'MID', label: '중견기업', color: 0x3b82f6, hint: '꼬리질문 많음' },
-  LARGE: { tier: 'LARGE', label: '대기업', color: 0xef4444, hint: '꼬리질문 매우 많음' },
+  STARTUP: { tier: 'STARTUP', label: '스타트업', color: 0xf59e0b, hint: '꼬리질문 보통', followUp: '꼬리질문 최대 2개 · 얕은 답변까지 한 번 더 확인' },
+  SME: { tier: 'SME', label: '중소기업', color: 0x10b981, hint: '기초·포트폴리오 위주', followUp: '꼬리질문 최대 1개 · 기초가 부족한 답변만 확인' },
+  SI: { tier: 'SI', label: 'SI/SM', color: 0x6366f1, hint: '프로세스·경험 위주', followUp: '꼬리질문 최대 1개 · 기초가 부족한 답변만 확인' },
+  MID: { tier: 'MID', label: '중견기업', color: 0x3b82f6, hint: '꼬리질문 많음', followUp: '질문마다 꼬리질문 가능 · 대부분의 답변을 깊게 확인' },
+  LARGE: { tier: 'LARGE', label: '대기업', color: 0xef4444, hint: '꼬리질문 매우 많음', followUp: '질문마다 꼬리질문 가능 · 원리와 트레이드오프까지 확인' },
 };
 
 export function tierInfo(tier: string | null | undefined): TierInfo | null {
   return tier && tier in TIER_INFO ? TIER_INFO[tier as CompanyTier] : null;
 }
+
+/** 합격 기준 총점 (백엔드 interview.pass-score 기본값) */
+export const PASS_SCORE = 70;
 
 /** 건물 크기(타일): 규모가 클수록 크다 */
 export const BUILDING_SIZE: Record<CompanyTier, { w: number; h: number }> = {

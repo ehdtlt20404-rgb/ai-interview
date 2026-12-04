@@ -140,6 +140,8 @@ describe('TownPage', () => {
     renderApp('/town');
 
     expect(await screen.findByTestId('town-game')).toBeInTheDocument();
+    // 게임은 회사 목록을 받은 뒤 만들어진다 (부하가 있으면 늦게 생김)
+    await waitFor(() => expect(townGames()).toHaveLength(1));
     expect(townGames()[0]!.registry.get(REGISTRY_APPEARANCE)).toMatchObject({ name: '지원자', hairStyle: 'short' });
   });
 });
