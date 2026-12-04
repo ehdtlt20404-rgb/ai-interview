@@ -59,7 +59,8 @@ public class InterviewService {
     public StartResponse start(InterviewContext ctx) {
         StartPrompt prompt = promptFactory.startPrompt(ctx);
         LlmStartResult result = llmJsonCaller.callForJson(
-                "start", llmProperties.quickModel(), llmProperties.maxTokens(), prompt.system(), prompt.user(),
+                "start", llmProperties.quickModel(),
+                llmProperties.maxTokens().start(), llmProperties.maxTokensCap().start(), prompt.system(), prompt.user(),
                 LlmStartResult.class, startValidator(ctx.count()));
 
         List<Question> questions = new ArrayList<>(ctx.count());
@@ -117,7 +118,8 @@ public class InterviewService {
 
         FollowUpPrompt prompt = promptFactory.followUpPrompt(req.context(), req.question(), req.answer());
         LlmFollowUpResult result = llmJsonCaller.callForJson(
-                "answer", llmProperties.quickModel(), llmProperties.maxTokens(), prompt.system(), prompt.user(),
+                "answer", llmProperties.quickModel(),
+                llmProperties.maxTokens().answer(), llmProperties.maxTokensCap().answer(), prompt.system(), prompt.user(),
                 LlmFollowUpResult.class, followUpValidator());
 
         if (!Boolean.TRUE.equals(result.needFollow())) {
@@ -177,7 +179,8 @@ public class InterviewService {
     public FinishResponse finish(InterviewContext ctx, List<QaItem> qaList) {
         FinishPrompt prompt = promptFactory.finishPrompt(ctx, qaList);
         LlmFinishResult result = llmJsonCaller.callForJson(
-                "finish", llmProperties.evalModel(), llmProperties.evalMaxTokens(), prompt.system(), prompt.user(),
+                "finish", llmProperties.evalModel(),
+                llmProperties.maxTokens().finish(), llmProperties.maxTokensCap().finish(), prompt.system(), prompt.user(),
                 LlmFinishResult.class, finishValidator(qaList.size()));
 
         // LLM 값을 그대로 믿지 않는다: 범위 clamp, pass는 서버에서 total로 재계산 (result.pass() 무시)

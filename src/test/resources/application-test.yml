@@ -4,5 +4,11 @@ interview:
     api-key: test-dummy-api-key
     quick-model: test-quick-model
     eval-model: test-eval-model
-    max-tokens: 512
-    eval-max-tokens: 1024
+    max-tokens:
+      start: 300
+      answer: 80
+      finish: 600
+    max-tokens-cap:
+      start: 450
+      answer: 120
+      finish: 900

@@ -71,11 +71,11 @@ public class AnthropicLlmClient implements LlmClient {
         long startNs = System.nanoTime();
         try {
             LlmResult result = doCall(model, maxTokens, system, user, startNs);
-            logCall(op, model, result.inputTokens(), result.outputTokens(), result.elapsedMs(), retry, true,
+            logCall(op, model, result.inputTokens(), result.outputTokens(), result.elapsedMs(), retry, maxTokens, true,
                     result.truncated());
             return result;
         } catch (LlmException e) {
-            logCall(op, model, 0, 0, elapsedMs(startNs), retry, false, false);
+            logCall(op, model, 0, 0, elapsedMs(startNs), retry, maxTokens, false, false);
             throw e;
         }
     }
@@ -144,14 +144,14 @@ public class AnthropicLlmClient implements LlmClient {
         return (System.nanoTime() - startNs) / 1_000_000;
     }
 
-    private static void logCall(String op, String model, int inTok, int outTok, long ms, int retry, boolean ok,
-                                boolean truncated) {
+    private static void logCall(String op, String model, int inTok, int outTok, long ms, int retry, int maxTok,
+                                boolean ok, boolean truncated) {
         if (truncated) {
-            log.info("[LLM] op={} model={} inTok={} outTok={} ms={} retry={} ok={} truncated=true",
-                    op, model, inTok, outTok, ms, retry, ok);
+            log.info("[LLM] op={} model={} inTok={} outTok={} ms={} retry={} maxTok={} ok={} truncated=true",
+                    op, model, inTok, outTok, ms, retry, maxTok, ok);
         } else {
-            log.info("[LLM] op={} model={} inTok={} outTok={} ms={} retry={} ok={}",
-                    op, model, inTok, outTok, ms, retry, ok);
+            log.info("[LLM] op={} model={} inTok={} outTok={} ms={} retry={} maxTok={} ok={}",
+                    op, model, inTok, outTok, ms, retry, maxTok, ok);
         }
     }
 }

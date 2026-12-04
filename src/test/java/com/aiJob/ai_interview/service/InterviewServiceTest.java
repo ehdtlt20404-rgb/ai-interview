@@ -49,7 +49,8 @@ class InterviewServiceTest {
 
     @BeforeEach
     void setUp() {
-        LlmProperties llm = new LlmProperties("dummy", "quick-m", "eval-m", 2000, 4000);
+        LlmProperties llm = new LlmProperties("dummy", "quick-m", "eval-m",
+                new LlmProperties.OpTokens(3000, 800, 6000), new LlmProperties.OpTokens(4500, 1200, 9000));
         service = new InterviewService(llmJsonCaller, new PromptFactory(), llm, new InterviewProperties(70));
     }
 
@@ -67,7 +68,7 @@ class InterviewServiceTest {
 
     @SuppressWarnings("unchecked")
     private void startReturns(LlmStartResult result) {
-        when(llmJsonCaller.callForJson(eq("start"), eq("quick-m"), eq(2000), anyString(), anyString(),
+        when(llmJsonCaller.callForJson(eq("start"), eq("quick-m"), eq(3000), eq(4500), anyString(), anyString(),
                 eq(LlmStartResult.class), any(LlmJsonCaller.Validator.class))).thenReturn(result);
     }
 
@@ -135,7 +136,7 @@ class InterviewServiceTest {
 
     @SuppressWarnings("unchecked")
     private void finishReturns(LlmFinishResult result) {
-        when(llmJsonCaller.callForJson(eq("finish"), eq("eval-m"), eq(4000), anyString(), anyString(),
+        when(llmJsonCaller.callForJson(eq("finish"), eq("eval-m"), eq(6000), eq(9000), anyString(), anyString(),
                 eq(LlmFinishResult.class), any(LlmJsonCaller.Validator.class))).thenReturn(result);
     }
 
@@ -222,7 +223,7 @@ class InterviewServiceTest {
 
     @SuppressWarnings("unchecked")
     private void answerReturns(LlmFollowUpResult result) {
-        when(llmJsonCaller.callForJson(eq("answer"), eq("quick-m"), eq(2000), anyString(), anyString(),
+        when(llmJsonCaller.callForJson(eq("answer"), eq("quick-m"), eq(800), eq(1200), anyString(), anyString(),
                 eq(LlmFollowUpResult.class), any(LlmJsonCaller.Validator.class))).thenReturn(result);
     }
 

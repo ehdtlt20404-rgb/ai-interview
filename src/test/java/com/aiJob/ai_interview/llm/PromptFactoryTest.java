@@ -73,6 +73,41 @@ class PromptFactoryTest {
         assertThat(p.user().split("</resume>", -1)).hasSize(2);
     }
 
+    private static final String JSON_FIRST_CHAR_RULE = "JSON 앞뒤에 설명·인사·마크다운 금지. 첫 글자는 { 이어야 한다";
+
+    @Test
+    void startPrompt_containsLengthLimits() {
+        StartPrompt p = factory.startPrompt(ctx(null));
+
+        assertThat(p.system())
+                .contains("question은 120자 이내")
+                .contains("intent는 40자 이내")
+                .contains("\"기술\", \"인성\", \"경험\", \"상황\" 4개 단어 중 하나만")
+                .contains(JSON_FIRST_CHAR_RULE);
+    }
+
+    @Test
+    void followUpPrompt_containsLengthLimits() {
+        FollowUpPrompt p = factory.followUpPrompt(ctx(null), "캐시 전략은?", "Redis로 look-aside 캐시를 썼습니다");
+
+        assertThat(p.system())
+                .contains("question은 120자 이내")
+                .contains("intent는 40자 이내")
+                .contains(JSON_FIRST_CHAR_RULE);
+    }
+
+    @Test
+    void finishPrompt_containsLengthLimits() {
+        FinishPrompt p = factory.finishPrompt(ctx(null), qaList());
+
+        assertThat(p.system())
+                .contains("feedback은 150자 이내")
+                .contains("better는 150자 이내")
+                .contains("summary는 300자 이내")
+                .contains("strengths/weaknesses는 각각 최대 3개, 항목당 60자 이내")
+                .contains(JSON_FIRST_CHAR_RULE);
+    }
+
     // ===== finish =====
 
     private static List<QaItem> qaList() {

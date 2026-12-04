@@ -40,8 +40,10 @@ public class PromptFactory {
                 [출력 형식]
                 아래 JSON 하나만 출력한다. JSON 외의 설명, 인사말, 마크다운 코드 펜스 등 다른 텍스트는 절대 출력하지 않는다.
                 {"questions":[{"category":"기술|인성|경험|상황","question":"질문 문장","intent":"이 질문으로 확인하려는 역량"}]}
-                - category는 반드시 "기술", "인성", "경험", "상황" 중 하나다.
+                - category는 반드시 "기술", "인성", "경험", "상황" 4개 단어 중 하나만 쓴다. 다른 단어나 조합은 금지한다.
                 - questions 배열의 길이는 요청한 질문 수와 정확히 같아야 한다.
+                - question은 120자 이내, intent는 40자 이내로 쓴다.
+                - JSON 앞뒤에 설명·인사·마크다운 금지. 첫 글자는 { 이어야 한다.
                 """.formatted(levelTone(ctx.level()), typeMix(ctx.type()));
 
         String user = contextBlock(ctx) + "질문 수: " + ctx.count() + "\n" + resumeBlock(ctx.resume());
@@ -85,7 +87,10 @@ public class PromptFactory {
                 {"total":0,"summary":"","strengths":[],"weaknesses":[],"items":[{"score":0,"feedback":"","better":""}]}
                 - items는 입력 문항과 순서·개수가 정확히 같아야 한다 (문항 %d개 → items %d개).
                 - feedback은 해당 답변의 평가 근거, better는 더 나은 답변의 방향을 구체적으로 쓴다.
-                - summary는 2~3문장, strengths/weaknesses는 각각 1~3개의 짧은 문장이다.
+                - feedback은 150자 이내, better는 150자 이내로 쓴다.
+                - summary는 300자 이내(2~3문장)로 쓴다.
+                - strengths/weaknesses는 각각 최대 3개, 항목당 60자 이내로 쓴다.
+                - JSON 앞뒤에 설명·인사·마크다운 금지. 첫 글자는 { 이어야 한다.
                 """.formatted(evalStrictness(ctx.level()), qaList.size(), qaList.size());
 
         StringBuilder user = new StringBuilder(contextBlock(ctx)).append(resumeBlock(ctx.resume()));
@@ -131,6 +136,8 @@ public class PromptFactory {
                 {"needFollow":true,"question":"","intent":""}
                 - 꼬리질문이 필요 없으면 {"needFollow":false,"question":"","intent":""} 를 출력한다.
                 - intent는 이 꼬리질문으로 확인하려는 것을 한 문장으로 쓴다.
+                - question은 120자 이내, intent는 40자 이내로 쓴다.
+                - JSON 앞뒤에 설명·인사·마크다운 금지. 첫 글자는 { 이어야 한다.
                 """.formatted(followUpTone(ctx.level()));
 
         String user = "직무: " + ctx.role() + "\n"

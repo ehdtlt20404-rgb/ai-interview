@@ -42,7 +42,8 @@ class AnthropicLlmClientTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        LlmProperties props = new LlmProperties(DUMMY_KEY, "quick-m", "eval-m", 2000, 4000);
+        LlmProperties props = new LlmProperties(DUMMY_KEY, "quick-m", "eval-m",
+                new LlmProperties.OpTokens(3000, 800, 6000), new LlmProperties.OpTokens(4500, 1200, 9000));
         client = new AnthropicLlmClient(props, builder, JsonMapper.builder().build());
     }
 
@@ -69,7 +70,7 @@ class AnthropicLlmClientTest {
         assertThat(result.inputTokens()).isEqualTo(12);
         assertThat(result.outputTokens()).isEqualTo(34);
         assertThat(output.getOut()).containsPattern(
-                "\\[LLM] op=start model=quick-m inTok=12 outTok=34 ms=\\d+ retry=0 ok=true");
+                "\\[LLM] op=start model=quick-m inTok=12 outTok=34 ms=\\d+ retry=0 maxTok=2000 ok=true");
         server.verify();
     }
 
@@ -81,7 +82,7 @@ class AnthropicLlmClientTest {
 
         client.call("finish", "eval-m", 4000, "S", "U", 1);
 
-        assertThat(output.getOut()).containsPattern("\\[LLM] op=finish model=eval-m .* retry=1 ok=true");
+        assertThat(output.getOut()).containsPattern("\\[LLM] op=finish model=eval-m .* retry=1 maxTok=4000 ok=true");
     }
 
     @Test
@@ -99,7 +100,7 @@ class AnthropicLlmClientTest {
         assertThat(result.stopReason()).isEqualTo("max_tokens");
         assertThat(result.truncated()).isTrue();
         assertThat(output.getOut()).containsPattern(
-                "\\[LLM] op=finish model=eval-m inTok=100 outTok=4000 ms=\\d+ retry=0 ok=true truncated=true");
+                "\\[LLM] op=finish model=eval-m inTok=100 outTok=4000 ms=\\d+ retry=0 maxTok=4000 ok=true truncated=true");
     }
 
     @Test
@@ -123,7 +124,7 @@ class AnthropicLlmClientTest {
                 .extracting(e -> ((LlmException) e).getType())
                 .isEqualTo(LlmException.Type.LLM_RATE_LIMITED);
         assertThat(output.getOut()).containsPattern(
-                "\\[LLM] op=answer model=quick-m inTok=0 outTok=0 ms=\\d+ retry=0 ok=false");
+                "\\[LLM] op=answer model=quick-m inTok=0 outTok=0 ms=\\d+ retry=0 maxTok=2000 ok=false");
     }
 
     @Test

@@ -10,5 +10,13 @@ interview:
     api-key: ${ANTHROPIC_API_KEY}
     quick-model: claude-haiku-5-5
     eval-model: claude-sonnet-5-5
-    max-tokens: 2000
-    eval-max-tokens: 4000
+    # op별 응답 최대 토큰
+    max-tokens:
+      start: 3000
+      answer: 800
+      finish: 6000
+    # max_tokens에서 잘렸을 때 재시도 한도 상한 (재시도 = min(max-tokens x 1.5, cap))
+    max-tokens-cap:
+      start: 4500
+      answer: 1200
+      finish: 9000

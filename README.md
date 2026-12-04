@@ -54,6 +54,9 @@ setx ANTHROPIC_API_KEY "<발급받은 키>"
 - **합격 판정은 서버가**: LLM이 준 `pass`는 무시하고 `total >= interview.pass-score(70)`로 재계산. score 0~10 / total 0~100 clamp
 - **꼬리질문 서버 필터**: 꼬리질문의 꼬리질문, 상한(ceil(count/2)) 초과, 10자 미만, 회피 답변("모르겠습니다" 등)은 LLM 호출 없이 거른다
 - **LLM 응답 검증**: JSON 파싱 실패·개수 불일치·`stop_reason=max_tokens`(잘림)는 1회 재시도 후 502
+  - 파싱/검증 실패: 같은 한도 + "반드시 JSON만 출력하라." 문구로 재시도
+  - 잘림: 한도를 1.5배(상한 `max-tokens-cap`)로 올려 재시도. 원문 앞 300자/뒤 200자를 `[LLM-TRUNC]` WARN 1줄로 기록
+  - op별 한도(`interview.llm.max-tokens` / `max-tokens-cap`): start 3000/4500, answer 800/1200, finish 6000/9000
 
 ## 테스트
 

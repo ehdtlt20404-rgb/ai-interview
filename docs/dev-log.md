@@ -127,3 +127,21 @@
   - 실제 API 호출은 사용자가 직접 진행 (비용 발생). 코드 변경 없음
 - 해결:
   - 결과는 사용자가 템플릿에 기록 → 발견한 문제는 이후 STEP에서 처리
+
+## STEP 8-1 - 실제 호출에서 max_tokens 잘림 발견 → op별 한도 + 길이 제한 + 잘림 시 한도 증가 재시도 (2026-12-04)
+- 한 일:
+  - 잘림 원인 확인용 로그: `stop_reason=max_tokens`면 `[LLM-TRUNC] op= len= head="앞 300자" tail="뒤 200자"` WARN 1줄 (개행·따옴표 이스케이프, 전체 원문은 남기지 않음, head/tail 겹침 없음)
+  - `LlmProperties`: `max-tokens`(단일값) + `eval-max-tokens` → op별 `max-tokens.{start,answer,finish}` = 3000/800/6000, `max-tokens-cap.{...}` = 4500/1200/9000 (`OpTokens` record). 누락·0 이하·cap < max-tokens면 기동 실패
+  - `LlmJsonCaller.callForJson(op, model, maxTokens, maxTokensCap, ...)`
+    - 잘림(`TruncatedException`): 같은 프롬프트, `min(ceil(maxTokens×1.5), cap)`로 1회 재시도
+    - 파싱/검증 실패(잘리지 않음): 기존대로 같은 한도 + `RETRY_SUFFIX`
+  - `[LLM]` 로그에 `maxTok=` 추가 (예: `... retry=1 maxTok=4500 ok=true`)
+  - 프롬프트 길이 제한: start(question 120자, intent 40자, category 4개 단어만), answer(question 120자, intent 40자), finish(feedback/better 150자, summary 300자, strengths/weaknesses 최대 3개·각 60자). 공통으로 "JSON 앞뒤에 설명·인사·마크다운 금지. 첫 글자는 { 이어야 한다"
+  - 테스트: `callForJson_truncated_retriesWithIncreasedMaxTokens`, `callForJson_truncatedRetryCapped`, `callForJson_truncatedTwice_throwsParseError`, `callForJson_parseFailNotTruncated_retriesWithSameMaxTokens`, `callForJson_truncated_logsHeadAndTailOnly`, `increasedMaxTokens_isOneAndHalfTimesWithinCap`, `properties_bindsPerOpMaxTokens`, `properties_capBelowMaxTokens_failsOnStartup`, `properties_missingMaxTokens_failsOnStartup`, `startPrompt_containsLengthLimits`, `followUpPrompt_containsLengthLimits`, `finishPrompt_containsLengthLimits`
+- 문제/발견:
+  - 실제 로그: `op=start model=claude-haiku-5-5 outTok=2000 truncated=true`가 retry=0/1 모두 발생 → 질문 5개가 2000토큰을 넘김. 재시도가 같은 한도로 다시 잘려 비용만 2배 들고 `LLM_PARSE_ERROR`
+  - 기존 재시도는 잘림과 형식 오류를 구분하지 않았음 (잘림에 "JSON만 출력" 문구는 효과 없음)
+  - 잘린 원문을 볼 수단이 없어 "질문이 길어서"인지 "JSON 앞에 설명을 붙여서"인지 판단 불가
+- 해결:
+  - 위 4가지 수정. 실제 재현·확인은 사용자가 진행 (실제 API 호출 안 함)
+  - 잘림 재시도 시 user 프롬프트는 바꾸지 않음 (형식 문제가 아니므로)
