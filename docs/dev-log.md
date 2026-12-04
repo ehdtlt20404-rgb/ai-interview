@@ -82,3 +82,20 @@
   - finish 전용 `eval-max-tokens: 4000` 분리 + `stop_reason`이 `max_tokens`면 파싱 성공 여부와 무관하게 재시도 대상
   - `LlmClient.call` / `LlmJsonCaller.callForJson`에 `maxTokens` 인자 추가 (start는 `max-tokens`, finish는 `eval-max-tokens`)
   - 사용자 입력(question / answer / resume / category)의 `<` `>`를 전각 `＜` `＞`로 일괄 치환 후 태그로 감쌈 (startPrompt의 resume도 같은 방식으로 교체)
+
+## STEP 6 - answer API (꼬리질문 판단) (2026-12-04)
+- 한 일:
+  - dto: `AnswerRequest`(questionId, question ≤500, answer ≤2000, follow, followUsed ≥0), `FollowUpResponse`(needFollow=false면 id/question/intent null), 내부용 `LlmFollowUpResult`
+  - `PromptFactory.followUpPrompt` → `FollowUpPrompt`: 꼬리질문 하는/안 하는 기준, 답변의 특정 부분을 짚는 1개 질문(일반 질문 금지), 난이도별 톤(PRESSURE 반박형), `<answer>` 인젝션 방어, JSON 스키마, `<` `>` 전각 치환
+  - `InterviewService.answer`: LLM 호출 전 서버 필터 → 통과 시 `callForJson("answer", quickModel, max-tokens, ...)` → needFollow=true면 id `{questionId}-f`
+    - 필터 순서: `IS_FOLLOW`(꼬리질문의 꼬리질문 금지) → `LIMIT`(followUsed ≥ ceil(count/2)) → `TOO_SHORT`(strip 후 10자 미만) → `EVASIVE`("모르겠습니다"/"모릅니다"/"잘 모르겠" 포함)
+    - 필터에 걸리면 `[LLM]` 대신 `[FOLLOW] skip reason={...} qid={...}` 1줄
+  - validator: needFollow 누락 또는 needFollow=true인데 question 공백이면 재시도
+  - `POST /api/interview/answer`
+- 문제/발견:
+  - `qid`는 클라이언트 입력이라 그대로 로그에 찍으면 개행 삽입으로 로그 위조가 가능함
+  - `EVASIVE`가 "포함" 판정이라, 긴 성실한 답변 안에 "처음엔 잘 모르겠어서 문서를 찾아봤다"처럼 들어가도 꼬리질문이 생략됨 (명세대로 구현, 실사용 후 재검토 필요)
+  - 필터 순서상 "모르겠습니다"(6자)는 `EVASIVE`가 아니라 `TOO_SHORT`로 분류됨 (결과는 동일하게 skip)
+- 해결:
+  - 로그용 qid는 개행·탭을 `_`로 치환하고 50자로 자름
+  - EVASIVE 오탐은 8번 실제 테스트 결과 보고 판단하기로 기록만 남김

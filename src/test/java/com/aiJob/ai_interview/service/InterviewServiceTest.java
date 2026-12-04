@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
@@ -13,13 +14,18 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.aiJob.ai_interview.config.InterviewProperties;
 import com.aiJob.ai_interview.config.LlmProperties;
 import com.aiJob.ai_interview.dto.Career;
+import com.aiJob.ai_interview.dto.AnswerRequest;
 import com.aiJob.ai_interview.dto.FinishResponse;
+import com.aiJob.ai_interview.dto.FollowUpResponse;
+import com.aiJob.ai_interview.dto.LlmFollowUpResult;
 import com.aiJob.ai_interview.dto.InterviewContext;
 import com.aiJob.ai_interview.dto.InterviewType;
 import com.aiJob.ai_interview.dto.ItemEvaluation;
@@ -33,7 +39,7 @@ import com.aiJob.ai_interview.dto.StartResponse;
 import com.aiJob.ai_interview.llm.LlmJsonCaller;
 import com.aiJob.ai_interview.llm.PromptFactory;
 
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class InterviewServiceTest {
 
     @Mock
@@ -203,5 +209,93 @@ class InterviewServiceTest {
                 .as("total null").isNotNull();
         assertThat(validator.validate(new LlmFinishResult(50, null, "", List.of(), List.of(), items(5, 5, 5))))
                 .isNull();
+    }
+
+    // ===== answer =====
+
+    private static AnswerRequest answerReq(int count, boolean follow, int followUsed, String answer) {
+        InterviewContext c = new InterviewContext("백엔드", Career.Y3_5, InterviewType.TECH, Level.NORMAL, count, null);
+        return new AnswerRequest(c, "q2", "트랜잭션 격리 수준을 어떻게 정했나요?", answer, follow, followUsed);
+    }
+
+    private static final String NORMAL_ANSWER = "주문 서비스에서 READ COMMITTED를 쓰고, 재고 차감만 비관적 락을 걸었습니다.";
+
+    @SuppressWarnings("unchecked")
+    private void answerReturns(LlmFollowUpResult result) {
+        when(llmJsonCaller.callForJson(eq("answer"), eq("quick-m"), eq(2000), anyString(), anyString(),
+                eq(LlmFollowUpResult.class), any(LlmJsonCaller.Validator.class))).thenReturn(result);
+    }
+
+    @Test
+    void answer_isFollow_skipsWithoutLlmCall(CapturedOutput output) {
+        FollowUpResponse res = service.answer(answerReq(5, true, 0, NORMAL_ANSWER));
+
+        assertThat(res.needFollow()).isFalse();
+        verifyNoInteractions(llmJsonCaller);
+        assertThat(output.getOut()).contains("[FOLLOW] skip reason=IS_FOLLOW qid=q2");
+    }
+
+    @Test
+    void answer_followLimitReached_skipsWithoutLlmCall(CapturedOutput output) {
+        // count=5 → 상한 ceil(5/2)=3
+        FollowUpResponse res = service.answer(answerReq(5, false, 3, NORMAL_ANSWER));
+
+        assertThat(res.needFollow()).isFalse();
+        verifyNoInteractions(llmJsonCaller);
+        assertThat(output.getOut()).contains("[FOLLOW] skip reason=LIMIT qid=q2");
+        assertThat(InterviewService.followLimit(5)).isEqualTo(3);
+        assertThat(InterviewService.followLimit(4)).isEqualTo(2);
+    }
+
+    @Test
+    void answer_tooShort_skipsWithoutLlmCall(CapturedOutput output) {
+        FollowUpResponse res = service.answer(answerReq(5, false, 0, "  ㅁㄴㅇㄹ  "));
+
+        assertThat(res.needFollow()).isFalse();
+        verifyNoInteractions(llmJsonCaller);
+        assertThat(output.getOut()).contains("[FOLLOW] skip reason=TOO_SHORT qid=q2");
+    }
+
+    @Test
+    void answer_evasive_skipsWithoutLlmCall(CapturedOutput output) {
+        FollowUpResponse res = service.answer(answerReq(5, false, 0, "그 부분은 잘 모르겠습니다. 공부해 보겠습니다."));
+
+        assertThat(res.needFollow()).isFalse();
+        verifyNoInteractions(llmJsonCaller);
+        assertThat(output.getOut()).contains("[FOLLOW] skip reason=EVASIVE qid=q2");
+    }
+
+    @Test
+    void answer_needFollow_assignsIdWithSuffix() {
+        answerReturns(new LlmFollowUpResult(true, "  비관적 락의 데드락은 어떻게 막았나요?  ", "동시성 이해"));
+
+        FollowUpResponse res = service.answer(answerReq(5, false, 1, NORMAL_ANSWER));
+
+        assertThat(res.needFollow()).isTrue();
+        assertThat(res.id()).isEqualTo("q2-f");
+        assertThat(res.question()).isEqualTo("비관적 락의 데드락은 어떻게 막았나요?");
+        assertThat(res.intent()).isEqualTo("동시성 이해");
+    }
+
+    @Test
+    void answer_noFollow_returnsFalse() {
+        answerReturns(new LlmFollowUpResult(false, "", ""));
+
+        FollowUpResponse res = service.answer(answerReq(5, false, 0, NORMAL_ANSWER));
+
+        assertThat(res.needFollow()).isFalse();
+        assertThat(res.id()).isNull();
+        assertThat(res.question()).isNull();
+    }
+
+    @Test
+    void answer_validatorRejectsBlankFollowQuestion() {
+        LlmJsonCaller.Validator<LlmFollowUpResult> validator = InterviewService.followUpValidator();
+
+        assertThat(validator.validate(new LlmFollowUpResult(true, "  ", "i"))).isNotNull();
+        assertThat(validator.validate(new LlmFollowUpResult(true, null, "i"))).isNotNull();
+        assertThat(validator.validate(new LlmFollowUpResult(null, "q", "i"))).isNotNull();
+        assertThat(validator.validate(new LlmFollowUpResult(true, "q", "i"))).isNull();
+        assertThat(validator.validate(new LlmFollowUpResult(false, "", ""))).isNull();
     }
 }

@@ -4,11 +4,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import com.aiJob.ai_interview.config.InterviewProperties;
 import com.aiJob.ai_interview.config.LlmProperties;
+import com.aiJob.ai_interview.dto.AnswerRequest;
 import com.aiJob.ai_interview.dto.FinishResponse;
+import com.aiJob.ai_interview.dto.FollowUpResponse;
+import com.aiJob.ai_interview.dto.LlmFollowUpResult;
 import com.aiJob.ai_interview.dto.InterviewContext;
 import com.aiJob.ai_interview.dto.ItemEvaluation;
 import com.aiJob.ai_interview.dto.LlmFinishResult;
@@ -18,12 +23,15 @@ import com.aiJob.ai_interview.dto.QaItem;
 import com.aiJob.ai_interview.dto.Question;
 import com.aiJob.ai_interview.dto.StartResponse;
 import com.aiJob.ai_interview.llm.FinishPrompt;
+import com.aiJob.ai_interview.llm.FollowUpPrompt;
 import com.aiJob.ai_interview.llm.LlmJsonCaller;
 import com.aiJob.ai_interview.llm.PromptFactory;
 import com.aiJob.ai_interview.llm.StartPrompt;
 
 @Service
 public class InterviewService {
+
+    private static final Logger log = LoggerFactory.getLogger(InterviewService.class);
 
     static final Set<String> ALLOWED_CATEGORIES = Set.of("기술", "인성", "경험", "상황");
     static final String ETC_CATEGORY = "기타";
@@ -89,6 +97,79 @@ public class InterviewService {
         }
         String c = category.strip();
         return ALLOWED_CATEGORIES.contains(c) ? c : ETC_CATEGORY;
+    }
+
+    // ===== answer (꼬리질문 판단) =====
+
+    static final int MIN_ANSWER_LENGTH_FOR_FOLLOW = 10;
+    static final List<String> EVASIVE_PHRASES = List.of("모르겠습니다", "모릅니다", "잘 모르겠");
+    static final String FOLLOW_ID_SUFFIX = "-f";
+
+    enum SkipReason { IS_FOLLOW, LIMIT, TOO_SHORT, EVASIVE }
+
+    public FollowUpResponse answer(AnswerRequest req) {
+        SkipReason skip = skipReason(req);
+        if (skip != null) {
+            // LLM 호출 없이 서버에서 거른다 (비용 절감)
+            log.info("[FOLLOW] skip reason={} qid={}", skip, sanitizeForLog(req.questionId()));
+            return FollowUpResponse.none();
+        }
+
+        FollowUpPrompt prompt = promptFactory.followUpPrompt(req.context(), req.question(), req.answer());
+        LlmFollowUpResult result = llmJsonCaller.callForJson(
+                "answer", llmProperties.quickModel(), llmProperties.maxTokens(), prompt.system(), prompt.user(),
+                LlmFollowUpResult.class, followUpValidator());
+
+        if (!Boolean.TRUE.equals(result.needFollow())) {
+            return FollowUpResponse.none();
+        }
+        return new FollowUpResponse(
+                true,
+                req.questionId() + FOLLOW_ID_SUFFIX,
+                result.question().strip(),
+                result.intent() == null ? "" : result.intent().strip());
+    }
+
+    /** 꼬리질문이 의미 없는 경우를 LLM 호출 전에 판별. null이면 LLM 판단으로 넘긴다. */
+    static SkipReason skipReason(AnswerRequest req) {
+        if (req.follow()) {
+            return SkipReason.IS_FOLLOW;
+        }
+        if (req.followUsed() >= followLimit(req.context().count())) {
+            return SkipReason.LIMIT;
+        }
+        String answer = req.answer().strip();
+        if (answer.length() < MIN_ANSWER_LENGTH_FOR_FOLLOW) {
+            return SkipReason.TOO_SHORT;
+        }
+        if (EVASIVE_PHRASES.stream().anyMatch(answer::contains)) {
+            return SkipReason.EVASIVE;
+        }
+        return null;
+    }
+
+    /** 꼬리질문 상한 = ceil(count / 2) */
+    static int followLimit(int count) {
+        return (count + 1) / 2;
+    }
+
+    /** needFollow 누락, 또는 needFollow=true인데 질문이 비어 있으면 재시도 대상. */
+    static LlmJsonCaller.Validator<LlmFollowUpResult> followUpValidator() {
+        return result -> {
+            if (result.needFollow() == null) {
+                return "needFollow 없음";
+            }
+            if (result.needFollow() && (result.question() == null || result.question().isBlank())) {
+                return "needFollow=true인데 question이 비어 있음";
+            }
+            return null;
+        };
+    }
+
+    /** 로그 위조 방지: 클라이언트 입력값의 개행 제거 + 길이 제한 */
+    private static String sanitizeForLog(String value) {
+        String s = value.replaceAll("[\\r\\n\\t]", "_");
+        return s.length() > 50 ? s.substring(0, 50) + "..." : s;
     }
 
     // ===== finish =====

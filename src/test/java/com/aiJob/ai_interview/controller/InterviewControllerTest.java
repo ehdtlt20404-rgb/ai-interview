@@ -20,7 +20,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import com.aiJob.ai_interview.dto.AnswerRequest;
 import com.aiJob.ai_interview.dto.FinishResponse;
+import com.aiJob.ai_interview.dto.FollowUpResponse;
 import com.aiJob.ai_interview.dto.InterviewContext;
 import com.aiJob.ai_interview.dto.ItemEvaluation;
 import com.aiJob.ai_interview.dto.Question;
@@ -136,5 +138,41 @@ class InterviewControllerTest {
     @Test
     void finish_answerOver2000_returns400() throws Exception {
         postFinish("[" + qa("a".repeat(2001), false) + "]").andExpect(status().isBadRequest());
+    }
+
+    // ===== answer =====
+
+    private ResultActions postAnswer(String answerJson, int followUsed) throws Exception {
+        String body = "{\"context\":" + CONTEXT_JSON + ",\"questionId\":\"q1\",\"question\":\"질문\","
+                + "\"answer\":" + answerJson + ",\"follow\":false,\"followUsed\":" + followUsed + "}";
+        return mockMvc.perform(post("/api/interview/answer")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+    }
+
+    @Test
+    void answer_validRequest_returns200() throws Exception {
+        when(interviewService.answer(any(AnswerRequest.class)))
+                .thenReturn(new FollowUpResponse(true, "q1-f", "꼬리질문", "의도"));
+
+        postAnswer("\"충분히 긴 답변입니다. 경험을 근거로 설명했습니다.\"", 0)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.needFollow").value(true))
+                .andExpect(jsonPath("$.id").value("q1-f"));
+    }
+
+    @Test
+    void answer_blankAnswer_returns400() throws Exception {
+        postAnswer("\"   \"", 0).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void answer_answerOver2000_returns400() throws Exception {
+        postAnswer("\"" + "a".repeat(2001) + "\"", 0).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void answer_negativeFollowUsed_returns400() throws Exception {
+        postAnswer("\"충분히 긴 답변입니다.\"", -1).andExpect(status().isBadRequest());
     }
 }
