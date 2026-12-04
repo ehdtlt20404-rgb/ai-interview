@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 
 import type { Company } from '../../api/types';
+import { cssVar } from '../../lib/cssVar';
 import { BootScene } from '../scenes/BootScene';
 import { DebugTilesScene } from '../scenes/DebugTilesScene';
 import { TownScene } from '../scenes/TownScene';
@@ -27,7 +28,7 @@ export function createTownGameConfig(parent: HTMLElement, options: TownGameOptio
     // 캔버스 = 부모(네비 아래 전체) 크기. 창이 바뀌면 Scale.RESIZE가 따라가고 씬이 카메라를 다시 맞춘다
     width: '100%',
     height: '100%',
-    backgroundColor: '#3f4a5a',
+    backgroundColor: cssVar('--c-bg', '#0b1020'),
     pixelArt: true,
     roundPixels: true,
     physics: { default: 'arcade', arcade: { debug: false } },

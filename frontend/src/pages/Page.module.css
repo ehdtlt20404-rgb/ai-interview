@@ -20,13 +20,16 @@
 }
 
 .notice {
+  composes: panel from '../styles/game.module.css';
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   align-items: flex-start;
   padding: var(--space-4) var(--space-5);
-  background: var(--color-surface);
-  border-radius: var(--radius-lg);
+}
+
+.retry {
+  composes: button from '../styles/game.module.css';
 }
 
 .notice p {

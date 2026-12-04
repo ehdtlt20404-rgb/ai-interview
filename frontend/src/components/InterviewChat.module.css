@@ -37,7 +37,7 @@
   height: 6px;
   overflow: hidden;
   background: var(--color-surface-muted);
-  border-radius: 999px;
+  border-radius: 0;
 }
 
 .barFill {
@@ -115,33 +115,33 @@
 }
 
 .catTech {
-  color: #1d4ed8;
-  background: #e0e9ff;
+  color: var(--cat-1);
+  background: var(--cat-1-bg);
 }
 
 .catPersona {
-  color: #9d174d;
-  background: #fde4ef;
+  color: var(--cat-2);
+  background: var(--cat-2-bg);
 }
 
 .catExperience {
-  color: #166534;
-  background: #dcf5e4;
+  color: var(--cat-3);
+  background: var(--cat-3-bg);
 }
 
 .catSituation {
-  color: #92400e;
-  background: #fdf0d8;
+  color: var(--cat-4);
+  background: var(--cat-4-bg);
 }
 
 .catAi {
-  color: #6b21a8;
-  background: #f1e4fd;
+  color: var(--cat-5);
+  background: var(--cat-5-bg);
 }
 
 .followTag {
   color: var(--color-accent);
-  background: #fff3e3;
+  background: var(--c-warning-soft);
 }
 
 .finishing {
@@ -170,14 +170,14 @@
   margin: 0;
 }
 
-.finishButton,
-.primary {
+.finishButton {
+  composes: button from '../styles/game.module.css';
   padding: var(--space-2) var(--space-5);
-  font-weight: 700;
-  color: var(--color-primary-text);
-  background: var(--color-primary);
-  border: 0;
-  border-radius: var(--radius-md);
+}
+
+.primary {
+  composes: button from '../styles/game.module.css';
+  padding: var(--space-2) var(--space-5);
 }
 
 .primary:disabled {
@@ -185,10 +185,8 @@
 }
 
 .secondary {
+  composes: secondary from '../styles/game.module.css';
   padding: var(--space-2) var(--space-4);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
 }
 
 .inputArea {

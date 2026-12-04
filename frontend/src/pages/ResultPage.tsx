@@ -20,7 +20,7 @@ export function ResultPage({ title = '면접 결과' }: { title?: string }) {
     body = (
       <div className={styles.notice} role="alert">
         <p>{toUserMessage(error)}</p>
-        <button type="button" onClick={reload}>
+        <button type="button" className={styles.retry} onClick={reload}>
           다시 불러오기
         </button>
       </div>
@@ -38,7 +38,7 @@ export function ResultPage({ title = '면접 결과' }: { title?: string }) {
           <WaitingDots message="면접 위원회가 평가 중입니다" />
         )}
         {!polling && (
-          <button type="button" onClick={reload}>
+          <button type="button" className={styles.retry} onClick={reload}>
             다시 확인
           </button>
         )}

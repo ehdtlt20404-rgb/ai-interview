@@ -1,38 +1,4 @@
-/* 디자인 토큰. 이후 게임 화면과 톤을 맞출 때 이 값만 바꾼다 */
-:root {
-  --color-bg: #f5f6f8;
-  --color-surface: #ffffff;
-  --color-surface-muted: #eef0f3;
-  --color-border: #d9dde3;
-  --color-text: #1d2129;
-  --color-text-muted: #5f6775;
-  --color-primary: #2f5bea;
-  --color-primary-text: #ffffff;
-  --color-primary-soft: #e6ecfd;
-  --color-danger: #c62f3b;
-  --color-success: #1f8a4c;
-  --color-accent: #b25e09;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 24px;
-  --space-6: 32px;
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 6%);
-  --shadow-md: 0 4px 16px rgb(0 0 0 / 10%);
-  --font-sans: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
-
-  color-scheme: light;
-  font-family: var(--font-sans);
-  font-size: 15px;
-  line-height: 1.55;
-  color: var(--color-text);
-  background: var(--color-bg);
-}
-
+/* 전역 기본. 색·글꼴·크기 토큰은 styles/tokens.css */
 *,
 *::before,
 *::after {
@@ -40,8 +6,37 @@
 }
 
 body {
-  margin: 0;
   min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(circle at 20% -10%, var(--c-violet-soft), transparent 45%),
+    radial-gradient(circle at 110% 20%, var(--c-cyan-soft), transparent 40%),
+    var(--c-bg);
+  background-attachment: fixed;
+}
+
+/* 제목은 픽셀 폰트 */
+h1,
+h2,
+h3 {
+  font-family: var(--font-pixel);
+  letter-spacing: 0.01em;
+}
+
+a {
+  color: var(--c-cyan);
+}
+
+input,
+select,
+textarea {
+  color: var(--c-text);
+  background-color: var(--c-bg-deep);
+}
+
+::selection {
+  color: var(--c-text-on-accent);
+  background: var(--c-violet);
 }
 
 button,
@@ -60,7 +55,7 @@ button:disabled {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-primary);
+  outline: 2px solid var(--c-cyan);
   outline-offset: 2px;
 }
 

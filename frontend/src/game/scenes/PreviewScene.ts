@@ -42,7 +42,7 @@ export class PreviewScene extends Phaser.Scene {
 
   create(): void {
     // 바닥
-    this.add.ellipse(CX, CY + 72, 150, 26, 0x000000, 0.06);
+    this.add.ellipse(CX, CY + 72, 150, 26, 0x000000, 0.3);
     this.chair = this.add.graphics();
     this.chair.fillStyle(0x6b4f3a).fillRoundedRect(CX - 36, CY + 52, 72, 12, 3);
     this.chair.fillStyle(0x4a3628).fillRect(CX - 32, CY + 64, 6, 14).fillRect(CX + 26, CY + 64, 6, 14);

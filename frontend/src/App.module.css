@@ -1,24 +1,80 @@
+/* 상단바: 반투명 다크 + 블러, 높이 56px */
 .nav {
+  position: sticky;
+  top: 0;
+  z-index: 30;
   display: flex;
-  gap: var(--space-4);
+  gap: var(--space-5);
   align-items: center;
   height: var(--nav-height);
   padding: 0 var(--space-5);
-  background: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
+  background: var(--c-nav);
+  box-shadow: 0 var(--pixel) 0 0 var(--c-border);
+  backdrop-filter: blur(10px);
 }
 
-.nav a {
-  color: var(--color-text-muted);
-  text-decoration: none;
-}
-
-.nav a:global(.active) {
-  font-weight: 600;
-  color: var(--color-primary);
-}
-
+/* 로고: 픽셀 폰트 + 보라→시안 그라데이션 글자 */
 .brand {
-  margin-right: var(--space-4);
-  font-weight: 800;
+  font-family: var(--font-pixel);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: transparent;
+  text-decoration: none;
+  white-space: nowrap;
+  background: linear-gradient(90deg, var(--c-violet), var(--c-cyan));
+  background-clip: text;
+  filter: drop-shadow(0 0 6px var(--c-glow-violet));
+}
+
+.menu {
+  display: flex;
+  gap: var(--space-1);
+  align-items: stretch;
+  height: 100%;
+  overflow-x: auto;
+}
+
+.item {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 0 var(--space-3);
+  font-family: var(--font-pixel);
+  font-size: 13px;
+  color: var(--c-text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color 0.12s,
+    background 0.12s;
+}
+
+.item:hover {
+  color: var(--c-text);
+  background: var(--c-violet-soft);
+}
+
+.icon {
+  font-size: 15px;
+}
+
+/* 활성 메뉴: 하단 3px 픽셀 바 + 글로우 */
+.active {
+  color: var(--c-text);
+  text-shadow: 0 0 8px var(--c-glow-cyan);
+}
+
+.active::after {
+  position: absolute;
+  right: var(--space-2);
+  bottom: 0;
+  left: var(--space-2);
+  height: 3px;
+  content: '';
+  background: linear-gradient(90deg, var(--c-violet), var(--c-cyan));
+  box-shadow:
+    0 0 8px var(--c-glow-violet),
+    0 0 14px var(--c-glow-cyan);
 }

@@ -1,5 +1,7 @@
 import * as Phaser from 'phaser';
 
+import { cssVar } from '../../lib/cssVar';
+
 import type { CharacterAppearance } from '../character/CharacterAppearance';
 import { PREVIEW_HEIGHT, PREVIEW_WIDTH, PreviewScene, type PreviewMode } from '../scenes/PreviewScene';
 import { REGISTRY_APPEARANCE, REGISTRY_PREVIEW_MODE } from './keys';
@@ -15,7 +17,7 @@ export function createPreviewGameConfig(
     parent,
     width: PREVIEW_WIDTH,
     height: PREVIEW_HEIGHT,
-    backgroundColor: '#eef0f3',
+    backgroundColor: cssVar('--c-panel-raised', '#1b2440'),
     pixelArt: true,
     // 미리보기는 키 입력을 받지 않는다 (페이지의 입력칸과 충돌 방지)
     input: { keyboard: false },

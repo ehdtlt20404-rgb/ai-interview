@@ -80,12 +80,9 @@
 }
 
 .newButton {
+  composes: button from '../styles/game.module.css';
   padding: var(--space-2) var(--space-5);
-  font-weight: 700;
-  color: var(--color-primary-text);
   text-decoration: none;
-  background: var(--color-primary);
-  border-radius: var(--radius-md);
 }
 
 .error {

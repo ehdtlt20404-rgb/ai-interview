@@ -44,25 +44,18 @@
 }
 
 .card {
+  composes: panel panelHover from '../styles/game.module.css';
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   padding: var(--space-3) var(--space-4);
   text-align: left;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-
-.card:hover {
-  border-color: var(--color-primary);
+  border: 0;
 }
 
 .card.selected {
-  background: var(--color-primary-soft);
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 1px var(--color-primary);
+  background: var(--c-violet-soft);
+  box-shadow: var(--pixel-border-accent), 0 0 14px var(--c-glow-violet);
 }
 
 .cardTitle {
@@ -117,7 +110,7 @@
   align-items: center;
   padding: 2px var(--space-1) 2px var(--space-3);
   background: var(--color-primary-soft);
-  border-radius: 999px;
+  border-radius: 0;
 }
 
 .tag button {
@@ -149,7 +142,7 @@
   color: var(--color-text-muted);
   background: var(--color-surface-muted);
   border: 1px dashed var(--color-border);
-  border-radius: 999px;
+  border-radius: 0;
 }
 
 .chip:hover:not(:disabled) {
@@ -198,7 +191,7 @@
   padding: 3px var(--space-3) 3px 3px;
   background: var(--color-surface-muted);
   border: 1px solid var(--color-border);
-  border-radius: 999px;
+  border-radius: 0;
 }
 
 .knob {
@@ -223,7 +216,7 @@
   margin: 0;
   padding: var(--space-3) var(--space-4);
   color: var(--color-danger);
-  background: #fdecee;
+  background: var(--c-danger-soft);
   border-radius: var(--radius-md);
 }
 
@@ -233,12 +226,9 @@
 }
 
 .submit {
+  composes: button from '../styles/game.module.css';
   padding: var(--space-3) var(--space-6);
-  font-weight: 700;
-  color: var(--color-primary-text);
-  background: var(--color-primary);
-  border: 0;
-  border-radius: var(--radius-md);
+  font-size: 15px;
 }
 
 .submit:disabled {
@@ -252,7 +242,7 @@
   font-weight: 600;
   color: var(--color-primary);
   background: var(--color-primary-soft);
-  border-radius: 999px;
+  border-radius: 0;
 }
 
 /* ApplicantFields: 폼 안에서 칸 간격을 그대로 이어 간다 */

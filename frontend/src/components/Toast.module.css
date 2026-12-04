@@ -8,10 +8,12 @@
   gap: var(--space-3);
   max-width: min(560px, calc(100vw - 32px));
   padding: var(--space-3) var(--space-4);
-  color: #fff;
-  background: #2b2f36;
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
+  font-family: var(--font-pixel);
+  font-size: 13px;
+  color: var(--c-text);
+  background: var(--c-panel-raised);
+  border-radius: 0;
+  box-shadow: var(--pixel-border-accent), var(--pixel-drop);
   transform: translateX(-50%);
 }
 
@@ -26,17 +28,14 @@
 }
 
 .retry {
+  composes: button from '../styles/game.module.css';
   padding: var(--space-1) var(--space-3);
-  color: var(--color-primary-text);
-  background: var(--color-primary);
-  border: 0;
-  border-radius: var(--radius-sm);
 }
 
 .close {
   padding: 0 var(--space-1);
   font-size: 18px;
-  color: #c9ced6;
+  color: var(--c-text-muted);
   background: none;
   border: 0;
 }

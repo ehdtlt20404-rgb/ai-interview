@@ -59,19 +59,38 @@ export function AppRoutes() {
   );
 }
 
+/** 상단 메뉴: 아이콘은 장식(aria-hidden), 이름은 글자 */
+const NAV_ITEMS = [
+  { to: '/town', icon: '🏙', label: '마을', end: false },
+  { to: '/character', icon: '🧑', label: '내 캐릭터', end: false },
+  { to: '/history', icon: '📜', label: '이력', end: false },
+  { to: '/stats', icon: '📊', label: '통계', end: false },
+  { to: '/', icon: '⚡', label: '빠른 모드', end: true },
+] as const;
+
 export function App() {
   return (
     <>
-      <nav className={styles.nav}>
-        <span className={styles.brand}>AI 모의면접</span>
-        <NavLink to="/" end>
-          빠른 모드
+      <header className={styles.nav}>
+        <NavLink to="/town" className={styles.brand} aria-label="AI 면접 마을 홈">
+          AI 면접 마을
         </NavLink>
-        <NavLink to="/town">마을</NavLink>
-        <NavLink to="/character">내 캐릭터</NavLink>
-        <NavLink to="/history">이력</NavLink>
-        <NavLink to="/stats">통계</NavLink>
-      </nav>
+        <nav className={styles.menu} aria-label="주 메뉴">
+          {NAV_ITEMS.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) => (isActive ? `${styles.item} ${styles.active}` : styles.item)}
+            >
+              <span className={styles.icon} aria-hidden="true">
+                {item.icon}
+              </span>
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+      </header>
       <AppRoutes />
     </>
   );

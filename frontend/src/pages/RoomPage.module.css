@@ -51,7 +51,7 @@
   flex: 1 1 auto;
   max-width: 960px;
   overflow: hidden;
-  background: #000;
+  background: var(--c-black);
   border-radius: var(--radius-md);
   aspect-ratio: 3 / 2;
 }
@@ -126,7 +126,7 @@
   margin-left: 6px;
   font-weight: 600;
   background: var(--color-surface-muted);
-  border-radius: 999px;
+  border-radius: 0;
 }
 
 .q,
@@ -194,21 +194,10 @@
   text-align: right;
 }
 
-.primary,
-.ghost,
-.danger {
-  padding: var(--space-2) var(--space-4);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-  border-radius: var(--radius-md);
-}
-
 .primary {
+  composes: button from '../styles/game.module.css';
+  padding: var(--space-2) var(--space-4);
   margin-bottom: var(--space-2);
-  color: var(--color-primary-text);
-  background: var(--color-primary);
-  border: 1px solid var(--color-primary);
 }
 
 .answerButtons .primary {
@@ -216,15 +205,13 @@
 }
 
 .ghost {
-  color: var(--color-text);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  composes: secondary from '../styles/game.module.css';
+  padding: var(--space-2) var(--space-4);
 }
 
 .danger {
-  color: #fff;
-  background: var(--color-danger);
-  border: 1px solid var(--color-danger);
+  composes: danger from '../styles/game.module.css';
+  padding: var(--space-2) var(--space-4);
 }
 
 .primary:disabled,
@@ -240,7 +227,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgb(0 0 0 / 45%);
+  background: var(--c-overlay);
 }
 
 .dialog {

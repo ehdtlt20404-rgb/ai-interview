@@ -22,6 +22,11 @@
   --c-danger-deep: #991b1b;
   --c-warning: #fbbf24;
   --c-overlay: rgb(3 6 16 / 65%);
+  --c-success-soft: rgb(52 211 153 / 12%);
+  --c-danger-soft: rgb(248 113 113 / 12%);
+  --c-warning-soft: rgb(251 191 36 / 10%);
+  --c-warning-border: rgb(251 191 36 / 45%);
+  --c-black: #000000;
   --c-nav: rgb(11 16 32 / 85%);
   --c-shadow: rgb(0 0 0 / 45%);
   --c-glow-violet: rgb(124 92 255 / 55%);
@@ -34,6 +39,24 @@
   --tier-mid: #3b82f6;
   --tier-large: #ef4444;
   --tier-text: #0b1020;
+
+  /* 답변 수준 배지 (L0 낮음 → L3 높음) */
+  --level-0: #b91c1c;
+  --level-1: #c2410c;
+  --level-2: #4c33c9;
+  --level-3: #047857;
+
+  /* 질문 카테고리 태그 (글자 / 배경) */
+  --cat-1: #93c5fd;
+  --cat-1-bg: rgb(59 130 246 / 16%);
+  --cat-2: #f9a8d4;
+  --cat-2-bg: rgb(236 72 153 / 16%);
+  --cat-3: #86efac;
+  --cat-3-bg: rgb(34 197 94 / 14%);
+  --cat-4: #fcd34d;
+  --cat-4-bg: rgb(245 158 11 / 14%);
+  --cat-5: #d8b4fe;
+  --cat-5-bg: rgb(168 85 247 / 16%);
 
   /* 글꼴: 제목·게임 UI는 Galmuri(픽셀), 본문은 Pretendard */
   --font-pixel: 'Galmuri11', 'Pretendard', 'Malgun Gothic', sans-serif;
@@ -55,6 +78,44 @@
     0 calc(var(--pixel) * -1) 0 0 var(--c-violet),
     0 var(--pixel) 0 0 var(--c-violet);
   --pixel-drop: 0 calc(var(--pixel) * 3) 0 0 var(--c-shadow);
+}
+
+/*
+ * 예전 이름(3단계부터 쓰던 --color-*)은 새 팔레트를 가리킨다 → 기존 CSS Modules가 그대로 다크 테마가 된다.
+ * 모서리는 각지게(픽셀), 그림자는 계단식 픽셀 테두리
+ */
+:root {
+  --color-bg: var(--c-bg);
+  --color-surface: var(--c-panel);
+  --color-surface-muted: var(--c-panel-raised);
+  --color-border: var(--c-border);
+  --color-text: var(--c-text);
+  --color-text-muted: var(--c-text-muted);
+  --color-primary: var(--c-violet);
+  --color-primary-text: var(--c-text-on-accent);
+  --color-primary-soft: var(--c-violet-soft);
+  --color-danger: var(--c-danger);
+  --color-success: var(--c-success);
+  --color-accent: var(--c-warning);
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --shadow-sm: var(--pixel-border), var(--pixel-drop);
+  --shadow-md: var(--pixel-border), var(--pixel-drop), 0 12px 28px var(--c-shadow);
+  --font-sans: var(--font-body);
+
+  color-scheme: dark;
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--c-text);
+  background: var(--c-bg);
 }
 
 /* Galmuri11 (SIL OFL 1.1) — 쓰는 두 굵기만 */
