@@ -1,0 +1,15 @@
+{
+  "context": {
+    "role": "Java/Spring 백엔드 개발자",
+    "career": "Y3_5",
+    "type": "MIX",
+    "level": "STRICT",
+    "count": 5,
+    "resume": null
+  },
+  "questionId": "q2",
+  "question": "이력서에 재고 차감 동시성 문제를 분산 락으로 해결했다고 적으셨는데, 어떤 방식으로 해결하셨나요?",
+  "answer": "Redisson 분산 락을 상품 ID 단위로 걸어서 해결했습니다. 락을 획득한 요청만 재고를 조회하고 차감하도록 했고, 적용 이후에는 초과 판매가 발생하지 않았습니다.",
+  "follow": false,
+  "followUsed": 0
+}

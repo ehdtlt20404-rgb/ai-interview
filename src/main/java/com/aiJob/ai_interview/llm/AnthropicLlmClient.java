@@ -98,16 +98,16 @@ public class AnthropicLlmClient implements LlmClient {
                     .body(String.class);
         } catch (RestClientResponseException e) {
             int status = e.getStatusCode().value();
-            log.warn("[LLM] API error status={}", status);
+            log.debug("[LLM] API error status={}", status);
             if (status == HttpStatus.TOO_MANY_REQUESTS.value()) {
                 throw new LlmException(LlmException.Type.LLM_RATE_LIMITED, "LLM API 요청 한도를 초과했습니다", e);
             }
             throw new LlmException(LlmException.Type.LLM_API_ERROR, "LLM API 호출에 실패했습니다 (status=" + status + ")", e);
         } catch (ResourceAccessException e) {
-            log.warn("[LLM] API I/O error: {}", e.getClass().getSimpleName());
+            log.debug("[LLM] API I/O error: {}", e.getClass().getSimpleName());
             throw new LlmException(LlmException.Type.LLM_API_ERROR, "LLM API 연결 실패 또는 타임아웃", e);
         } catch (RestClientException e) {
-            log.warn("[LLM] API client error: {}", e.getClass().getSimpleName());
+            log.debug("[LLM] API client error: {}", e.getClass().getSimpleName());
             throw new LlmException(LlmException.Type.LLM_API_ERROR, "LLM API 호출에 실패했습니다", e);
         }
         long ms = elapsedMs(startNs);

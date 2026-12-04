@@ -99,3 +99,23 @@
 - 해결:
   - 로그용 qid는 개행·탭을 `_`로 치환하고 50자로 자름
   - EVASIVE 오탐은 8번 실제 테스트 결과 보고 판단하기로 기록만 남김
+
+## STEP 7 - GlobalExceptionHandler + 요청 샘플 + README (2026-12-04)
+- 한 일:
+  - `dto/ErrorResponse(code, message)` + `exception/GlobalExceptionHandler`(@RestControllerAdvice)
+    - 400 `INVALID_INPUT`: 검증 실패(`{field}: {메시지}`), JSON 깨짐·enum 오타(`요청 형식이 올바르지 않습니다`) — DEBUG 로그
+    - 502 `LLM_PARSE_ERROR` / 502 `LLM_API_ERROR` / 503 `LLM_RATE_LIMITED` — WARN 1줄 `[ERR] code= path= cause=`(200자, 스택 없음)
+    - 500 `INTERNAL_ERROR` — ERROR + 스택트레이스, 응답에는 고정 문구만
+  - `docs/samples/` UTF-8 JSON 6개: start, answer-normal, answer-evasive, finish-normal, finish-garbage, finish-injection
+  - `requests.http`(IntelliJ HTTP Client, `< ./docs/samples/xxx.json` 참조, 세트 1~3), `README.md`
+  - dummy 키로 `start.json` 1회 호출 → **HTTP 502 `{"code":"LLM_API_ERROR","message":"AI 서비스 호출에 실패했습니다"}`**, `[ERR]` WARN 1줄, 스택트레이스 0줄
+- 문제/발견:
+  - `@ExceptionHandler(Exception.class)`로 전부 받으면 404(없는 경로)·405(GET 호출)·415도 500 `INTERNAL_ERROR`가 되어 버림
+  - 401 발생 시 AnthropicLlmClient의 `[LLM] API error status=401` WARN과 핸들러의 `[ERR]` WARN이 중복으로 찍힘 → "WARN 1줄" 조건 위반
+  - 원인 요약(cause)에 Anthropic 오류 응답 본문 일부(`authentication_error` 등)가 들어감 — 키 값은 아니지만 로그에만 남고 응답에는 노출 안 됨
+  - PowerShell 5.1의 `curl`은 `Invoke-WebRequest` 별칭, `@`로 시작하는 인자는 splatting으로 해석됨
+- 해결:
+  - Spring의 `ErrorResponse`(상태 코드 보유) 4xx 예외는 상태 유지: 404 → `NOT_FOUND`, 그 외 4xx → `INVALID_INPUT` (명세 표에 없던 항목, README 에러 표에 추가)
+  - AnthropicLlmClient의 오류 로그를 DEBUG로 낮추고, 원인은 `[ERR]` 1줄이 담당 (`[LLM] ... ok=false` 줄은 유지)
+  - README의 Windows 예시는 `curl.exe ... --data-binary "@docs/samples/xxx.json"` 형식으로 작성
+  - STEP 4의 "dummy 호출 시 500 + ERROR 스택" 문제 해소 확인

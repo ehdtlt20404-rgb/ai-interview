@@ -1,0 +1,10 @@
+{
+  "context": {
+    "role": "Java/Spring 백엔드 개발자",
+    "career": "Y3_5",
+    "type": "MIX",
+    "level": "STRICT",
+    "count": 5,
+    "resume": "- 2021~현재 커머스 스타트업 백엔드 개발자 (Java 17, Spring Boot 3, JPA, MySQL, Redis, Kafka)\n- 주문/결제 도메인 담당. 결제 승인 API 평균 응답시간 800ms → 250ms 개선 (N+1 쿼리 제거, Redis 캐시 도입)\n- 재고 차감 동시성 문제를 Redisson 분산 락으로 해결, 초과 판매 0건 유지\n- Kafka 기반 주문 이벤트 발행으로 정산 시스템과 비동기 연동\n- 팀 코드 리뷰 가이드 작성 및 신규 입사자 온보딩 담당"
+  }
+}
