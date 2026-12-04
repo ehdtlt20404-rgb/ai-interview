@@ -232,6 +232,17 @@ export const CAR = {
   redVan: [452, 479],
 } as const satisfies Record<string, readonly [number, number]>;
 
+/** 철망 울타리 (모던·공장 지구 경계): 가로(왼 끝·가운데·오른 끝), 세로 */
+export const MESH_FENCE = {
+  left: 355,
+  middle: 356,
+  right: 357,
+  vertical: 358,
+} as const;
+
+/** 문 앞 매트 (밝은 판석, deco 레이어 — 충돌 없음) */
+export const DOOR_MAT = 298;
+
 /** 나무 울타리: 가로(왼 끝·가운데·오른 끝), 세로 */
 export const FENCE = {
   left: 382,

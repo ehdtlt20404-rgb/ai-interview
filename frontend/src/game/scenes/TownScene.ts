@@ -30,18 +30,30 @@ import { findNearbyDoor } from '../logic/doors';
 import { doorOf, doorRect, type Door } from '../logic/geometry';
 import { facingFrom, normalizeVelocity, resolveBlockedAxes, type Facing } from '../logic/movement';
 import { getSpawnPoint } from '../logic/spawn';
+import {
+  BLOCK_HOLD_MS,
+  blockingKind,
+  initialBlockState,
+  pressedDirs,
+  stepBlocked,
+  type BlockState,
+} from '../logic/blockedFeedback';
 import { CameraFollow, minimapIgnoreList } from '../logic/townCamera';
 import { townZoomFor, worldToScreen } from '../logic/viewport';
 import { buildTownTilemap } from '../maps/buildTownTilemap';
-import { FOOT, FOOT_OFFSET, TOWN_COLLISION, boxToPixels } from '../maps/collision';
+import { FOOT, FOOT_OFFSET, TOWN_COLLISION, boxToPixels, footRectAt } from '../maps/collision';
 import { districtTitle, findDistrictAt, type DistrictKey } from '../maps/districts';
-import { BUILDINGS, TOWN_LAYOUT, type MapLabel } from '../maps/townLayout';
+import { BUILDINGS, TOWN_LAYOUT, validateLayout, type MapLabel } from '../maps/townLayout';
 import { PEOPLE } from '../maps/urbanTiles';
 import { Npc } from '../town/Npc';
 import { NOT_READY_LABEL, matchBuildingsToCompanies } from '../town/companyMap';
 
 type Keys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'space' | 'e', Phaser.Input.Keyboard.Key>;
 
+/** 문 글로우 펄스 한 번(밝음 → 흐림 → 밝음) 길이(ms) */
+const GLOW_PULSE_MS = 1000;
+/** 충돌 박스(px) — 막힘 피드백에서 무엇에 막혔는지 찾는다 */
+const PIXEL_BOXES = TOWN_COLLISION.boxes.map((b) => ({ ...boxToPixels(b), kind: b.kind }));
 /** 미니맵 위치 이벤트 간격(ms) */
 const POSITION_INTERVAL = 100;
 
@@ -70,6 +82,10 @@ export class TownScene extends Phaser.Scene {
   private district: DistrictKey | null = null;
   /** 충돌 디버그 오버레이 (개발 모드: F3 또는 ?debugCollision=1) */
   private debugGraphics: Phaser.GameObjects.Graphics | null = null;
+  /** 진입 반경 안 문의 노란 외곽 글로우 (town:near에 연동) */
+  private doorGlow!: Phaser.GameObjects.Graphics;
+  private glowTween: Phaser.Tweens.Tween | null = null;
+  private blockState: BlockState = initialBlockState();
 
   constructor() {
     super('TownScene');
@@ -84,8 +100,12 @@ export class TownScene extends Phaser.Scene {
     this.positionElapsed = POSITION_INTERVAL;
     this.physics.world.setBounds(0, 0, MAP_WIDTH, MAP_HEIGHT);
 
-    buildTownTilemap(this, TOWN_LAYOUT);
+    const { map } = buildTownTilemap(this, TOWN_LAYOUT);
+    // 차는 주차 칸에만 (차로 가운데·횡단보도·인도와 겹치면 validateLayout이 예외)
+    const report = validateLayout(TOWN_LAYOUT, map);
+    devLog(`[TOWN] cars=${report.cars} slots=${report.slots} invalid=${report.invalid}`);
     const obstacles = this.createObstacles();
+    this.blockState = initialBlockState();
     const catalog = (this.registry.get(REGISTRY_COMPANIES) as Company[] | null | undefined) ?? null;
     this.companies = matchBuildingsToCompanies(BUILDINGS, catalog).byId;
     devLog(
@@ -176,8 +196,16 @@ export class TownScene extends Phaser.Scene {
 
     // React(채용공고 카드)가 멈춤을 보낸다. 씬이 끝나면 꼭 떼기 (파괴된 씬이 이벤트를 받지 않게)
     EventBus.on(TOWN_EVENTS.pause, this.onPause, this);
+    // 문 글로우: 문 앞 말풍선과 같은 near/far 이벤트를 듣는다
+    // above(지붕) 위·간판 아래: 문 앞에 선 플레이어에 가려지지 않게 외곽선은 캐릭터보다 위에 그린다
+    this.doorGlow = this.add.graphics().setDepth(DEPTH.above + 1).setVisible(false);
+    this.glowTween = null;
+    EventBus.on(TOWN_EVENTS.near, this.onNearGlow, this);
+    EventBus.on(TOWN_EVENTS.far, this.onFarGlow, this);
     const cleanup = () => {
       EventBus.off(TOWN_EVENTS.pause, this.onPause, this);
+      EventBus.off(TOWN_EVENTS.near, this.onNearGlow, this);
+      EventBus.off(TOWN_EVENTS.far, this.onFarGlow, this);
       this.scale.off(Phaser.Scale.Events.RESIZE, this.onResize, this);
     };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
@@ -249,6 +277,67 @@ export class TownScene extends Phaser.Scene {
     } else {
       keyboard.enableGlobalCapture();
     }
+  }
+
+  /** 진입 반경에 들어온 문: 노란 외곽선 + 바깥 번짐, 1초 주기로 밝아졌다 흐려진다 */
+  private onNearGlow({ companyId }: NearPayload): void {
+    const door = this.doors.find((d) => d.companyId === companyId);
+    if (!door || this.doorGlow.getData('companyId') === companyId) return;
+    const yellow = Phaser.Display.Color.HexStringToColor(cssVar('--c-warning', '#fbbf24')).color;
+    const x = door.x - TILE / 2;
+    const y = door.y - TILE / 2;
+    this.doorGlow
+      .clear()
+      .lineStyle(10, yellow, 0.4)
+      .strokeRect(x - 5, y - 5, TILE + 10, TILE + 10)
+      .lineStyle(4, yellow, 1)
+      .strokeRect(x - 1, y - 1, TILE + 2, TILE + 2)
+      .setData('companyId', companyId)
+      .setAlpha(1)
+      .setVisible(true);
+    this.glowTween?.stop();
+    this.glowTween = this.tweens.add({
+      targets: this.doorGlow,
+      alpha: 0.5,
+      duration: GLOW_PULSE_MS / 2,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+  }
+
+  private onFarGlow(): void {
+    this.glowTween?.stop();
+    this.glowTween = null;
+    this.doorGlow.setVisible(false).setData('companyId', null);
+  }
+
+  /** 막힌 방향으로 계속 밀면: 발밑 먼지 2개 + 0.1초 흔들림 */
+  private updateBlockedFeedback(dx: number, dy: number, delta: number): void {
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    const blocked = { up: body.blocked.up, down: body.blocked.down, left: body.blocked.left, right: body.blocked.right };
+    const { state, fire } = stepBlocked(this.blockState, pressedDirs(dx, dy), blocked, delta);
+    this.blockState = state;
+    if (!fire || !state.dir) return;
+    const foot = footRectAt(this.player.x, this.player.y, TILE_SCALE);
+    const kind = blockingKind(foot, state.dir, PIXEL_BOXES);
+    devLog(`[TOWN] blocked dir=${state.dir} x=${Math.round(this.player.x)} y=${Math.round(this.player.y)} kind=${kind} heldMs>=${BLOCK_HOLD_MS}`);
+    const dust = Phaser.Display.Color.HexStringToColor(cssVar('--c-text-muted', '#9aa3b8')).color;
+    const footY = foot.y + foot.h;
+    for (const sx of [-1, 1]) {
+      const puff = this.add
+        .rectangle(this.player.x + sx * (foot.w / 2 - 3), footY - 3, 6, 6, dust, 0.9)
+        .setDepth(characterDepth(footY) + 1);
+      this.tweens.add({
+        targets: puff,
+        x: puff.x + sx * 8,
+        y: puff.y - 8,
+        alpha: 0,
+        duration: 300,
+        onComplete: () => puff.destroy(),
+      });
+    }
+    this.cameras.main.shake(100, 0.002);
   }
 
   /** 보이지 않는 zone 바디 (Arcade static). 박스는 종류별 규칙으로 계산돼 있다 */
@@ -335,6 +424,7 @@ export class TownScene extends Phaser.Scene {
     // 막혀서 속도가 0인 프레임에도 걷는 모습 유지 (입력 기준)
     const moving = dx !== 0 || dy !== 0;
     this.player.anims.play(moving ? ANIM.walk(this.facing) : ANIM.idle(this.facing), true);
+    this.updateBlockedFeedback(dx, dy, delta);
 
     const near = findNearbyDoor({ x: this.player.x, y: this.player.y }, this.doors, DOOR_RADIUS);
     this.updateDoorHint(near?.companyId ?? null);

@@ -671,3 +671,20 @@
   - 사용자 5173 서버: 파일 mtime만 갱신(touch)해서 다시 읽게 함 → 정상 CSS 확인
   - 테스트: cameraFollowsPlayerAfterCreate, cameraKeepsFollowingAfterResize, minimapIgnoreListExcludesPlayer, playerDepthBetweenGroundAndAboveLayer, fallsBackToDefaultTextureWhenMissing
 - 확인: 백엔드 수정 없음 → gradle·bootRun 생략. 프론트 test 157개·lint·build 통과. 브라우저(가짜 API): 첫 진입 가운데, 900×600 줌 0.75, 다시 1600×900, ?from=data-ai-mid 문 앞 모두 플레이어 보임
+
+## STEP 5-1f: 자동차 막힘 + 통과/막힘 시각 구분 + 미니맵 호버
+- 한 일:
+  - 차: `townLayout.parkingSlots` 정의 → 차는 슬롯에만 생성(한 칸 건너 하나, 빈 칸에 P). 슬롯은 세로 대로 맨 바깥 차선(교차로·횡단보도 앞뒤 비움)과 공장(임베디드) 지구 주차장. 가로 대로는 1×2 세로 차가 가운데 차선을 넘어가서 두지 않음. 공장 테마 소품의 트럭·밴 제거
+  - `validateLayout()`: 차가 슬롯 밖이거나 차체가 인도·횡단보도·교차로·차로 가운데와 겹치면 예외. TownScene에서 `[TOWN] cars=31 slots=62 invalid=0`
+  - 경계: 덤불 타일(나무처럼 보임) 줄을 없애고 `buildBoundary(rect, gates[])`로 울타리(모던·공장 철망 355~358, 나머지 나무 382~385) + 명시적 개구부. 개구부는 정문·뒷문 모두 4칸(최소 3, 좁거나 기둥 자리 없으면 예외), 양옆 기둥(정문 위·아래는 가로등 아치, 나머지 돌기둥), 바닥은 개구부 + 안쪽 1줄 밝은 보도블록
+  - 뒷문 위치: 그 변 쪽으로 문이 난 건물이 있으면 그 문 앞, 아니면 가운데부터 건물에 안 막히는 자리
+  - 문 앞 1칸 매트(298), 진입 반경에 들어가면 문에 노란 외곽 글로우(1초 펄스, `town:near`/`town:far` 이벤트를 씬이 같이 들음)
+  - 막힘 피드백: 막힌 방향으로 0.3초 이상 누르면 발밑 먼지 2개 + 카메라 0.1초 흔들림, `[TOWN] blocked dir= x= y= kind=` (0.7초마다 반복)
+  - 미니맵 툴팁(React): `minimapToWorld` + 기존 `findDistrictAt` → 지구명·분야·규모별 회사 수, 건물 위는 회사명 + 규모 배지. 클릭해도 이동 없음. `[MINIMAP] hover district= companies=`
+  - 테스트: carsOnlyOnParkingSlots, carsNeverOverlapCrosswalkOrLaneCenter, everyDistrictBoundaryHasGate, noTreeRowUsedAsBoundary, minimapToWorldMapsCorners, minimapTooltipShowsDistrictAndCounts (+ summarizesDistrictCompaniesByTier, firesBlockedFeedbackAfterHoldingIntoWall). everyDoorReachableWithFootHitbox는 그대로 통과
+- 문제/발견:
+  - 타일시트에 생울타리 전용 타일이 없음(328~332는 차양) → 울타리 2종으로 경계. 매트 전용 타일도 없어 밝은 판석 298 사용
+  - 뒷문을 건물 피해 옮겼더니 mobile-large(입구 위 지구, 대기업이 아래쪽) 복귀 스폰이 울타리에 걸림 — 그 문이 원래 뒷문 앞에 있었음 → 문이 난 변이면 문 앞에 뒷문
+  - 막힌 축 속도를 0으로 만들면 다음 물리 스텝엔 blocked가 꺼져 한 프레임씩 깜빡임 → 150ms 유예로 연속 막힘 판정
+  - 문 글로우가 캐릭터 아래(99)라 문 앞에 서면 가려짐 → above 위(10001)로
+- 확인: 백엔드 수정 없음 → gradle·bootRun 생략. 프론트 test 165개·lint·build 통과. 브라우저(가짜 API, 5174 새로 띄움): 차는 바깥 차선·주차장에만, 횡단보도·가로 대로 비어 있음, F3 박스와 울타리·기둥 일치, 문 글로우·막힘 로그(planter, building)·미니맵 툴팁 확인

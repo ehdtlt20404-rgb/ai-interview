@@ -10,11 +10,13 @@ import {
   CAR,
   CROSSWALK,
   DOOR,
+  DOOR_MAT,
   FENCE,
   FLOWERS,
   GRASS,
   GREY_FLOOR,
   LAMP,
+  MESH_FENCE,
   PLAZA,
   PROP,
   ROAD,
@@ -138,7 +140,7 @@ const PROP_KIND = {
   lamp: 'lamp',
   gate: 'lamp',
   pillar: 'fence',
-  hedge: 'fence',
+  fence: 'fence',
   barrier: 'fence',
   block: 'fence',
   bollard: 'sign',
@@ -207,10 +209,32 @@ export interface MapLabel {
   kind: 'district' | 'town' | 'direction';
 }
 
+/** 차를 세울 수 있는 칸 (1×2 세로 차의 아래 칸). curb: 세로 대로 가장자리 주차 차선 / lot: 공장 지구 주차장(P) */
+export interface ParkingSlot {
+  x: number;
+  y: number;
+  kind: 'curb' | 'lot';
+}
+
+/** 지구 경계 출입구 */
+export interface DistrictGate {
+  district: DistrictKey;
+  side: Side;
+  /** 광장을 향한 정문 (아치·간판) */
+  main: boolean;
+  /** 경계에서 뚫린 칸 (월드 타일) */
+  cells: ReadonlyArray<readonly [number, number]>;
+  /** 밝은 보도블록을 까는 칸: 개구부 + 안쪽 1줄 */
+  floorCells: ReadonlyArray<readonly [number, number]>;
+  floorTile: number;
+}
+
 export interface TownLayout {
   width: number;
   height: number;
   roads: readonly TileRect[];
+  gates: readonly DistrictGate[];
+  parkingSlots: readonly ParkingSlot[];
   districts: readonly District[];
   floors: readonly Floor[];
   fountains: readonly TileRect[];
@@ -244,29 +268,110 @@ export const STREET_COMPANIES: readonly DistrictCompany[] = [
 
 // ----- 구역 안 지역 좌표 -----
 
-/** 생울타리 줄 */
-const HEDGE = { x0: 1, y0: 1, x1: DISTRICT_W - 2, y1: DISTRICT_H - 2 };
-/** 지구 바닥 (생울타리 안쪽) */
+/** 경계 울타리 줄 (지역 좌표, 둘레 인도 바로 안쪽) */
+const RING = { tileX: 1, tileY: 1, widthTiles: DISTRICT_W - 2, heightTiles: DISTRICT_H - 2 };
+/** 지구 바닥 (울타리 안쪽) */
 const INNER = { x0: 2, y0: 2, x1: DISTRICT_W - 3, y1: DISTRICT_H - 3 };
 const GATE_WIDTH = 4;
-const BACK_GATE_WIDTH = 2;
 const LATTICE = 3;
 
 const OPPOSITE: Record<Side, Side> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
+/** 경계 변에서 지구 안쪽 방향 */
+const INWARD: Record<Side, readonly [number, number]> = { top: [0, 1], bottom: [0, -1], left: [1, 0], right: [-1, 0] };
 
 const inRect = (x: number, y: number, r: TileRect) =>
   x >= r.tileX && x < r.tileX + r.widthTiles && y >= r.tileY && y < r.tileY + r.heightTiles;
 
-/** 생울타리에서 뚫린 칸 (지역 좌표) */
-function gateCells(side: Side, width: number): Array<[number, number]> {
+// ----- 경계 (울타리 + 출입구) -----
+
+/** 울타리 타일 한 벌: 가로(왼 끝·가운데·오른 끝), 세로 */
+export interface FenceTiles {
+  left: number;
+  middle: number;
+  right: number;
+  vertical: number;
+}
+
+/** 출입구 최소 폭 (발 박스가 여유 있게 지나가는 3칸) */
+export const MIN_GATE_WIDTH = 3;
+
+/** 경계 개구부. start = 그 변의 몇 번째 칸부터(0 = 모서리), 양옆에 기둥이 들어갈 자리가 있어야 한다 */
+export interface BoundaryGate {
+  side: Side;
+  start: number;
+  width: number;
+  /** arch: 가로등 아치(위·아래 변, 전깃줄과 이어짐) / post: 돌기둥 */
+  pillar: 'arch' | 'post';
+}
+
+export interface Boundary {
+  props: Prop[];
+  openings: Array<{ side: Side; cells: Array<[number, number]> }>;
+}
+
+/** 변의 칸 (월드 타일, 변을 따라 순서대로, 모서리 포함) */
+function sideCells(rect: TileRect, side: Side): Array<[number, number]> {
+  const { tileX: x0, tileY: y0, widthTiles: w, heightTiles: h } = rect;
   if (side === 'top' || side === 'bottom') {
-    const y = side === 'top' ? HEDGE.y0 : HEDGE.y1;
-    const x0 = DISTRICT_W / 2 - width / 2;
-    return Array.from({ length: width }, (_, i) => [x0 + i, y]);
+    const y = side === 'top' ? y0 : y0 + h - 1;
+    return Array.from({ length: w }, (_, i) => [x0 + i, y]);
   }
-  const x = side === 'left' ? HEDGE.x0 : HEDGE.x1;
-  const y0 = DISTRICT_H / 2 - width / 2;
-  return Array.from({ length: width }, (_, i) => [x, y0 + i]);
+  const x = side === 'left' ? x0 : x0 + w - 1;
+  return Array.from({ length: h }, (_, i) => [x, y0 + i]);
+}
+
+/**
+ * 사각형 둘레를 울타리로 두르고, gates 자리만 명시적으로 뚫는다 (양옆 기둥).
+ * 나무·덤불은 경계로 쓰지 않는다 — 막히는 경계는 항상 울타리로 보인다.
+ */
+export function buildBoundary(rect: TileRect, gates: readonly BoundaryGate[], tiles: FenceTiles): Boundary {
+  const key = (x: number, y: number) => `${x},${y}`;
+  const open = new Set<string>();
+  const pillars = new Map<string, BoundaryGate['pillar']>();
+  const openings: Boundary['openings'] = [];
+  for (const g of gates) {
+    const cells = sideCells(rect, g.side);
+    if (g.width < MIN_GATE_WIDTH) {
+      throw new Error(`gate too narrow: ${g.side} width=${g.width}`);
+    }
+    if (g.start < 2 || g.start + g.width > cells.length - 2) {
+      throw new Error(`gate has no room for pillars: ${g.side} start=${g.start} width=${g.width}`);
+    }
+    const gateCells = cells.slice(g.start, g.start + g.width);
+    for (const [x, y] of gateCells) open.add(key(x, y));
+    for (const [x, y] of [cells[g.start - 1]!, cells[g.start + g.width]!]) pillars.set(key(x, y), g.pillar);
+    openings.push({ side: g.side, cells: gateCells });
+  }
+  const top = rect.tileY;
+  const bottom = rect.tileY + rect.heightTiles - 1;
+  const left = rect.tileX;
+  const right = rect.tileX + rect.widthTiles - 1;
+  const onRing = (x: number, y: number) =>
+    x >= left && x <= right && y >= top && y <= bottom && (x === left || x === right || y === top || y === bottom);
+  const isFence = (x: number, y: number) => onRing(x, y) && !open.has(key(x, y)) && !pillars.has(key(x, y));
+
+  const props: Prop[] = [];
+  const ring = new Map<string, [number, number]>();
+  for (const side of ['top', 'bottom', 'left', 'right'] as const) {
+    for (const c of sideCells(rect, side)) ring.set(key(c[0], c[1]), c);
+  }
+  for (const [x, y] of ring.values()) {
+    const k = key(x, y);
+    if (open.has(k)) continue;
+    const pillar = pillars.get(k);
+    if (pillar) {
+      props.push(pillar === 'arch' ? tall('gate', x, y, LAMP.double) : solid('pillar', x, y, [PROP.stoneBlock]));
+      continue;
+    }
+    let tile: number = tiles.vertical;
+    if (y === top || y === bottom) {
+      const l = isFence(x - 1, y);
+      const r = isFence(x + 1, y);
+      tile = !l && r ? tiles.left : l && !r ? tiles.right : tiles.middle;
+    }
+    props.push(solid('fence', x, y, [tile]));
+  }
+  return { props, openings };
 }
 
 type DomainTier = 'SME' | 'MID' | 'LARGE';
@@ -353,11 +458,11 @@ const THEME_PROPS: Record<DistrictTheme, ReadonlyArray<(x: number, y: number) =>
   ],
   factory: [
     (x, y) => solid('cone', x, y, [PROP.cone]),
-    (x, y) => solid('car', x, y, CAR.greenTruck),
+    (x, y) => solid('barrier', x, y, [BARRIER.orangeWide]),
     (x, y) => solid('barrier', x, y, [BARRIER.orange]),
     (x, y) => tall('lamp', x, y, LAMP.street),
     (x, y) => solid('block', x, y, [PROP.stoneBlock]),
-    (x, y) => solid('car', x, y, CAR.orangeVan),
+    (x, y) => solid('cone', x, y, [PROP.cone]),
     (x, y) => solid('barrier', x, y, [BARRIER.red]),
   ],
   classic: [
@@ -395,18 +500,35 @@ const FLAT_DECOR: Record<DistrictTheme, readonly number[]> = {
   plaza: [FLOWERS[1], FLOWERS[3]],
 };
 
-/** 생울타리 덤불 (테마별) */
-const HEDGE_TILE: Record<DistrictTheme, number> = {
-  modern: BUSH.potted,
-  cafe: BUSH.round,
-  garden: BUSH.orangeSmall,
-  factory: BUSH.pine,
-  classic: BUSH.round,
-  street: BUSH.potted,
-  plaza: BUSH.round,
+/** 경계 울타리 (테마별): 모던·공장은 철망, 나머지는 나무 울타리 */
+const BOUNDARY_FENCE: Record<DistrictTheme, FenceTiles> = {
+  modern: MESH_FENCE,
+  factory: MESH_FENCE,
+  cafe: FENCE,
+  garden: FENCE,
+  classic: FENCE,
+  street: FENCE,
+  plaza: FENCE,
 };
 
+/** 출입구 바닥: 지구 바닥과 대비되는 밝은 보도블록 (베이지 바닥 지구는 회색 타일) */
+const GATE_FLOOR: Record<DistrictTheme, number> = {
+  modern: PLAZA[1][1],
+  factory: PLAZA[1][1],
+  garden: PLAZA[1][1],
+  classic: PLAZA[1][1],
+  cafe: GREY_FLOOR[1][1],
+  street: GREY_FLOOR[1][1],
+  plaza: GREY_FLOOR[1][1],
+};
+
+/** 지역 좌표 사각형 안인가 */
+const inLocal = (x: number, y: number, r: readonly [number, number, number, number]) =>
+  x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3];
+
 export interface DistrictParts {
+  gates: DistrictGate[];
+  parkingSlots: ParkingSlot[];
   floors: Floor[];
   fountains: TileRect[];
   buildings: PlacedBuilding[];
@@ -446,7 +568,17 @@ export function buildDistrict(district: District, companies: readonly DistrictCo
   const ox = district.rect.tileX;
   const oy = district.rect.tileY;
   const theme = district.theme;
-  const parts: DistrictParts = { floors: [], fountains: [], buildings: [], props: [], wires: [], routes: [], labels: [] };
+  const parts: DistrictParts = {
+    gates: [],
+    parkingSlots: [],
+    floors: [],
+    fountains: [],
+    buildings: [],
+    props: [],
+    wires: [],
+    routes: [],
+    labels: [],
+  };
   const key = (x: number, y: number) => `${x},${y}`;
   /** 소품을 두면 안 되는 칸 (지역 좌표): 건물 + 둘레 1칸, 입구 앞, 광장 분수·스폰 */
   const reserved = new Set<string>();
@@ -473,8 +605,23 @@ export function buildDistrict(district: District, companies: readonly DistrictCo
     walkers: 2,
   });
 
+  // 건물 자리 (경계 출입구가 건물 벽에 막히지 않게 먼저 정한다)
+  const entrance = district.entrance;
+  const slots: Array<[number, number]> =
+    district.key === 'STARTUP_SI'
+      ? streetSlots()
+      : entrance === null
+        ? []
+        : companies.map((c) => domainSlots(entrance)[c.tier as DomainTier]);
+  const buildingRects = companies.flatMap((c, i) => {
+    const slot = slots[i];
+    if (!slot) return [];
+    const size = BUILDING_SIZE[c.tier];
+    return [[slot[0], slot[1], size.w, size.h] as const];
+  });
+
   const floor = FLOOR_OF[theme];
-  if (district.entrance === null) {
+  if (entrance === null) {
     // 광장: 생울타리 없이 사방이 열려 있다
     if (floor) {
       parts.floors.push({ rect: { tileX: ox + 1, tileY: oy + 1, widthTiles: DISTRICT_W - 2, heightTiles: DISTRICT_H - 2 }, kind: floor });
@@ -483,36 +630,38 @@ export function buildDistrict(district: District, companies: readonly DistrictCo
     if (floor) {
       parts.floors.push({ rect: { tileX: ox + INNER.x0, tileY: oy + INNER.y0, widthTiles: innerW, heightTiles: innerH }, kind: floor });
     }
-    // 생울타리 + 입구(아치 기둥, 전깃줄, 간판) + 뒷문
-    const entrance = district.entrance;
-    const gate = gateCells(entrance, GATE_WIDTH);
-    const back = gateCells(OPPOSITE[entrance], BACK_GATE_WIDTH);
-    const open = new Set([...gate, ...back].map(([x, y]) => key(x, y)));
+    // 경계 울타리 + 정문(광장 쪽, 아치·전깃줄·간판) + 뒷문. 개구부는 모두 4칸 폭, 양옆 기둥
     const vertical = entrance === 'top' || entrance === 'bottom';
-    const [gx0, gy0] = gate[0]!;
-    const [gx1, gy1] = gate[gate.length - 1]!;
-    const pillars = vertical ? [key(gx0 - 1, gy0), key(gx1 + 1, gy1)] : [key(gx0, gy0 - 1), key(gx1, gy1 + 1)];
-    for (let y = HEDGE.y0; y <= HEDGE.y1; y++) {
-      for (let x = HEDGE.x0; x <= HEDGE.x1; x++) {
-        const onRing = y === HEDGE.y0 || y === HEDGE.y1 || x === HEDGE.x0 || x === HEDGE.x1;
-        if (!onRing || open.has(key(x, y))) continue;
-        if (pillars.includes(key(x, y))) {
-          // 위·아래 입구는 가로등 기둥(위 칸이 아치), 옆 입구는 위 칸이 생울타리라 돌기둥
-          parts.props.push(vertical ? tall('gate', ox + x, oy + y, LAMP.double) : solid('pillar', ox + x, oy + y, [PROP.stoneBlock]));
-        } else {
-          parts.props.push(solid('hedge', ox + x, oy + y, [HEDGE_TILE[theme]]));
-        }
+    const sideLength = (side: Side) => (side === 'top' || side === 'bottom' ? RING.widthTiles : RING.heightTiles);
+    const centerStart = (side: Side) => (sideLength(side) - GATE_WIDTH) / 2;
+    const back = OPPOSITE[entrance];
+    const gates: BoundaryGate[] = [
+      { side: entrance, start: centerStart(entrance), width: GATE_WIDTH, pillar: vertical ? 'arch' : 'post' },
+      { side: back, start: backGateStart(back, buildingRects), width: GATE_WIDTH, pillar: 'post' },
+    ];
+    const ringWorld = { ...RING, tileX: ox + RING.tileX, tileY: oy + RING.tileY };
+    const boundary = buildBoundary(ringWorld, gates, BOUNDARY_FENCE[theme]);
+    parts.props.push(...boundary.props);
+    for (const opening of boundary.openings) {
+      const [dx, dy] = INWARD[opening.side];
+      // 출입구 안쪽 2칸은 비워 둔다
+      for (const [x, y] of opening.cells) {
+        reserved.add(key(x - ox + dx, y - oy + dy));
+        reserved.add(key(x - ox + 2 * dx, y - oy + 2 * dy));
       }
+      parts.gates.push({
+        district: district.key,
+        side: opening.side,
+        main: opening.side === entrance,
+        cells: opening.cells,
+        floorCells: [...opening.cells, ...opening.cells.map(([x, y]) => [x + dx, y + dy] as const)],
+        floorTile: GATE_FLOOR[theme],
+      });
     }
-    // 입구 안쪽 2칸은 비워 둔다
-    const dx = entrance === 'left' ? 1 : entrance === 'right' ? -1 : 0;
-    const dy = entrance === 'top' ? 1 : entrance === 'bottom' ? -1 : 0;
-    for (const [x, y] of gate) {
-      reserved.add(key(x + dx, y + dy));
-      reserved.add(key(x + 2 * dx, y + 2 * dy));
-    }
+    const mainCells = boundary.openings.find((o) => o.side === entrance)!.cells.map(([x, y]) => [x - ox, y - oy] as const);
+    const [gx0, gy0] = mainCells[0]!;
     if (vertical) {
-      for (const [x, y] of gate) parts.wires.push([ox + x, oy + y - 1]);
+      for (const [x, y] of mainCells) parts.wires.push([ox + x, oy + y - 1]);
       parts.labels.push({ x: ox + DISTRICT_W / 2, y: oy + gy0 - 1, text: districtTitle(district), kind: 'district' });
     } else {
       parts.labels.push({ x: ox + gx0 + 0.5, y: oy + gy0 - 2, text: districtTitle(district), kind: 'district' });
@@ -520,13 +669,6 @@ export function buildDistrict(district: District, companies: readonly DistrictCo
   }
 
   // 건물
-  const entrance = district.entrance;
-  const slots: Array<[number, number]> =
-    district.key === 'STARTUP_SI'
-      ? streetSlots()
-      : entrance === null
-        ? []
-        : companies.map((c) => domainSlots(entrance)[c.tier as DomainTier]);
   companies.forEach((c, i) => {
     const slot = slots[i];
     if (!slot) return;
@@ -594,6 +736,16 @@ export function buildDistrict(district: District, companies: readonly DistrictCo
     }
   }
 
+  // 공장 지구 주차장: 아래 테두리 길 바로 위 줄에 P 칸 (차는 한 칸 건너 하나씩, 칸 사이는 지나갈 수 있다)
+  if (theme === 'factory') {
+    const y = INNER.y1 - 1;
+    for (let x = INNER.x0 + 1; x <= INNER.x1 - 1; x += 2) {
+      if (reserved.has(key(x, y)) || reserved.has(key(x, y - 1))) continue;
+      parts.parkingSlots.push({ x: ox + x, y: oy + y, kind: 'lot' });
+      reserve(x, y - 1, 2, 2);
+    }
+  }
+
   // 테마 소품: 격자 칸마다 (소품끼리 붙지 않아 길을 막지 않는다)
   const choices = THEME_PROPS[theme];
   const occupied = new Set<string>();
@@ -624,36 +776,59 @@ export function buildDistrict(district: District, companies: readonly DistrictCo
   return parts;
 }
 
-/** 대로 바깥 차선에 세운 차 (교차로·횡단보도 근처는 비운다) */
-function parkedCars(roads: readonly TileRect[]): Prop[] {
-  const cars = Object.values(CAR);
-  const props: Prop[] = [];
+/**
+ * 뒷문 자리: 가운데부터 좌우로 옮겨 가며, 개구부와 안쪽 2칸이 건물(+둘레 1칸)에 닿지 않는 첫 자리.
+ * 지역 좌표의 건물 사각형 [x, y, w, h]
+ */
+function backGateStart(side: Side, buildings: ReadonlyArray<readonly [number, number, number, number]>): number {
+  const length = side === 'top' || side === 'bottom' ? RING.widthTiles : RING.heightTiles;
+  const center = (length - GATE_WIDTH) / 2;
+  const [dx, dy] = INWARD[side];
+  const ring = sideCells(RING, side);
+  // 문이 이 변 가까이(문 앞 칸이 울타리 줄이거나 바로 안쪽) 아래를 보고 있으면 뒷문을 그 문 앞에 연다
+  // (문으로 나오면 바로 둘레 인도, 복귀 스폰도 울타리에 걸리지 않는다)
+  const index = ring.findIndex(([x, y]) =>
+    buildings.some((bd) => {
+      const front = bd[1] + bd[3];
+      return x === bd[0] + Math.floor(bd[2] / 2) && y - front >= 0 && y - front <= 1;
+    }),
+  );
+  if (index >= 0) {
+    return Math.min(Math.max(index - 1, 2), length - 2 - GATE_WIDTH);
+  }
+  for (const shift of [0, -4, 4, -8, 8, -10, 10]) {
+    const start = center + shift;
+    if (start < 2 || start + GATE_WIDTH > length - 2) continue;
+    const cells = ring.slice(start, start + GATE_WIDTH);
+    const clear = cells.every(([x, y]) =>
+      [0, 1, 2].every((k) => !buildings.some((b) => inLocal(x + k * dx, y + k * dy, [b[0] - 1, b[1] - 1, b[2] + 2, b[3] + 2]))),
+    );
+    if (clear) return start;
+  }
+  return center;
+}
+
+/** 세로 대로 가장자리 차선의 주차 칸 (교차로·횡단보도 앞뒤 2칸은 비운다). 가로 대로는 세로 차가 가운데 차선을 넘어가서 두지 않는다 */
+function curbSlots(roads: readonly TileRect[]): ParkingSlot[] {
   const vertical = roads.filter((r) => r.heightTiles > r.widthTiles);
   const horizontal = roads.filter((r) => r.widthTiles > r.heightTiles);
-  const nearCrossing = (v: number, crossing: readonly TileRect[], axis: 'x' | 'y') =>
-    crossing.some((c) => {
-      const start = axis === 'y' ? c.tileY : c.tileX;
-      const size = axis === 'y' ? c.heightTiles : c.widthTiles;
-      return v >= start - 3 && v <= start + size + 2;
-    });
-  let i = 0;
+  const nearCrossing = (y: number) => horizontal.some((h) => y >= h.tileY - 3 && y <= h.tileY + h.heightTiles + 2);
+  const slots: ParkingSlot[] = [];
   for (const r of vertical) {
-    for (let y = r.tileY + 4; y < r.tileY + r.heightTiles - 2; y += 6) {
-      if (nearCrossing(y, horizontal, 'y') || nearCrossing(y - 1, horizontal, 'y')) continue;
-      const x = i % 2 === 0 ? r.tileX : r.tileX + r.widthTiles - 1;
-      props.push(solid('car', x, y, cars[i % cars.length]!));
-      i++;
+    for (const x of [r.tileX, r.tileX + r.widthTiles - 1]) {
+      for (let y = r.tileY + 2; y <= r.tileY + r.heightTiles - 1; y += 3) {
+        if (nearCrossing(y) || nearCrossing(y - 1)) continue;
+        slots.push({ x, y, kind: 'curb' });
+      }
     }
   }
-  for (const r of horizontal) {
-    for (let x = r.tileX + 4; x < r.tileX + r.widthTiles - 2; x += 6) {
-      if (nearCrossing(x, vertical, 'x')) continue;
-      const y = i % 2 === 0 ? r.tileY + 1 : r.tileY + r.heightTiles - 1;
-      props.push(solid('car', x, y, cars[i % cars.length]!));
-      i++;
-    }
-  }
-  return props;
+  return slots;
+}
+
+/** 주차 칸에만 차를 세운다 (한 칸 건너 하나씩 — 빈 칸에는 P가 보인다) */
+function carsOn(slots: readonly ParkingSlot[]): Prop[] {
+  const cars = Object.values(CAR);
+  return slots.filter((_, i) => i % 2 === 0).map((s, i) => solid('car', s.x, s.y, cars[i % cars.length]!));
 }
 
 /** 지구별 회사 (분야 지구: SME·MID·LARGE) */
@@ -666,15 +841,19 @@ function companiesOf(district: District): DistrictCompany[] {
 
 function createTownLayout(): TownLayout {
   const parts = DISTRICTS.map((d) => buildDistrict(d, companiesOf(d)));
+  const lots = parts.flatMap((p) => p.parkingSlots);
+  const curbs = curbSlots(ROADS);
   return {
     width: MAP_TILES_W,
     height: MAP_TILES_H,
     roads: ROADS,
+    gates: parts.flatMap((p) => p.gates),
+    parkingSlots: [...curbs, ...lots],
     districts: DISTRICTS,
     floors: parts.flatMap((p) => p.floors),
     fountains: parts.flatMap((p) => p.fountains),
     buildings: parts.flatMap((p) => p.buildings),
-    props: [...parts.flatMap((p) => p.props), ...parkedCars(ROADS)],
+    props: [...parts.flatMap((p) => p.props), ...carsOn(curbs), ...carsOn(lots)],
     wires: parts.flatMap((p) => p.wires),
     npcRoutes: parts.flatMap((p) => p.routes),
     labels: parts.flatMap((p) => p.labels),
@@ -838,16 +1017,26 @@ export function composeTown(layout: TownLayout = TOWN_LAYOUT): TownMap {
       const bottom = f.rect.tileY + f.rect.heightTiles - 1;
       for (let y = f.rect.tileY; y <= bottom; y++) {
         for (let x = f.rect.tileX; x < f.rect.tileX + f.rect.widthTiles; x++) {
-          layers.ground[y]![x] = y === bottom && (x - f.rect.tileX) % 6 === 2 ? ROAD.parking : ROAD.plain;
+          layers.ground[y]![x] = ROAD.plain;
         }
       }
     } else {
       paintNineSlice(layers.ground, f.rect, FLOOR_TILES[f.kind]);
     }
   }
+  // 출입구 바닥(밝은 보도블록), 주차 칸 P
+  for (const g of layout.gates) {
+    for (const [x, y] of g.floorCells) layers.ground[y]![x] = g.floorTile;
+  }
+  for (const s of layout.parkingSlots) layers.ground[s.y]![s.x] = ROAD.parking;
   for (const f of layout.fountains) paintNineSlice(layers.objects, f, WATER);
 
-  for (const b of layout.buildings) paintBuilding(layers, b, b.style);
+  for (const b of layout.buildings) {
+    paintBuilding(layers, b, b.style);
+    // 문 앞 1칸 매트
+    const d = doorTile(b);
+    layers.deco[d.tileY + 1]![d.tileX] = DOOR_MAT;
+  }
 
   for (const p of layout.props) {
     const n = p.tiles.length;
@@ -877,6 +1066,56 @@ export function composeTown(layout: TownLayout = TOWN_LAYOUT): TownMap {
 export function isSidewalk(map: TownMap, x: number, y: number): boolean {
   const t = map.layers.ground[y]?.[x];
   return t !== undefined && SIDEWALK.some((row) => row.includes(t));
+}
+
+export interface LayoutReport {
+  cars: number;
+  slots: number;
+  invalid: number;
+}
+
+const CROSSWALK_TILES: ReadonlySet<number> = new Set([
+  ...Object.values(CROSSWALK.onHorizontalRoad),
+  ...Object.values(CROSSWALK.onVerticalRoad),
+]);
+
+/** 차 칸이 왜 안 되는지 (괜찮으면 null): 인도·횡단보도·교차로·차로 가운데 */
+function carCellProblem(layout: TownLayout, map: TownMap, x: number, y: number): string | null {
+  if (isSidewalk(map, x, y)) return 'sidewalk';
+  if (CROSSWALK_TILES.has(map.layers.deco[y]?.[x] ?? EMPTY)) return 'crosswalk';
+  const roads = layout.roads.filter((r) => inRect(x, y, r));
+  if (roads.length > 1) return 'intersection';
+  const road = roads[0];
+  if (road) {
+    const horizontal = road.widthTiles > road.heightTiles;
+    const lane = horizontal ? y - road.tileY : x - road.tileX;
+    const lanes = horizontal ? road.heightTiles : road.widthTiles;
+    if (lane !== 0 && lane !== lanes - 1) return 'lane center';
+  }
+  return null;
+}
+
+/**
+ * 배치 검사: 차는 주차 칸에만, 차체가 인도·횡단보도·교차로·차로 가운데와 겹치면 예외.
+ * 통과하면 개수를 돌려준다 (invalid는 항상 0)
+ */
+export function validateLayout(layout: TownLayout = TOWN_LAYOUT, map: TownMap = composeTown(layout)): LayoutReport {
+  const problems: string[] = [];
+  const slotAt = new Set(layout.parkingSlots.map((s) => `${s.x},${s.y}`));
+  const cars = layout.props.filter((p) => p.kind === 'car');
+  for (const car of cars) {
+    const where = `car ${car.x},${car.y}`;
+    if (!slotAt.has(`${car.x},${car.y}`)) problems.push(`${where}: not on parking slot`);
+    car.tiles.forEach((_, i) => {
+      const y = car.y - (car.tiles.length - 1 - i);
+      const problem = carCellProblem(layout, map, car.x, y);
+      if (problem) problems.push(`${where}: ${problem} at ${car.x},${y}`);
+    });
+  }
+  if (problems.length > 0) {
+    throw new Error(`invalid layout: ${problems.join('; ')}`);
+  }
+  return { cars: cars.length, slots: layout.parkingSlots.length, invalid: 0 };
 }
 
 /** 두 웨이포인트 사이(같은 행·열) 타일 */

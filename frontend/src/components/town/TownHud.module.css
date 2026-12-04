@@ -98,7 +98,41 @@
   width: 210px;
   padding: 6px;
   margin: 0;
+  /* 호버 툴팁을 위해 마우스를 받는다 (클릭해도 이동하지 않음) */
+  pointer-events: auto;
+  cursor: crosshair;
+}
+
+/* 미니맵 툴팁: 화면 오른쪽 아래 구석이라 마우스 왼쪽 위로 띄운다 (svg 안 좌표 + 패널 여백 6px) */
+.tooltip {
+  composes: panel;
+  position: absolute;
+  z-index: 6;
+  padding: 6px 10px;
+  margin: 6px 0 0 6px;
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--c-text);
+  white-space: nowrap;
   pointer-events: none;
+  transform: translate(calc(-100% - 8px), calc(-100% - 8px));
+}
+
+.tipTitle {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tipField {
+  color: var(--c-cyan);
+}
+
+.tipCounts {
+  color: var(--c-text-muted);
 }
 
 .minimap svg {

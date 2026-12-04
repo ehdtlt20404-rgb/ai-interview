@@ -157,7 +157,7 @@ function TownGame({ profile, companies }: { profile: StoredProfile; companies: C
       <HudLayer compact={compact}>
         <PlayerPanel name={appearance.name} skills={profile.applicant.skills} district={district?.title ?? null} />
         <DistrictBanner title={district?.title ?? null} seq={district?.seq ?? 0} />
-        <Minimap position={position} nearId={near?.companyId ?? null} />
+        <Minimap position={position} nearId={near?.companyId ?? null} companies={companyById} />
         {near && !card && (
           <DoorHint
             company={companyById.get(near.companyId) ?? null}

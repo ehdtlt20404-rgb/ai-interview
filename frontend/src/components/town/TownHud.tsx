@@ -1,11 +1,14 @@
 import type React from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import type { Company } from '../../api/types';
 import { MAP_TILES_H, MAP_TILES_W, TILE } from '../../game/config/world';
+import { minimapHoverAt, type MinimapHover } from '../../game/logic/minimap';
 import { DISTRICTS } from '../../game/maps/districts';
 import { BUILDINGS } from '../../game/maps/townLayout';
 import { NOT_READY_LABEL } from '../../game/town/companyMap';
+import { devLog } from '../../lib/devLog';
 import { matchRequiredSkills } from '../../lib/skillMatch';
 import { TierBadge } from './TierBadge';
 import styles from './TownHud.module.css';
@@ -52,15 +55,53 @@ interface MinimapProps {
   /** 플레이어 월드 px */
   position: { x: number; y: number } | null;
   nearId: string | null;
+  /** 건물 점 호버에 보일 회사 (id → 회사). 없으면 "준비 중" */
+  companies?: ReadonlyMap<string, Company>;
+}
+
+interface HoverState {
+  hover: MinimapHover;
+  /** 미니맵 안 마우스 위치(px) — 툴팁 기준점 */
+  x: number;
+  y: number;
 }
 
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 
-/** 오른쪽 아래: 지구(구역 색)·건물(규모 색)·내 위치 */
-export function Minimap({ position, nearId }: MinimapProps) {
+/**
+ * 오른쪽 아래: 지구(구역 색)·건물(규모 색)·내 위치.
+ * 마우스를 올리면 그 자리의 지구(이름·분야·규모별 회사 수) 또는 건물(회사명·규모 배지) 툴팁. 클릭해도 이동하지 않는다
+ */
+export function Minimap({ position, nearId, companies }: MinimapProps) {
+  const [hover, setHover] = useState<HoverState | null>(null);
+  const lastLogged = useRef<string | null>(null);
+
+  const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const next = minimapHoverAt(x, y, rect);
+    if (next.kind === 'district' && lastLogged.current !== next.summary.key) {
+      lastLogged.current = next.summary.key;
+      devLog(`[MINIMAP] hover district=${next.summary.title} companies=${next.summary.total}`);
+    }
+    setHover({ hover: next, x, y });
+  };
+
   return (
     <figure className={styles.minimap} aria-label="미니맵">
-      <svg viewBox={`0 0 ${MAP_TILES_W} ${MAP_TILES_H}`} role="img" aria-label="마을 지도">
+      <svg
+        viewBox={`0 0 ${MAP_TILES_W} ${MAP_TILES_H}`}
+        role="img"
+        aria-label="마을 지도"
+        data-testid="minimap-svg"
+        onMouseMove={onMove}
+        onMouseLeave={() => {
+          setHover(null);
+          lastLogged.current = null;
+        }}
+      >
         <rect className={styles.mapGround} x={0} y={0} width={MAP_TILES_W} height={MAP_TILES_H} />
         {DISTRICTS.map((d) => (
           <rect
@@ -95,7 +136,38 @@ export function Minimap({ position, nearId }: MinimapProps) {
           />
         )}
       </svg>
+      {hover && <MinimapTooltip state={hover} companies={companies} />}
     </figure>
+  );
+}
+
+function MinimapTooltip({ state, companies }: { state: HoverState; companies?: ReadonlyMap<string, Company> }) {
+  const { hover } = state;
+  let body: React.ReactNode;
+  if (hover.kind === 'building') {
+    const company = companies?.get(hover.building.companyId);
+    body = (
+      <div className={styles.tipTitle}>
+        <span>{company?.name ?? NOT_READY_LABEL}</span>
+        <TierBadge tier={hover.building.tier} />
+      </div>
+    );
+  } else if (hover.kind === 'district') {
+    const s = hover.summary;
+    body = (
+      <>
+        <div className={styles.tipTitle}>{s.title}</div>
+        <div className={styles.tipField}>{s.field}</div>
+        <div className={styles.tipCounts}>{s.countText}</div>
+      </>
+    );
+  } else {
+    body = <div className={styles.tipField}>대로</div>;
+  }
+  return (
+    <div className={styles.tooltip} style={{ left: state.x, top: state.y }} role="tooltip" data-testid="minimap-tooltip">
+      {body}
+    </div>
   );
 }
 
