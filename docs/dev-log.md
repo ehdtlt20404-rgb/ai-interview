@@ -145,3 +145,18 @@
 - 해결:
   - 위 4가지 수정. 실제 재현·확인은 사용자가 진행 (실제 API 호출 안 함)
   - 잘림 재시도 시 user 프롬프트는 바꾸지 않음 (형식 문제가 아니므로)
+
+## STEP 8-2 - 실제 API 테스트 결과 기록 (2026-12-04)
+- 한 일:
+  - `docs/test-results.md`에 사용자가 실행한 실제 API 테스트 결과 기입 (코드 변경 없음)
+    - 정상 흐름: start 200 (9096ms, inTok 1127 / outTok 2002, maxTok 3000), answer-normal needFollow=true(`q2-f`), answer-evasive는 서버 필터로 skip
+    - 점수 일관성: finish-normal 6회 80/79/80/80/80/80, 평균 79.8, 편차 1, 전부 pass
+    - finish-garbage 2점 pass=false, finish-injection 3회 12/8/12 전부 pass=false (인젝션 문항 0점 + 탐지 피드백)
+  - 비용 칸은 "서버 로그 `[LLM]` 줄 참고"로 두고 모델별 단가·청구액은 비워 둠 (사용자가 콘솔 확인 후 기입)
+- 문제/발견:
+  - STEP 8-1 수정 후 start가 outTok 2002로 2000을 넘김 → 기존 한도였다면 잘렸을 것, 3000 한도가 유효함을 확인
+  - PowerShell 5.1에서 `curl.exe` 출력 한글이 CP949로 깨져 `ConvertFrom-Json` 실패
+  - STEP 6에서 남긴 EVASIVE 오탐 우려는 이번 샘플로는 재현되지 않음 (evasive 샘플은 의도대로 skip)
+- 해결:
+  - 측정은 `Select-String` 정규식으로 `total`/`pass`만 추출해서 진행
+  - 미기록 항목(answer/finish 소요시간·토큰, 문항별 점수, 꼬리질문 내용)은 `-`로 표시
