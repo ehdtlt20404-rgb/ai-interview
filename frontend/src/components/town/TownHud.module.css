@@ -216,8 +216,48 @@
 }
 
 .hintTitle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
   font-size: 14px;
   font-weight: 700;
+  white-space: nowrap;
+}
+
+.hintMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+  color: var(--c-text-muted);
+}
+
+.hintDomain::after {
+  margin-left: 6px;
+  content: '·';
+}
+
+.hintSkills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.hintSkills li {
+  padding: 0 5px;
+  font-size: 11px;
+  color: var(--c-text);
+  background: var(--c-panel-raised);
+  box-shadow: 0 0 0 1px var(--c-border-strong);
+}
+
+.hintSkills li[data-matched='true'] {
+  color: var(--c-success);
+  box-shadow: 0 0 0 1px var(--c-success);
 }
 
 .hintAction {

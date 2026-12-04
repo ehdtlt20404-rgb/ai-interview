@@ -133,6 +133,28 @@ describe('RoomPage', () => {
     expect(mockGames[0]!.destroy).not.toHaveBeenCalled();
   });
 
+  it('startsWithCompanyIdFromTownCardAndReturnsToThatBuilding', async () => {
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      api.create((b) => {
+        body = b as Record<string, unknown>;
+        return HttpResponse.json({ interviewId: INTERVIEW_ID, questions: [] });
+      }),
+      api.detail(() => HttpResponse.json(detail(THREE_QUESTIONS))),
+    );
+    const { user } = renderApp('/room/new?tier=SME&company=web-backend-sme');
+    await waitFor(() => expect(lastSay()?.speakerId).toBe('sme-1'));
+    typingDone('sme-1');
+    await waitFor(() => expect(location()).toBe(`/room/${INTERVIEW_ID}`));
+    expect(body).toMatchObject({ companyTier: 'SME', companyId: 'web-backend-sme' });
+    await waitForQuestion(Q1);
+
+    // 나가면 그 회사 건물 앞으로
+    await user.click(screen.getByRole('button', { name: '나가기' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '나가기' }));
+    await waitFor(() => expect(location()).toBe('/town?from=web-backend-sme'));
+  });
+
   it('emitsSayWithAssignedSpeaker', async () => {
     // 대기업: 기술 질문은 실무(TECH), 꼬리질문은 부모 질문과 같은 사람
     const questions = [

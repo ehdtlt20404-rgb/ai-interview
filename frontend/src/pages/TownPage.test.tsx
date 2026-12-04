@@ -1,4 +1,5 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -57,21 +58,95 @@ describe('TownPage', () => {
     server.use(...companyHandlers);
   });
 
-  it('townEnterNavigatesToRoomNew', async () => {
+  it('doorHintShowsTierBadgeAndRequiredSkills', async () => {
+    renderTown();
+    await townGame();
+    act(() => {
+      EventBus.emit(TOWN_EVENTS.near, { companyId: 'web-backend-mid', screenX: 400, screenY: 220 });
+    });
+    const hint = screen.getByTestId('door-hint');
+    const company = COMPANIES.find((c) => c.id === 'web-backend-mid')!;
+    // 1줄: 회사명 + 규모 배지
+    expect(within(hint).getByText(company.name)).toBeInTheDocument();
+    expect(within(hint).getByText('중견')).toHaveAttribute('data-tier', 'MID');
+    // 2줄: 분야 · 필수 스택 최대 4개 (내 스택과 겹치면 표시)
+    expect(within(hint).getByText(company.domainLabel)).toBeInTheDocument();
+    const chips = within(within(hint).getByRole('list', { name: '필수 스택' })).getAllByRole('listitem');
+    expect(chips).toHaveLength(Math.min(4, company.requiredSkills.length));
+    expect(chips.map((c) => c.textContent)).toEqual(
+      company.requiredSkills.slice(0, 4).map((s) => (SAMPLE_PROFILE.applicant.skills.some((m) => m.toLowerCase() === s.toLowerCase()) ? `✓${s}` : s)),
+    );
+    expect(chips.find((c) => c.textContent === '✓Java')).toHaveAttribute('data-matched', 'true');
+    // 3줄: E는 채용공고 보기
+    expect(hint).toHaveTextContent('E 채용공고 보기');
+    expect(hint).toHaveStyle({ left: '400px', top: '220px' });
+  });
+
+  it('pressingEOpensPostingCardNotRoom', async () => {
     renderTown();
     const game = await townGame();
-    expect(game.registry.get(REGISTRY_COMPANIES)).toEqual(COMPANIES);
-    expect(game.config.parent).toBe(screen.getByTestId('town-game'));
-    // 캔버스는 부모(네비 아래 전체) 크기를 따른다
-    expect(game.config.scale).toMatchObject({ mode: 5, width: '100%', height: '100%' });
-
+    const paused: unknown[] = [];
+    const onPause = (p: unknown) => paused.push(p);
+    EventBus.on(TOWN_EVENTS.pause, onPause);
     act(() => {
+      EventBus.emit(TOWN_EVENTS.near, { companyId: 'web-backend-sme', screenX: 300, screenY: 200 });
       EventBus.emit(TOWN_EVENTS.interact, { companyId: 'web-backend-sme', tier: 'SME' });
     });
 
-    // 면접실로 (빠른 모드 /?tier= 가 아님)
-    await waitFor(() => expect(location()).toBe('/room/new?tier=SME'));
-    // 마을을 떠나면 게임 정리
+    // 면접실로 가지 않고 카드만 열린다
+    const card = screen.getByRole('dialog', { name: '코드나무소프트' });
+    expect(location()).toBe('/town');
+    expect(game.destroy).not.toHaveBeenCalled();
+    // 카드: 소개·직무·필수 요건·우대·스택 일치도·면접관 수·꼬리질문 강도·합격 기준
+    const company = COMPANIES.find((c) => c.id === 'web-backend-sme')!;
+    expect(card).toHaveTextContent(company.description);
+    expect(card).toHaveTextContent(company.role);
+    expect(within(card).getByRole('list', { name: '필수 요건' })).toHaveTextContent(company.requirements[0]!);
+    expect(within(card).getByRole('list', { name: '우대 사항' })).toHaveTextContent(company.preferred[0]!);
+    expect(within(card).getByTestId('skill-match')).toHaveTextContent(`2/${company.requiredSkills.length} 일치`);
+    expect(card).toHaveTextContent('면접관2명');
+    expect(card).toHaveTextContent('꼬리질문 최대 1개');
+    expect(card).toHaveTextContent('합격 기준70점');
+    // 카드가 열린 동안 마을은 멈추고 말풍선은 숨긴다
+    expect(paused).toContainEqual({ paused: true });
+    expect(screen.queryByTestId('door-hint')).not.toBeInTheDocument();
+    // 면접관 수·꼬리질문은 규모별로 다르다
+    expect(card).toHaveTextContent('중소기업');
+
+    // [닫기] → 다시 움직일 수 있다
+    await userEvent.click(within(card).getByRole('button', { name: '닫기' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(paused[paused.length - 1]).toEqual({ paused: false });
+    expect(location()).toBe('/town');
+    EventBus.off(TOWN_EVENTS.pause, onPause);
+  });
+
+  it('startInterviewOnlyFromCardButton', async () => {
+    renderTown();
+    const game = await townGame();
+    // 카탈로그에 없는 건물("준비 중")은 카드도 없고 이동도 없다
+    act(() => {
+      EventBus.emit(TOWN_EVENTS.interact, { companyId: 'no-such-company', tier: 'SME' });
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(location()).toBe('/town');
+
+    act(() => {
+      EventBus.emit(TOWN_EVENTS.interact, { companyId: 'data-ai-large', tier: 'LARGE' });
+    });
+    const card = screen.getByRole('dialog');
+    // 포커스는 [면접 보기], Esc는 닫기
+    expect(within(card).getByRole('button', { name: '면접 보기' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(location()).toBe('/town');
+
+    act(() => {
+      EventBus.emit(TOWN_EVENTS.interact, { companyId: 'data-ai-large', tier: 'LARGE' });
+    });
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '면접 보기' }));
+    // 면접실로 (회사 id 포함 → 서버가 채용공고로 질문을 만든다)
+    await waitFor(() => expect(location()).toBe('/room/new?tier=LARGE&company=data-ai-large'));
     expect(game.destroy).toHaveBeenCalledWith(true);
   });
 
@@ -142,6 +217,8 @@ describe('TownPage', () => {
     const game = await townGame();
     // Phaser Scale.RESIZE + 부모 100% → 창 크기를 따라간다. 페이지 제목·안내 줄은 없고 HUD로 옮겼다
     expect(game.config.scale).toMatchObject({ mode: 5, width: '100%', height: '100%' });
+    expect(game.registry.get(REGISTRY_COMPANIES)).toEqual(COMPANIES);
+    expect(game.config.parent).toBe(screen.getByTestId('town-game'));
     const page = screen.getByTestId('town-page');
     expect(page).toHaveClass('page');
     expect(screen.getByTestId('town-game').parentElement).toBe(page);

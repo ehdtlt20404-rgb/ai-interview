@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
 
 import type { Company } from '../api/types';
+import { PostingCard } from '../components/PostingCard';
 import { DistrictBanner, DoorHint, HudLayer, Minimap, PlayerPanel } from '../components/town/TownHud';
 import {
   EventBus,
@@ -17,6 +18,9 @@ import { townZoomFor } from '../game/logic/viewport';
 import { BUILDINGS } from '../game/maps/townLayout';
 import { loadProfile, type StoredProfile } from '../game/profile/profileStorage';
 import { matchBuildingsToCompanies } from '../game/town/companyMap';
+import { devLog } from '../lib/devLog';
+import { loadGameFont } from '../lib/gameFont';
+import { matchRequiredSkills } from '../lib/skillMatch';
 import { useCompanies } from '../hooks/useCompanies';
 import { useViewportSize } from '../hooks/useViewportSize';
 import styles from './TownPage.module.css';
@@ -30,10 +34,26 @@ export default function TownPage() {
   return <TownLoader profile={profile.profile} />;
 }
 
-/** 회사 카탈로그를 받은 뒤 마을을 연다 (실패해도 열고 건물은 "준비 중") */
+/** 게임 픽셀 폰트(간판 글자)를 기다린다. 실패·시간 초과여도 진행 */
+function useGameFontReady(): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void loadGameFont().then(() => {
+      if (alive) setReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return ready;
+}
+
+/** 회사 카탈로그(+ 간판 폰트)를 받은 뒤 마을을 연다 (카탈로그 실패해도 열고 건물은 "준비 중") */
 function TownLoader({ profile }: { profile: StoredProfile }) {
   const catalog = useCompanies();
-  if (catalog.status === 'loading') {
+  const fontReady = useGameFontReady();
+  if (catalog.status === 'loading' || !fontReady) {
     return (
       <main className={styles.page}>
         <p className={styles.notice}>마을 지도를 불러오는 중…</p>
@@ -54,7 +74,10 @@ function reportMismatch(companies: readonly Company[] | null): void {
   }
 }
 
-/** 마을: 네비 아래 전체를 캔버스로 채우고, HUD(패널·미니맵·배너·문 앞 말풍선)는 React로 위에 얹는다 */
+/**
+ * 마을: 네비 아래 전체를 캔버스로 채우고, HUD(패널·미니맵·배너·문 앞 말풍선)는 React로 위에 얹는다.
+ * 문 앞 E는 채용공고 카드만 연다. 면접은 카드의 [면접 보기]로만 시작한다
+ */
 function TownGame({ profile, companies }: { profile: StoredProfile; companies: Company[] | null }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -71,6 +94,13 @@ function TownGame({ profile, companies }: { profile: StoredProfile; companies: C
   const viewport = useViewportSize();
   const compact = townZoomFor(viewport.width, viewport.height) < 1;
   const companyById = useMemo(() => new Map((companies ?? []).map((c) => [c.id, c])), [companies]);
+  const [card, setCard] = useState<Company | null>(null);
+  const mySkills = profile.applicant.skills;
+
+  // 카드가 열려 있는 동안 마을을 멈춘다 (이동·E·키 가로채기 끔)
+  useEffect(() => {
+    EventBus.emit(TOWN_EVENTS.pause, { paused: card !== null });
+  }, [card]);
 
   useEffect(() => {
     reportMismatch(companies);
@@ -84,8 +114,17 @@ function TownGame({ profile, companies }: { profile: StoredProfile; companies: C
     const game = new Phaser.Game(
       createTownGameConfig(container, { spawnFrom: from, appearance, companies, debugTiles, debugCollision }),
     );
-    const onInteract = ({ tier }: InteractPayload) => {
-      navigate(`/room/new?tier=${encodeURIComponent(tier)}`);
+    const byId = new Map((companies ?? []).map((c) => [c.id, c]));
+    const onInteract = ({ companyId }: InteractPayload) => {
+      const company = byId.get(companyId);
+      if (!company) {
+        // 카탈로그를 못 받은 건물("준비 중")은 카드가 없다
+        devLog(`[TOWN] card skip companyId=${companyId} reason=not-ready`);
+        return;
+      }
+      const skills = matchRequiredSkills(company.requiredSkills, mySkills);
+      devLog(`[TOWN] card open companyId=${companyId} match=${skills.filter((x) => x.matched).length}/${skills.length}`);
+      setCard(company);
     };
     const onNear = (payload: NearPayload) => setNear(payload);
     const onFar = () => setNear(null);
@@ -105,7 +144,11 @@ function TownGame({ profile, companies }: { profile: StoredProfile; companies: C
       EventBus.off(TOWN_EVENTS.position, onPosition);
       game.destroy(true);
     };
-  }, [from, navigate, appearance, companies, debugTiles, debugCollision]);
+  }, [from, appearance, companies, mySkills, debugTiles, debugCollision]);
+
+  const startInterview = (company: Company) => {
+    navigate(`/room/new?tier=${encodeURIComponent(company.tier)}&company=${encodeURIComponent(company.id)}`);
+  };
 
   return (
     <main className={styles.page} data-testid="town-page">
@@ -115,10 +158,18 @@ function TownGame({ profile, companies }: { profile: StoredProfile; companies: C
         <PlayerPanel name={appearance.name} skills={profile.applicant.skills} district={district?.title ?? null} />
         <DistrictBanner title={district?.title ?? null} seq={district?.seq ?? 0} />
         <Minimap position={position} nearId={near?.companyId ?? null} />
-        {near && (
-          <DoorHint company={companyById.get(near.companyId) ?? null} screenX={near.screenX} screenY={near.screenY} />
+        {near && !card && (
+          <DoorHint
+            company={companyById.get(near.companyId) ?? null}
+            mySkills={mySkills}
+            screenX={near.screenX}
+            screenY={near.screenY}
+          />
         )}
       </HudLayer>
+      {card && (
+        <PostingCard company={card} mySkills={mySkills} onStart={() => startInterview(card)} onClose={() => setCard(null)} />
+      )}
     </main>
   );
 }

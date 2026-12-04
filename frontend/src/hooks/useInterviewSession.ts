@@ -97,6 +97,8 @@ export function useInterviewSession(interviewId: string | null, options: Intervi
   const [loadedId, setLoadedId] = useState<string | null>(null);
   const loading = interviewId !== null && loadedId !== interviewId;
   const [tier, setTier] = useState<CompanyTier | null>(null);
+  /** 카탈로그 회사로 시작한 면접이면 그 id (마을 복귀 위치) */
+  const [companyId, setCompanyId] = useState<string | null>(null);
   const [status, setStatus] = useState<InterviewStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<BusyKind>(null);
@@ -118,6 +120,7 @@ export function useInterviewSession(interviewId: string | null, options: Intervi
       const next = toChatQuestions(detail);
       setQuestions(next);
       setTier(detail.context.companyTier);
+      setCompanyId(detail.context.companyId ?? null);
       setStatus(detail.status);
       setLoadError(null);
       return next;
@@ -309,6 +312,7 @@ export function useInterviewSession(interviewId: string | null, options: Intervi
     loading,
     loadError,
     tier,
+    companyId,
     status,
     questions,
     current,

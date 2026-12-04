@@ -1,7 +1,9 @@
 import * as Phaser from 'phaser';
 
 import type { Company } from '../../api/types';
+import { cssVar, hexColor } from '../../lib/cssVar';
 import { devLog } from '../../lib/devLog';
+import { GAME_FONT_STACK } from '../../lib/gameFont';
 import {
   EventBus,
   TOWN_EVENTS,
@@ -19,6 +21,7 @@ import {
   createNameLabel,
 } from '../character/buildCharacterTextures';
 import { ANIM, FRAME } from '../character/frames';
+import { TIER_INFO, TIER_SHORT, TIER_TOKEN } from '../config/buildings';
 import { REGISTRY_APPEARANCE, REGISTRY_COMPANIES, REGISTRY_DEBUG_COLLISION, REGISTRY_SPAWN_FROM } from '../config/keys';
 import { DOOR_RADIUS, MAP_HEIGHT, MAP_TILES_H, MAP_TILES_W, MAP_WIDTH, PLAYER_SPEED, TILE, TILE_SCALE } from '../config/world';
 import { findNearbyDoor } from '../logic/doors';
@@ -42,7 +45,7 @@ const LABEL_DEPTH = ABOVE_DEPTH + 20;
 /** 미니맵 위치 이벤트 간격(ms) */
 const POSITION_INTERVAL = 100;
 
-const FONT = 'sans-serif';
+const FONT = GAME_FONT_STACK;
 
 const LABEL_STYLE: Record<MapLabel['kind'], Phaser.Types.GameObjects.Text.TextStyle> = {
   district: { fontSize: '18px', fontStyle: 'bold', color: '#ffffff', backgroundColor: '#1e293bdd', padding: { x: 10, y: 4 } },
@@ -88,24 +91,42 @@ export class TownScene extends Phaser.Scene {
       `[TOWN] map size=${MAP_TILES_W}x${MAP_TILES_H} districts=${TOWN_LAYOUT.districts.length} buildings=${BUILDINGS.length}`,
     );
 
-    // 건물: 입구 위 간판(회사명). 충돌은 건물 외곽 전체(문도 막힘, 문 앞에서 E)
+    // 건물: 입구 위 간판(회사명 + 아래 작은 규모 배지). 충돌은 건물 외곽 전체(문도 막힘, 문 앞에서 E)
     this.doors = BUILDINGS.map(doorOf);
+    const signBg = cssVar('--c-panel', '#141b2e');
+    const signText = cssVar('--c-text', '#e5e7eb');
+    const tierText = cssVar('--tier-text', '#0b1020');
     for (const b of BUILDINGS) {
       const door = doorRect(b);
       const name = this.companies.get(b.companyId)?.name ?? NOT_READY_LABEL;
+      const cx = door.x + door.width / 2;
+      // 배지(아래) → 이름(그 위) 순서로 쌓는다
+      const badge = this.add
+        .text(cx, door.y - 2, TIER_SHORT[b.tier], {
+          fontFamily: FONT,
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: tierText,
+          backgroundColor: cssVar(TIER_TOKEN[b.tier], hexColor(TIER_INFO[b.tier].color)),
+          padding: { x: 4, y: 1 },
+          resolution: 2,
+        })
+        .setOrigin(0.5, 1)
+        .setDepth(SIGN_DEPTH);
       this.add
-        .text(door.x + door.width / 2, door.y - 2, name, {
+        .text(cx, badge.y - badge.height, name, {
           fontFamily: FONT,
           fontSize: '12px',
           fontStyle: 'bold',
-          color: '#ffffff',
-          backgroundColor: '#111827cc',
+          color: signText,
+          backgroundColor: `${signBg}e6`,
           padding: { x: 5, y: 2 },
+          resolution: 2,
         })
         .setOrigin(0.5, 1)
         .setDepth(SIGN_DEPTH);
       // 말풍선은 간판 위에 뜬다
-      this.doorTops.set(b.companyId, { x: door.x + door.width / 2, y: door.y - 26 });
+      this.doorTops.set(b.companyId, { x: cx, y: badge.y - badge.height - 22 });
     }
 
     // 지구 입구 간판, 광장 표지판·이정표

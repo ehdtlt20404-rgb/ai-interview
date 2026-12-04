@@ -31,11 +31,24 @@ import styles from './RoomPage.module.css';
 
 type Session = ReturnType<typeof useInterviewSession>;
 
-/** /room/new?tier= (새 면접) 와 /room/:id (진행 중 복구). 생성 후 URL만 바뀌고 장면은 그대로 이어 간다 */
+/** 마을 채용공고 카드에서 넘어온 회사 id (형식만 확인, 실제 존재 여부는 서버가 판단) */
+function parseCompanyId(value: string | null): string | null {
+  return value && /^[a-z0-9-]{1,50}$/.test(value) ? value : null;
+}
+
+/**
+ * /room/new?tier=&company= (새 면접) 와 /room/:id (진행 중 복구). 생성 후 URL만 바뀌고 장면은 그대로 이어 간다.
+ * company가 있으면 서버가 그 회사 채용공고로 질문을 만든다
+ */
 export default function RoomPage() {
   const { id = '' } = useParams();
   const [params] = useSearchParams();
-  const [entry] = useState(() => ({ isNew: id === 'new', tier: parseTier(params.get('tier')), profile: loadProfile() }));
+  const [entry] = useState(() => ({
+    isNew: id === 'new',
+    tier: parseTier(params.get('tier')),
+    companyId: parseCompanyId(params.get('company')),
+    profile: loadProfile(),
+  }));
 
   if (entry.isNew) {
     if (!entry.tier) {
@@ -46,10 +59,24 @@ export default function RoomPage() {
       return <Navigate to="/character" replace />;
     }
   }
-  return <RoomSession routeId={id} newTier={entry.isNew ? entry.tier : null} profile={entry.profile.profile} />;
+  return (
+    <RoomSession
+      routeId={id}
+      newTier={entry.isNew ? entry.tier : null}
+      newCompanyId={entry.isNew ? entry.companyId : null}
+      profile={entry.profile.profile}
+    />
+  );
 }
 
-function RoomSession({ routeId, newTier, profile }: { routeId: string; newTier: CompanyTier | null; profile: StoredProfile }) {
+interface SessionProps {
+  routeId: string;
+  newTier: CompanyTier | null;
+  newCompanyId: string | null;
+  profile: StoredProfile;
+}
+
+function RoomSession({ routeId, newTier, newCompanyId, profile }: SessionProps) {
   const interviewId = routeId === 'new' ? null : routeId;
   const session = useInterviewSession(interviewId, { afterFinish: 'stay' });
   const tier = newTier ?? session.tier;
@@ -67,7 +94,16 @@ function RoomSession({ routeId, newTier, profile }: { routeId: string; newTier: 
       </main>
     );
   }
-  return <RoomStage tier={tier} isNew={newTier !== null} interviewId={interviewId} session={session} profile={profile} />;
+  return (
+    <RoomStage
+      tier={tier}
+      companyId={newCompanyId ?? session.companyId}
+      isNew={newTier !== null}
+      interviewId={interviewId}
+      session={session}
+      profile={profile}
+    />
+  );
 }
 
 const STATUS_TEXT: Partial<Record<RoomPhase, string>> = {
@@ -89,13 +125,15 @@ const QUESTION_SHOWN: readonly RoomPhase[] = ['ASKING', 'WAITING_ANSWER', 'SUBMI
 
 interface StageProps {
   tier: CompanyTier;
+  /** 카탈로그 회사 (없으면 규모만으로 면접) */
+  companyId: string | null;
   isNew: boolean;
   interviewId: string | null;
   session: Session;
   profile: StoredProfile;
 }
 
-function RoomStage({ tier, isNew, interviewId, session, profile }: StageProps) {
+function RoomStage({ tier, companyId, isNew, interviewId, session, profile }: StageProps) {
   const navigate = useNavigate();
   const ids = useId();
   const panel = INTERVIEWER_PANELS[tier];
@@ -192,7 +230,8 @@ function RoomStage({ tier, isNew, interviewId, session, profile }: StageProps) {
       return;
     }
     creating.current = true;
-    const request = toCreateRequest({ ...profile.applicant, companyTier: tier, companyName: '' });
+    const base = toCreateRequest({ ...profile.applicant, companyTier: tier, companyName: '' });
+    const request = companyId ? { ...base, companyId } : base;
     interviewApi
       .create(request)
       .then((res) => navigate(`/room/${encodeURIComponent(res.interviewId)}`, { replace: true }))
@@ -202,7 +241,7 @@ function RoomStage({ tier, isNew, interviewId, session, profile }: StageProps) {
         roomBus.emit('room:say', { speakerId: lead.id, text: APOLOGY_TEXT, tag: null });
         dispatch({ type: 'LOAD_FAILED' });
       });
-  }, [room.phase, isNew, interviewId, profile.applicant, tier, navigate, lead.id]);
+  }, [room.phase, isNew, interviewId, profile.applicant, tier, companyId, navigate, lead.id]);
 
   // 상세 로드 완료 (생성 직후 또는 새로고침 복구)
   useEffect(() => {
@@ -491,7 +530,7 @@ function RoomStage({ tier, isNew, interviewId, session, profile }: StageProps) {
       {exitOpen && (
         <ExitDialog
           onCancel={() => setExitOpen(false)}
-          onConfirm={() => navigate(`/town?from=${encodeURIComponent(tier)}`)}
+          onConfirm={() => navigate(`/town?from=${encodeURIComponent(companyId ?? tier)}`)}
         />
       )}
     </main>

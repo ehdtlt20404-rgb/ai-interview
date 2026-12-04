@@ -4,6 +4,7 @@ import type { Company } from '../api/types';
 import { INTERVIEWER_PANELS } from '../game/character/interviewerPanels';
 import { PASS_SCORE, TIER_INFO } from '../game/config/buildings';
 import { matchRequiredSkills } from '../lib/skillMatch';
+import { TierBadge } from './town/TierBadge';
 import styles from './PostingCard.module.css';
 
 interface Props {
@@ -18,6 +19,12 @@ interface Props {
 export function PostingCard({ company, mySkills, onStart, onClose }: Props) {
   const titleId = useId();
   const startRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
+  // 부모가 렌더마다 새 함수를 넘겨도 포커스·키 리스너는 한 번만 (마을은 0.1초마다 다시 그려진다)
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
   const skills = matchRequiredSkills(company.requiredSkills, mySkills);
   const matched = skills.filter((s) => s.matched).length;
   const tier = TIER_INFO[company.tier];
@@ -27,16 +34,32 @@ export function PostingCard({ company, mySkills, onStart, onClose }: Props) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        closeRef.current();
+        return;
+      }
+      // 포커스를 카드 안에 가둔다
+      if (e.key === 'Tab' && cardRef.current) {
+        const items = cardRef.current.querySelectorAll<HTMLElement>('button, a[href]');
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (!first || !last) return;
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, []);
 
   return (
     <div className={styles.backdrop} onClick={onClose}>
       <section
+        ref={cardRef}
         className={styles.card}
         role="dialog"
         aria-modal="true"
@@ -47,9 +70,7 @@ export function PostingCard({ company, mySkills, onStart, onClose }: Props) {
           <h2 id={titleId} className={styles.name}>
             {company.name}
           </h2>
-          <span className={`${styles.badge} ${styles.tierBadge}`} data-tier={company.tier}>
-            {company.tierLabel}
-          </span>
+          <TierBadge tier={company.tier} label={company.tierLabel} />
           <span className={`${styles.badge} ${styles.domainBadge}`}>{company.domainLabel}</span>
         </header>
 
@@ -75,7 +96,7 @@ export function PostingCard({ company, mySkills, onStart, onClose }: Props) {
         <h3 className={styles.section}>
           필수 스택{' '}
           <span className={styles.matchCount} data-testid="skill-match">
-            필수 스택 {matched}/{skills.length} 일치
+            {matched}/{skills.length} 일치
           </span>
         </h3>
         <ul className={styles.chips} aria-label="필수 스택">

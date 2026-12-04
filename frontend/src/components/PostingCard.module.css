@@ -1,4 +1,4 @@
-/* 게임 패널: 짙은 남색 + 2px 계단식 픽셀 테두리, Galmuri */
+/* 채용공고 카드: 다크 게임 패널 + 계단식 픽셀 테두리. 색은 tokens.css 변수만 */
 .backdrop {
   position: fixed;
   inset: 0;
@@ -7,7 +7,14 @@
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgb(2 6 23 / 55%);
+  background: var(--c-overlay);
+  animation: fade 0.15s ease-out;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
 }
 
 .card {
@@ -15,21 +22,12 @@
   max-height: calc(100vh - 48px);
   overflow-y: auto;
   padding: 22px 24px 18px;
-  font-family: Galmuri11, Pretendard, 'Malgun Gothic', sans-serif;
-  font-size: 13px;
+  font-family: var(--font-body);
+  font-size: 14px;
   line-height: 1.7;
-  color: #e2e8f0;
-  background: #172554;
-  box-shadow:
-    -2px 0 0 0 #93c5fd,
-    2px 0 0 0 #93c5fd,
-    0 -2px 0 0 #93c5fd,
-    0 2px 0 0 #93c5fd,
-    -4px 0 0 0 #0b1020,
-    4px 0 0 0 #0b1020,
-    0 -4px 0 0 #0b1020,
-    0 4px 0 0 #0b1020,
-    0 8px 0 0 rgb(0 0 0 / 35%);
+  color: var(--c-text);
+  background: var(--c-panel);
+  box-shadow: var(--pixel-border-accent), 0 0 32px var(--c-glow-violet), var(--pixel-drop);
 }
 
 .header {
@@ -42,50 +40,24 @@
 
 .name {
   margin: 0 6px 0 0;
+  font-family: var(--font-pixel);
   font-size: 22px;
   font-weight: 700;
-  color: #fff;
-}
-
-.badge {
-  padding: 1px 8px;
-  font-size: 11px;
-  font-weight: 700;
-  box-shadow:
-    -2px 0 0 0 currentcolor,
-    2px 0 0 0 currentcolor,
-    0 -2px 0 0 currentcolor,
-    0 2px 0 0 currentcolor;
-}
-
-.tierBadge {
-  color: #fde68a;
-  background: #78350f;
-}
-
-.tierBadge[data-tier='LARGE'] {
-  color: #fecaca;
-  background: #7f1d1d;
-}
-
-.tierBadge[data-tier='MID'] {
-  color: #bfdbfe;
-  background: #1e3a8a;
-}
-
-.tierBadge[data-tier='SME'] {
-  color: #bbf7d0;
-  background: #14532d;
 }
 
 .domainBadge {
-  color: #e9d5ff;
-  background: #4c1d95;
+  padding: 0 8px;
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.6;
+  color: var(--c-cyan);
+  box-shadow: 0 0 0 1px var(--c-cyan);
 }
 
 .description {
   margin: 0 0 6px;
-  color: #cbd5e1;
+  color: var(--c-text-muted);
 }
 
 .role {
@@ -94,15 +66,17 @@
 
 .label {
   margin-right: 6px;
+  font-family: var(--font-pixel);
   font-weight: 700;
-  color: #93c5fd;
+  color: var(--c-cyan);
 }
 
 .section {
   margin: 14px 0 6px;
+  font-family: var(--font-pixel);
   font-size: 13px;
   font-weight: 700;
-  color: #93c5fd;
+  color: var(--c-violet);
 }
 
 .checklist,
@@ -115,20 +89,20 @@
 
 .checklist li::before {
   margin-right: 6px;
-  color: #4ade80;
+  color: var(--c-success);
   content: '☑';
 }
 
 .preferred li::before {
   margin-right: 6px;
-  color: #fbbf24;
+  color: var(--c-warning);
   content: '＋';
 }
 
 .matchCount {
   margin-left: 8px;
   font-weight: 400;
-  color: #e2e8f0;
+  color: var(--c-text);
 }
 
 .chips {
@@ -140,21 +114,22 @@
 
 .chip,
 .chipMatched {
-  padding: 2px 10px;
+  padding: 1px 10px;
+  font-family: var(--font-pixel);
   font-size: 12px;
 }
 
 .chip {
-  color: #cbd5e1;
-  background: #475569;
-  box-shadow: 0 2px 0 0 #1e293b;
+  color: var(--c-text-muted);
+  background: var(--c-panel-raised);
+  box-shadow: 0 0 0 1px var(--c-border-strong);
 }
 
 .chipMatched {
-  color: #052e16;
   font-weight: 700;
-  background: #4ade80;
-  box-shadow: 0 2px 0 0 #166534;
+  color: var(--c-success);
+  background: var(--c-panel-raised);
+  box-shadow: 0 0 0 1px var(--c-success);
 }
 
 .guide {
@@ -162,7 +137,8 @@
   gap: 4px;
   padding: 10px 12px;
   margin: 16px 0 0;
-  background: #0f1b3d;
+  background: var(--c-bg);
+  box-shadow: var(--pixel-border);
 }
 
 .guide div {
@@ -172,8 +148,9 @@
 
 .guide dt {
   flex: 0 0 64px;
+  font-family: var(--font-pixel);
   font-weight: 700;
-  color: #93c5fd;
+  color: var(--c-cyan);
 }
 
 .guide dd {
@@ -182,41 +159,15 @@
 
 .actions {
   display: flex;
-  gap: 12px;
+  gap: 14px;
   justify-content: flex-end;
-  margin-top: 18px;
-}
-
-.primary,
-.secondary {
-  padding: 8px 18px;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  border: 0;
+  margin-top: 20px;
 }
 
 .primary {
-  color: #172554;
-  background: #fbbf24;
-  box-shadow: 0 4px 0 0 #b45309;
+  composes: button from '../styles/game.module.css';
 }
 
 .secondary {
-  color: #e2e8f0;
-  background: #334155;
-  box-shadow: 0 4px 0 0 #0f172a;
-}
-
-.primary:active,
-.secondary:active {
-  box-shadow: none;
-  transform: translateY(4px);
-}
-
-.primary:focus-visible,
-.secondary:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 3px;
+  composes: secondary from '../styles/game.module.css';
 }

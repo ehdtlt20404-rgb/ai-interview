@@ -620,3 +620,19 @@
   - spawnFrom 레지스트리 키로만 구분
   - 조작법 문구 줄이고 nowrap
   - 실제 브라우저: 1280×800 → 캔버스 1280×744, 900×600 → 900×544 · zoom 0.75, 1600×1000 → zoom 1. 말풍선이 문 위에 붙어 따라다님
+
+### 회사 정보 + 채용공고 카드
+- 한 일:
+  - 건물 간판: 회사명 아래 작은 규모 배지(스타트업·중소·SI·중견·대기업, 색은 토큰을 `cssVar`로 읽음). 간판 글자는 Galmuri11 — 마을은 카탈로그와 폰트(최대 2.5초)를 기다린 뒤 연다
+  - 문 앞 말풍선 3줄: 회사명 + 규모 배지 / 분야 · 필수 스택 칩 4개(내 스택과 겹치면 ✓) / `[E] 채용공고 보기`
+  - E는 카드만 연다(`[TOWN] card open companyId= match=`). 카드가 열리면 `town:pause` → 씬 이동·E 멈춤, Space·방향키 가로채기 해제. 닫기·Esc로 복귀. "준비 중" 건물은 카드 없음
+  - 면접은 카드 [면접 보기]로만: `/room/new?tier=&company=` → 생성 요청에 `companyId`(5-1d B의 공고 반영 질문). 나가기는 `/town?from={companyId}`(복구한 면접은 상세의 companyId, 없으면 tier)
+  - `PostingCard`: 토큰 색으로 다시 칠함, 공용 `TierBadge`, 포커스 가두기, 공용 게임 버튼(`styles/game.module.css`)
+  - 테스트: doorHintShowsTierBadgeAndRequiredSkills, pressingEOpensPostingCardNotRoom, startInterviewOnlyFromCardButton, startsWithCompanyIdFromTownCardAndReturnsToThatBuilding
+- 문제/발견:
+  - 카드의 키 리스너 effect가 `onClose`에 의존 → 마을이 0.1초마다(미니맵 위치) 다시 그려지면서 매번 [면접 보기]로 포커스가 돌아감
+  - 카드 제목 줄에 "필수 스택"이 두 번 나옴 (wip 초안)
+- 해결:
+  - `onClose`는 ref로 두고 포커스·리스너는 처음 한 번만
+  - 일치 수만 표시 ("0/4 일치")
+  - 실제 브라우저: 말풍선 → E → 카드(마을 멈춤) → Esc 닫기 → E → Space로 [면접 보기] → `/room/new?tier=MID&company=data-ai-mid`
