@@ -1,0 +1,6 @@
+interview:
+  llm:
+    api-key: test-dummy-api-key
+    quick-model: test-quick-model
+    eval-model: test-eval-model
+    max-tokens: 512

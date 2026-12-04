@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: ai-interview
+
+interview:
+  llm:
+    # 키는 환경변수로만 주입. 미설정/미해석 시 LlmProperties에서 기동 실패 처리
+    api-key: ${ANTHROPIC_API_KEY}
+    quick-model: claude-haiku-5-5
+    eval-model: claude-sonnet-5-5
+    max-tokens: 2000
