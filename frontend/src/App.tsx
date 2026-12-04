@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { NavLink, Navigate, Route, Routes, useParams } from 'react-router';
 
 import { resultPathOf } from './hooks/useInterview';
@@ -7,6 +8,9 @@ import { ResultPage } from './pages/ResultPage';
 import { SetupPage } from './pages/SetupPage';
 import { StatsPage } from './pages/StatsPage';
 import styles from './App.module.css';
+
+/** phaser가 메인 번들에 들어가지 않게 마을은 지연 로딩 */
+const TownPage = lazy(() => import('./pages/TownPage'));
 
 /** 3-1의 /result/:id 주소 호환 */
 function LegacyResultRedirect() {
@@ -24,6 +28,14 @@ export function AppRoutes() {
       <Route path="/history" element={<HistoryPage />} />
       <Route path="/history/:id" element={<ResultPage title="면접 이력 상세" />} />
       <Route path="/stats" element={<StatsPage />} />
+      <Route
+        path="/town"
+        element={
+          <Suspense fallback={<p style={{ padding: 24 }}>마을을 불러오는 중…</p>}>
+            <TownPage />
+          </Suspense>
+        }
+      />
       <Route path="*" element={<SetupPage />} />
     </Routes>
   );
@@ -37,6 +49,7 @@ export function App() {
         <NavLink to="/" end>
           새 면접
         </NavLink>
+        <NavLink to="/town">마을</NavLink>
         <NavLink to="/history">이력</NavLink>
         <NavLink to="/stats">통계</NavLink>
       </nav>

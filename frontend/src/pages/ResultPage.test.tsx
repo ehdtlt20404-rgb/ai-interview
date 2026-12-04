@@ -321,4 +321,12 @@ describe('ResultPage / InterviewResultView', () => {
     expect(await screen.findByText('회사')).toBeInTheDocument();
     expect(screen.getByText('테스트회사')).toBeInTheDocument();
   });
+
+  it('resultPageLinksBackToTownWithFrom', async () => {
+    server.use(api.detail(() => HttpResponse.json(finished())));
+    renderAt(resultPath);
+
+    const link = await screen.findByRole('link', { name: '마을로 돌아가기' });
+    expect(link).toHaveAttribute('href', '/town?from=LARGE');
+  });
 });

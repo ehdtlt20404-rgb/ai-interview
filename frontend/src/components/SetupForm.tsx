@@ -1,5 +1,5 @@
 import { useId, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import { toUserMessage } from '../api/errors';
 import { interviewApi } from '../api/interviews';
@@ -13,6 +13,7 @@ import {
   validateSkill,
   type SetupValues,
 } from '../settings/setup';
+import { parseTier } from '../lib/tier';
 import { WaitingDots } from './WaitingDots';
 import styles from './SetupForm.module.css';
 
@@ -41,7 +42,13 @@ const LEVEL_SHORT: Record<Level, string> = {
 export function SetupForm() {
   const navigate = useNavigate();
   const ids = useId();
-  const [values, setValues] = useState<SetupValues>(loadSetup);
+  const [params] = useSearchParams();
+  /** 마을에서 건물로 들어온 경우 (/?tier=SME). 회사 규모를 미리 고르되 바꿀 수 있다 */
+  const [townTier] = useState(() => parseTier(params.get('tier')));
+  const [values, setValues] = useState<SetupValues>(() => {
+    const saved = loadSetup();
+    return townTier ? { ...saved, companyTier: townTier } : saved;
+  });
   const [countText, setCountText] = useState(() => String(values.count));
   const [skillInput, setSkillInput] = useState('');
   const [skillError, setSkillError] = useState<string | null>(null);
@@ -111,7 +118,14 @@ export function SetupForm() {
   return (
     <form className={styles.form} onSubmit={onSubmit} noValidate>
       <fieldset className={styles.field}>
-        <legend className={styles.label}>회사 규모</legend>
+        <legend className={styles.label}>
+          회사 규모
+          {townTier && values.companyTier === townTier && (
+            <span className={styles.townBadge} data-testid="town-tier-badge">
+              🔒 마을에서 선택됨 <span className={styles.hint}>(변경 가능)</span>
+            </span>
+          )}
+        </legend>
         <div className={styles.cards} role="radiogroup" aria-label="회사 규모">
           {COMPANY_TIERS.map((tier) => (
             <button

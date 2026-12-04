@@ -285,7 +285,8 @@ frontend/src/
 ├── settings/     # 설정값 검증(백엔드 제한과 동일)·localStorage 저장/복원
 ├── hooks/        # useInterview(면접 진행 상태), 경과 시간, beforeunload
 ├── components/   # SetupForm, InterviewChat, TypingText, WaitingDots, Toast
-├── pages/        # Setup / Interview / Result / History
+├── pages/        # Setup / Interview / Result / History / Stats / Town
+├── game/         # 마을(Phaser): config(건물·수치), logic(순수 함수), scenes(Boot·Town), EventBus
 └── test/         # MSW 서버, 픽스처, 테스트 설정
 ```
 
@@ -318,6 +319,14 @@ frontend/src/
 | `INTERVIEW_INCOMPLETE` | 재동기화 후 첫 미답변 질문으로 스크롤 |
 | `INTERVIEW_ALREADY_FINISHED` | 결과 화면으로 이동 |
 | 네트워크 오류, 백엔드 다운 | 입력 내용 유지 + 토스트 + "다시 시도" |
+
+### 마을 (/town, Phaser 4.2.1)
+- 40×30 타일(32px) 맵을 960×640 화면으로, 카메라가 플레이어를 따라가고 맵 경계에서 멈춘다. 방향키·WASD 160px/s(대각선 정규화)
+- 건물 5개: 아래(스폰 근처) 스타트업·중소기업·SI/SM → 위 중견기업 → 맨 위 대기업. 문 칸은 충돌에서 빠져 있다
+- 문 중심 40px 안에서 말풍선 "[E] 들어가기 · {회사명}" → E/Space로 `/?tier={tier}` (설정 화면에 회사 규모가 미리 선택되고 "마을에서 선택됨" 표시, 변경 가능)
+- 결과 화면 "마을로 돌아가기" → `/town?from={tier}` → 그 건물 문 48px 아래에서 시작
+- 이미지 에셋 없음: BootScene이 Graphics로 텍스처 생성. phaser는 /town 지연 로딩 청크에만 들어간다
+- 개발 모드 콘솔: `[TOWN] spawn from= x= y=`, `[TOWN] near tier= dist=`, `[TOWN] enter tier=`
 
 ## 개발 기록
 단계별 작업 내용과 문제·해결은 [docs/dev-log.md](docs/dev-log.md) 참고.

@@ -244,3 +244,13 @@
 .submit:disabled {
   background: var(--color-border);
 }
+
+.townBadge {
+  margin-left: var(--space-2);
+  padding: 1px var(--space-2);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  border-radius: 999px;
+}

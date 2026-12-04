@@ -14,16 +14,13 @@ import {
 } from '../api/types';
 import { WaitingDots } from '../components/WaitingDots';
 import { formatDateTime } from '../lib/format';
+import { parseTier } from '../lib/tier';
 import styles from './HistoryPage.module.css';
 import page from './Page.module.css';
 
 export const HISTORY_PAGE_SIZE = 20;
 
 type PassFilter = 'true' | 'false' | '';
-
-function parseTier(v: string | null): CompanyTier | null {
-  return v && (COMPANY_TIERS as readonly string[]).includes(v) ? (v as CompanyTier) : null;
-}
 
 function parsePass(v: string | null): PassFilter {
   return v === 'true' || v === 'false' ? v : '';

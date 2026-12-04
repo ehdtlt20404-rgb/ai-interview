@@ -447,3 +447,22 @@
   - 문구가 백엔드 enum과 프론트 fallback 두 곳에 있다
 - 해결:
   - fallback은 이전 데이터 표시용이라 새 코드가 생겨도 갱신하지 않아도 된다 (새 데이터는 백엔드 문구가 그대로 저장됨). 모르는 코드는 기본 문구로 표시
+
+## STEP 5-1 - 2D 마을 (Phaser): 이동 + 건물 진입 → 면접 연결 (2026-12-04)
+- 한 일:
+  - phaser 4.2.1 정확히 고정 설치 (`npm view phaser version` 기준 latest). 다른 게임 라이브러리 없음
+  - `src/game/`
+    - config: buildings(건물 5개 표 데이터), world(타일·맵·속도·반경·길), keys, gameConfig
+    - logic(Phaser 의존 없음): `findNearbyDoor`, `normalizeVelocity`, `facingFrom`, `getSpawnPoint`, 문·충돌 사각형 계산(geometry), color
+    - scenes: BootScene(잔디·길·건물·플레이어 텍스처를 Graphics로 생성), TownScene(Arcade, 건물은 문 칸을 뺀 3조각 staticGroup, JustDown + entered 플래그로 진입 1회)
+    - EventBus: Phaser EventEmitter 싱글턴, `enter-building`
+  - `/town` 라우트(React.lazy) + 네비 "마을". TownPage는 마운트 때 Game 생성, 언마운트 때 리스너 해제 후 `destroy(true)`
+  - 설정 화면 `?tier=` 프리셀렉트 + "마을에서 선택됨" 표시 (저장된 설정보다 우선, 다른 규모를 고르면 표시 사라짐). 잘못된 값은 무시
+  - 결과 화면 "마을로 돌아가기" → `/town?from={tier}`
+  - `parseTier`를 `lib/tier.ts`로 옮겨 이력 화면과 공유
+- 문제/발견:
+  - 첫 배치에서 중소기업 건물이 중앙 세로길 위에 놓여 길이 건물 밑으로 사라지고 동선이 막힘 (헤드리스 Chrome 스크린샷으로 발견)
+  - phaser 청크가 1.37MB라 Vite 청크 크기 경고(500KB)가 뜬다. 빌드는 성공
+- 해결:
+  - 중소기업을 길 오른쪽으로 옮기고 문 → 아래 가로길 연결로 추가. 길과 건물이 겹치지 않는지 보는 테스트(`roadsDoNotRunUnderBuildings`) 추가
+  - 청크 경고는 /town 지연 로딩 청크라 메인 번들에 영향 없음. 경고 한도는 바꾸지 않음

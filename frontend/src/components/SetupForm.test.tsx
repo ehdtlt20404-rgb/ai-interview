@@ -14,10 +14,10 @@ function InterviewMarker() {
   return <p>interview page {id}</p>;
 }
 
-function renderForm() {
+function renderForm(path = '/') {
   const user = userEvent.setup();
   render(
-    <MemoryRouter initialEntries={['/']}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/" element={<SetupForm />} />
         <Route path="/interview/:id" element={<InterviewMarker />} />
@@ -218,5 +218,29 @@ describe('SetupForm', () => {
       '백엔드 서버에 연결할 수 없습니다 (localhost:8080 실행 확인)',
     );
     expect(startButton()).toBeEnabled();
+  });
+
+  it('prefillsTierFromQuery', async () => {
+    // 저장된 설정보다 마을에서 고른 회사 규모가 우선
+    window.localStorage.setItem(SETUP_STORAGE_KEY, JSON.stringify({ companyTier: 'LARGE', skills: ['Java'] }));
+    const { user } = renderForm('/?tier=SME');
+
+    expect(screen.getByRole('radio', { name: /중소기업/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: /대기업/ })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByTestId('town-tier-badge')).toHaveTextContent('마을에서 선택됨');
+    expect(startButton()).toBeEnabled();
+
+    // 바꿀 수 있고, 바꾸면 표시가 사라진다
+    await user.click(screen.getByRole('radio', { name: /SI\/SM/ }));
+    expect(screen.getByRole('radio', { name: /SI\/SM/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByTestId('town-tier-badge')).not.toBeInTheDocument();
+  });
+
+  it('invalidTierQuery_ignored', () => {
+    window.localStorage.setItem(SETUP_STORAGE_KEY, JSON.stringify({ companyTier: 'MID' }));
+    renderForm('/?tier=HUGE');
+
+    expect(screen.getByRole('radio', { name: /중견기업/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByTestId('town-tier-badge')).not.toBeInTheDocument();
   });
 });

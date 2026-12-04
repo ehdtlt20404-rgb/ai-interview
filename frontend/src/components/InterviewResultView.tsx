@@ -166,6 +166,9 @@ export function InterviewResultView({ interview }: { interview: InterviewDetail 
         <button type="button" className={styles.primary} onClick={retryWithSameSetup}>
           같은 설정으로 다시 보기
         </button>
+        <Link to={`/town?from=${encodeURIComponent(ctx.companyTier)}`} className={styles.secondary}>
+          마을로 돌아가기
+        </Link>
         <Link to="/history" className={styles.secondary}>
           이력으로
         </Link>
