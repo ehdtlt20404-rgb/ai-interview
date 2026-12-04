@@ -53,6 +53,8 @@ public class GlobalExceptionHandler {
     static final String INTERVIEW_NOT_IN_PROGRESS = "INTERVIEW_NOT_IN_PROGRESS";
     static final String INTERVIEW_INCOMPLETE = "INTERVIEW_INCOMPLETE";
     static final String INTERVIEW_ALREADY_FINISHED = "INTERVIEW_ALREADY_FINISHED";
+    static final String INTERVIEW_NOT_FINISHED = "INTERVIEW_NOT_FINISHED";
+    static final String CONCURRENT_UPDATE = "CONCURRENT_UPDATE";
 
     @ExceptionHandler(InterviewNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleInterviewNotFound(InterviewNotFoundException e, HttpServletRequest req) {
@@ -79,10 +81,23 @@ public class GlobalExceptionHandler {
         return clientError(HttpStatus.CONFLICT, INTERVIEW_INCOMPLETE, "답변하지 않은 질문이 있습니다", e, req);
     }
 
-    /** 이미 평가 중/완료, 또는 동시 요청으로 version 충돌 (중복 클릭 등) */
-    @ExceptionHandler({InterviewAlreadyFinishedException.class, OptimisticLockingFailureException.class})
-    public ResponseEntity<ErrorResponse> handleAlreadyFinished(RuntimeException e, HttpServletRequest req) {
+    /** 상태 확인 결과 이미 평가 중(timeout 이내)이거나 완료됨 */
+    @ExceptionHandler(InterviewAlreadyFinishedException.class)
+    public ResponseEntity<ErrorResponse> handleAlreadyFinished(InterviewAlreadyFinishedException e,
+                                                               HttpServletRequest req) {
         return clientError(HttpStatus.CONFLICT, INTERVIEW_ALREADY_FINISHED, "이미 평가 중이거나 완료된 면접입니다", e, req);
+    }
+
+    @ExceptionHandler(InterviewNotFinishedException.class)
+    public ResponseEntity<ErrorResponse> handleNotFinished(InterviewNotFinishedException e, HttpServletRequest req) {
+        return clientError(HttpStatus.CONFLICT, INTERVIEW_NOT_FINISHED, "평가가 완료된 면접이 아닙니다", e, req);
+    }
+
+    /** 같은 면접에 대한 동시 요청으로 version 충돌 (요청 종류와 무관) */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handleConcurrentUpdate(OptimisticLockingFailureException e,
+                                                                HttpServletRequest req) {
+        return clientError(HttpStatus.CONFLICT, CONCURRENT_UPDATE, "다른 요청과 충돌했습니다. 다시 시도해 주세요", e, req);
     }
 
     /** 4xx 공통: 고정 문구로 응답, 로그는 INFO 1줄 (스택 없음) */

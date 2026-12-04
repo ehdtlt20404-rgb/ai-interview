@@ -18,6 +18,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -89,6 +90,9 @@ public class Interview {
 
     private LocalDateTime finishedAt;
 
+    /** 마지막 평가 시작 시각. stale EVALUATING 판단과, 늦게 끝난 이전 평가 결과를 버리는 데 쓴다 */
+    private LocalDateTime evaluatingStartedAt;
+
     @OneToMany(mappedBy = "interview", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("seq ASC")
     private List<InterviewQuestion> questions = new ArrayList<>();
@@ -157,11 +161,15 @@ public class Interview {
     }
 
     /**
-     * IN_PROGRESS 또는 FAILED(재평가) → EVALUATING.
-     * 이미 EVALUATING/FINISHED면 InterviewAlreadyFinishedException, 미답변 질문이 있으면 InterviewIncompleteException.
+     * IN_PROGRESS / FAILED(재평가) / stale EVALUATING → EVALUATING, 평가 시작 시각을 now로 기록.
+     * <ul>
+     *   <li>FINISHED, 또는 시작한 지 staleAfter 이내인 EVALUATING → InterviewAlreadyFinishedException</li>
+     *   <li>미답변 질문이 있으면 InterviewIncompleteException</li>
+     * </ul>
      */
-    public void startEvaluating() {
-        if (status == InterviewStatus.EVALUATING || status == InterviewStatus.FINISHED) {
+    public void startEvaluating(LocalDateTime now, Duration staleAfter) {
+        if (status == InterviewStatus.FINISHED
+                || (status == InterviewStatus.EVALUATING && !isStaleEvaluating(now, staleAfter))) {
             throw new InterviewAlreadyFinishedException("이미 평가 중이거나 완료된 면접입니다 (현재 " + status + ")");
         }
         long unanswered = questions.stream().filter(q -> !q.isAnswered()).count();
@@ -169,6 +177,13 @@ public class Interview {
             throw new InterviewIncompleteException("미답변 질문이 " + unanswered + "개 남아 있습니다");
         }
         this.status = InterviewStatus.EVALUATING;
+        this.evaluatingStartedAt = now;
+    }
+
+    /** EVALUATING인데 시작 시각이 없거나 staleAfter보다 오래됨 (평가 요청이 중간에 죽은 것으로 본다) */
+    public boolean isStaleEvaluating(LocalDateTime now, Duration staleAfter) {
+        return status == InterviewStatus.EVALUATING
+                && (evaluatingStartedAt == null || !evaluatingStartedAt.plus(staleAfter).isAfter(now));
     }
 
     /** EVALUATING → FINISHED. 문항 평가는 qid로 매칭하고, 없는 qid는 무시한다. */

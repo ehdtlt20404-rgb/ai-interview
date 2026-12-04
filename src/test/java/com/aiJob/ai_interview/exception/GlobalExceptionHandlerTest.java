@@ -192,14 +192,20 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void alreadyFinishedOrOptimisticLock_returns409() throws Exception {
+    void alreadyFinished_returns409() throws Exception {
+        when(interviewService.finish(anyString())).thenThrow(new InterviewAlreadyFinishedException("x"));
+        mockMvc.perform(post("/api/interviews/iv-1/finish"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INTERVIEW_ALREADY_FINISHED"));
+    }
+
+    @Test
+    void optimisticLock_returns409ConcurrentUpdate() throws Exception {
         when(interviewService.finish(anyString()))
-                .thenThrow(new InterviewAlreadyFinishedException("x"))
                 .thenThrow(new ObjectOptimisticLockingFailureException("Interview", "iv-1"));
-        for (int i = 0; i < 2; i++) {
-            mockMvc.perform(post("/api/interviews/iv-1/finish"))
-                    .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value("INTERVIEW_ALREADY_FINISHED"));
-        }
+        mockMvc.perform(post("/api/interviews/iv-1/finish"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONCURRENT_UPDATE"))
+                .andExpect(jsonPath("$.message").value("다른 요청과 충돌했습니다. 다시 시도해 주세요"));
     }
 }

@@ -100,7 +100,7 @@ class InterviewRepositoryTest {
     void converter_listToJsonAndBack() {
         Interview interview = newInterview("q1");
         interview.answer("q1", "답변");
-        interview.startEvaluating();
+        interview.startEvaluating(java.time.LocalDateTime.now(), java.time.Duration.ofMinutes(3));
         interview.finish(80, true, "요약", List.of("원리 이해", "따옴표 \"포함\""), List.of(), List.of());
         interviewRepository.save(interview);
 
@@ -118,7 +118,7 @@ class InterviewRepositoryTest {
     @Test
     void flyway_schemaValidatesAgainstEntities() {
         // ddl-auto=validate로 컨텍스트가 떴다면 Flyway 스키마와 엔티티 매핑이 일치한다
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("1");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("2");
         llmCallLogRepository.save(LlmCallLog.of("iv-1", "start", "model", 10, 20, 300, 100, 0, true, false));
         assertThat(interviewRepository.findAllByOrderByCreatedAtDesc(PageRequest.of(0, 10))).isEmpty();
         assertThat(llmCallLogRepository.count()).isEqualTo(1);

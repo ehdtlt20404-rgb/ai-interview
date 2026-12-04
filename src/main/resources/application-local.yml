@@ -1,0 +1,2 @@
+# local 프로필: 개발용 API(/api/dev/**) 활성화. 실행: ./gradlew bootRun --args=--spring.profiles.active=local
+# 현재는 프로필 전환용으로만 쓰며 추가 설정 없음

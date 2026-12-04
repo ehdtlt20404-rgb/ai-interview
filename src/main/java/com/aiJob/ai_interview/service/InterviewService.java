@@ -1,5 +1,7 @@
 package com.aiJob.ai_interview.service;
 
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -25,9 +27,12 @@ import com.aiJob.ai_interview.dto.LlmFollowUpResult;
 import com.aiJob.ai_interview.dto.LlmQuestion;
 import com.aiJob.ai_interview.dto.LlmStartResult;
 import com.aiJob.ai_interview.dto.QaItem;
+import com.aiJob.ai_interview.dto.ReEvaluationResponse;
 import com.aiJob.ai_interview.dto.Question;
 import com.aiJob.ai_interview.dto.SubmitAnswerRequest;
 import com.aiJob.ai_interview.dto.SubmitAnswerResponse;
+import com.aiJob.ai_interview.exception.InterviewAlreadyFinishedException;
+import com.aiJob.ai_interview.exception.InterviewNotFinishedException;
 import com.aiJob.ai_interview.exception.InterviewNotFoundException;
 import com.aiJob.ai_interview.exception.LlmException;
 import com.aiJob.ai_interview.llm.FinishPrompt;
@@ -243,35 +248,35 @@ public class InterviewService {
 
     // ===== finish =====
 
-    /** 평가 시작 트랜잭션에서 꺼낸 값 (qids는 qaList와 같은 seq 순서) */
-    private record EvaluationInput(InterviewContext ctx, List<QaItem> qaList, List<String> qids) {
+    /**
+     * 평가 시작 트랜잭션에서 꺼낸 값 (qids는 qaList와 같은 seq 순서).
+     * startedAt은 이번 평가의 식별자: 결과 저장 시 DB 값과 다르면 다른 요청이 평가를 이어받은 것이다.
+     */
+    private record EvaluationInput(InterviewContext ctx, List<QaItem> qaList, List<String> qids,
+                                   LocalDateTime startedAt) {
     }
 
     public FinishResponse finish(String interviewId) {
-        // A) 트랜잭션: IN_PROGRESS/FAILED → EVALUATING. 커밋 시 version 충돌이면 OptimisticLockingFailureException(409)
+        // A) 트랜잭션: IN_PROGRESS/FAILED/stale EVALUATING → EVALUATING (시작 시각 기록).
+        //    커밋 시 version 충돌이면 OptimisticLockingFailureException(409 CONCURRENT_UPDATE)
         EvaluationInput input = tx.execute(status -> {
             Interview interview = interviewRepository.findWithQuestionsById(interviewId)
                     .orElseThrow(InterviewService::notFound);
-            interview.startEvaluating();
-            List<QaItem> qaList = new ArrayList<>();
-            List<String> qids = new ArrayList<>();
-            for (InterviewQuestion q : interview.getQuestions()) {
-                qaList.add(new QaItem(q.getQuestion(), q.getAnswer(), q.isFollow(), q.getCategory()));
-                qids.add(q.getQid());
+            LocalDateTime now = now();
+            boolean stale = interview.isStaleEvaluating(now, interviewProperties.evaluatingTimeout());
+            interview.startEvaluating(now, interviewProperties.evaluatingTimeout());
+            if (stale) {
+                log.warn("[FINISH] stale EVALUATING taken over id={}", interviewId);
             }
-            return new EvaluationInput(toContext(interview), qaList, qids);
+            return evaluationInput(interview, now);
         });
 
         // 트랜잭션 밖: LLM 평가
         LlmFinishResult result;
         try {
-            FinishPrompt prompt = promptFactory.finishPrompt(input.ctx(), input.qaList());
-            result = LlmCallContext.withInterview(interviewId, () -> llmJsonCaller.callForJson(
-                    "finish", llmProperties.evalModel(),
-                    llmProperties.maxTokens().finish(), llmProperties.maxTokensCap().finish(),
-                    prompt.system(), prompt.user(), LlmFinishResult.class, finishValidator(input.qaList().size())));
+            result = callEvaluation(interviewId, "finish", input);
         } catch (RuntimeException e) {
-            markFailed(interviewId);
+            markFailed(interviewId, input.startedAt());
             throw e;
         }
 
@@ -279,22 +284,45 @@ public class InterviewService {
 
         // B) 트랜잭션: 결과 저장 (EVALUATING → FINISHED). 저장 실패 시 EVALUATING에 묶이지 않게 FAILED 처리
         try {
-            saveResult(interviewId, input.qids(), response);
+            saveResult(interviewId, input, response);
         } catch (RuntimeException e) {
-            markFailed(interviewId);
+            markFailed(interviewId, input.startedAt());
             throw e;
         }
         return response;
     }
 
-    private void saveResult(String interviewId, List<String> qids, FinishResponse response) {
+    private static EvaluationInput evaluationInput(Interview interview, LocalDateTime startedAt) {
+        List<QaItem> qaList = new ArrayList<>();
+        List<String> qids = new ArrayList<>();
+        for (InterviewQuestion q : interview.getQuestions()) {
+            qaList.add(new QaItem(q.getQuestion(), q.getAnswer(), q.isFollow(), q.getCategory()));
+            qids.add(q.getQid());
+        }
+        return new EvaluationInput(toContext(interview), qaList, qids, startedAt);
+    }
+
+    private LlmFinishResult callEvaluation(String interviewId, String op, EvaluationInput input) {
+        FinishPrompt prompt = promptFactory.finishPrompt(input.ctx(), input.qaList());
+        return LlmCallContext.withInterview(interviewId, () -> llmJsonCaller.callForJson(
+                op, llmProperties.evalModel(),
+                llmProperties.maxTokens().finish(), llmProperties.maxTokensCap().finish(),
+                prompt.system(), prompt.user(), LlmFinishResult.class, finishValidator(input.qaList().size())));
+    }
+
+    private void saveResult(String interviewId, EvaluationInput input, FinishResponse response) {
         tx.executeWithoutResult(status -> {
             Interview interview = interviewRepository.findWithQuestionsById(interviewId)
                     .orElseThrow(InterviewService::notFound);
+            if (!isCurrentEvaluation(interview, input.startedAt())) {
+                // stale로 판단되어 다른 요청이 평가를 이어받았다 → 늦게 끝난 이 결과는 버린다
+                log.warn("[FINISH] superseded evaluation discarded id={}", interviewId);
+                throw new InterviewAlreadyFinishedException("다른 요청이 평가를 이어받았습니다");
+            }
             List<QuestionEvaluation> evaluations = new ArrayList<>();
-            for (int i = 0; i < qids.size(); i++) {
+            for (int i = 0; i < input.qids().size(); i++) {
                 ItemEvaluation item = response.items().get(i);
-                evaluations.add(new QuestionEvaluation(qids.get(i), item.score(), item.feedback(),
+                evaluations.add(new QuestionEvaluation(input.qids().get(i), item.score(), item.feedback(),
                         item.better()));
             }
             interview.finish(response.total(), response.pass(), response.summary(), response.strengths(),
@@ -302,14 +330,50 @@ public class InterviewService {
         });
     }
 
-    /** B) 실패 처리: EVALUATING → FAILED. 여기서 실패해도 원래 예외를 가리지 않는다. */
-    private void markFailed(String interviewId) {
+    /** B) 실패 처리: 이번 평가가 아직 유효할 때만 EVALUATING → FAILED. 여기서 실패해도 원래 예외를 가리지 않는다. */
+    private void markFailed(String interviewId, LocalDateTime startedAt) {
         try {
             tx.executeWithoutResult(status -> interviewRepository.findWithQuestionsById(interviewId)
+                    .filter(interview -> isCurrentEvaluation(interview, startedAt))
                     .ifPresent(Interview::fail));
         } catch (RuntimeException e) {
             log.warn("[FINISH] mark FAILED failed id={} cause={}", interviewId, e.getClass().getSimpleName());
         }
+    }
+
+    private static boolean isCurrentEvaluation(Interview interview, LocalDateTime startedAt) {
+        return interview.getStatus() == InterviewStatus.EVALUATING
+                && startedAt.equals(interview.getEvaluatingStartedAt());
+    }
+
+    /** DB TIMESTAMP 왕복 후에도 equals 비교가 되도록 ms 단위로 자른다 */
+    private static LocalDateTime now() {
+        return LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
+    }
+
+    // ===== 재평가 (local 프로필 전용 점수 일관성 측정) =====
+
+    static final String REEVALUATE_OP = "reevaluate";
+
+    /**
+     * FINISHED 면접의 저장된 질문/답변으로 평가만 times번 다시 돌린다. 면접 데이터는 변경하지 않는다
+     * (LLM 호출 기록은 비용 추적을 위해 llm_call_log에 op=reevaluate로 남는다).
+     */
+    public ReEvaluationResponse reEvaluate(String interviewId, int times) {
+        EvaluationInput input = tx.execute(status -> {
+            status.setRollbackOnly();
+            Interview interview = interviewRepository.findWithQuestionsById(interviewId)
+                    .orElseThrow(InterviewService::notFound);
+            if (interview.getStatus() != InterviewStatus.FINISHED) {
+                throw new InterviewNotFinishedException("평가가 완료된 면접만 재평가할 수 있습니다");
+            }
+            return evaluationInput(interview, interview.getEvaluatingStartedAt());
+        });
+        List<Integer> totals = new ArrayList<>(times);
+        for (int i = 0; i < times; i++) {
+            totals.add(toFinishResponse(callEvaluation(interviewId, REEVALUATE_OP, input)).total());
+        }
+        return ReEvaluationResponse.of(totals);
     }
 
     /** LLM 값을 그대로 믿지 않는다: 범위 clamp, pass는 서버에서 total로 재계산 (result.pass() 무시) */

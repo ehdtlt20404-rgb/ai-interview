@@ -11,10 +11,15 @@ import com.aiJob.ai_interview.exception.InterviewAlreadyFinishedException;
 import com.aiJob.ai_interview.exception.InterviewIncompleteException;
 import com.aiJob.ai_interview.exception.InterviewNotInProgressException;
 import com.aiJob.ai_interview.exception.QuestionNotFoundException;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class InterviewTest {
+
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 4, 15, 0);
+    private static final Duration TIMEOUT = Duration.ofMinutes(3);
 
     private Interview newInterview() {
         Interview interview = Interview.create("백엔드", Career.NEW, InterviewType.TECH, Level.NORMAL, 2, null);
@@ -46,7 +51,7 @@ class InterviewTest {
         Interview interview = newInterview();
         interview.answer("q1", "답변");
 
-        assertThatThrownBy(interview::startEvaluating)
+        assertThatThrownBy(() -> interview.startEvaluating(NOW, TIMEOUT))
                 .isInstanceOf(InterviewIncompleteException.class);
         assertThat(interview.getStatus()).isEqualTo(InterviewStatus.IN_PROGRESS);
     }
@@ -56,15 +61,15 @@ class InterviewTest {
         Interview interview = newInterview();
         interview.answer("q1", "답변1");
         interview.answer("q2", "답변2");
-        interview.startEvaluating();
+        interview.startEvaluating(NOW, TIMEOUT);
 
-        assertThatThrownBy(interview::startEvaluating)
+        assertThatThrownBy(() -> interview.startEvaluating(NOW, TIMEOUT))
                 .as("EVALUATING 중 재요청")
                 .isInstanceOf(InterviewAlreadyFinishedException.class);
         assertThat(interview.getStatus()).isEqualTo(InterviewStatus.EVALUATING);
 
         interview.finish(70, true, "요약", List.of(), List.of(), List.of());
-        assertThatThrownBy(interview::startEvaluating)
+        assertThatThrownBy(() -> interview.startEvaluating(NOW, TIMEOUT))
                 .as("FINISHED 후 재요청")
                 .isInstanceOf(InterviewAlreadyFinishedException.class);
     }
@@ -74,12 +79,51 @@ class InterviewTest {
         Interview interview = newInterview();
         interview.answer("q1", "답변1");
         interview.answer("q2", "답변2");
-        interview.startEvaluating();
+        interview.startEvaluating(NOW, TIMEOUT);
         interview.fail();
 
-        interview.startEvaluating();
+        interview.startEvaluating(NOW, TIMEOUT);
 
         assertThat(interview.getStatus()).isEqualTo(InterviewStatus.EVALUATING);
+    }
+
+    @Test
+    void startEvaluating_recordsStartedAt() {
+        Interview interview = newInterview();
+        interview.answer("q1", "답변1");
+        interview.answer("q2", "답변2");
+
+        interview.startEvaluating(NOW, TIMEOUT);
+
+        assertThat(interview.getEvaluatingStartedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void startEvaluating_staleEvaluating_allowedAndRestamped() {
+        Interview interview = newInterview();
+        interview.answer("q1", "답변1");
+        interview.answer("q2", "답변2");
+        interview.startEvaluating(NOW, TIMEOUT);
+
+        LocalDateTime later = NOW.plus(TIMEOUT);
+        assertThat(interview.isStaleEvaluating(later, TIMEOUT)).as("timeout 경과 시점부터 stale").isTrue();
+        interview.startEvaluating(later, TIMEOUT);
+
+        assertThat(interview.getStatus()).isEqualTo(InterviewStatus.EVALUATING);
+        assertThat(interview.getEvaluatingStartedAt()).isEqualTo(later);
+    }
+
+    @Test
+    void startEvaluating_recentEvaluating_throws() {
+        Interview interview = newInterview();
+        interview.answer("q1", "답변1");
+        interview.answer("q2", "답변2");
+        interview.startEvaluating(NOW, TIMEOUT);
+
+        LocalDateTime justBefore = NOW.plus(TIMEOUT).minusSeconds(1);
+        assertThatThrownBy(() -> interview.startEvaluating(justBefore, TIMEOUT))
+                .isInstanceOf(InterviewAlreadyFinishedException.class);
+        assertThat(interview.getEvaluatingStartedAt()).isEqualTo(NOW);
     }
 
     @Test
@@ -87,7 +131,7 @@ class InterviewTest {
         Interview interview = newInterview();
         interview.answer("q1", "답변1");
         interview.answer("q2", "답변2");
-        interview.startEvaluating();
+        interview.startEvaluating(NOW, TIMEOUT);
 
         assertThatThrownBy(() -> interview.answer("q1", "또 답변"))
                 .isInstanceOf(InterviewNotInProgressException.class);
@@ -98,7 +142,7 @@ class InterviewTest {
         Interview interview = newInterview();
         interview.answer("q1", "답변1");
         interview.answer("q2", "답변2");
-        interview.startEvaluating();
+        interview.startEvaluating(NOW, TIMEOUT);
 
         interview.finish(75, true, "요약", List.of("강점"), List.of("약점"), List.of(
                 new QuestionEvaluation("q2", 8, "피드백2", "개선2"),
@@ -115,7 +159,7 @@ class InterviewTest {
         Interview interview = newInterview();
         interview.answer("q1", "답변1");
         interview.answer("q2", "답변2");
-        interview.startEvaluating();
+        interview.startEvaluating(NOW, TIMEOUT);
 
         interview.fail();
 

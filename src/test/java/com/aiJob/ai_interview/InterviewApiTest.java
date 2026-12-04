@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -14,8 +15,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -30,7 +34,11 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.aiJob.ai_interview.domain.Interview;
 import com.aiJob.ai_interview.domain.InterviewQuestion;
@@ -43,6 +51,10 @@ import com.aiJob.ai_interview.repository.InterviewRepository;
 import com.aiJob.ai_interview.repository.LlmCallLogRepository;
 import com.jayway.jsonpath.JsonPath;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceContext;
+
 /** DB(H2 mem) + 실제 서비스/트랜잭션 + LLM HTTP 클라이언트만 mock으로 바꾼 면접 흐름 테스트. */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -54,8 +66,17 @@ class InterviewApiTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @Autowired
+    @MockitoSpyBean
     private InterviewRepository interviewRepository;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     @MockitoSpyBean
     private LlmCallLogRepository llmCallLogRepository;
@@ -413,5 +434,107 @@ class InterviewApiTest {
         verify(llmCallLogRepository, times(5)).save(any());
         verify(llmCallLogRepository, never()).saveAll(any());
         assertThat(llmCallLogRepository.count()).isZero();
+    }
+
+    // ===== EVALUATING 고착 복구 =====
+
+    private void forceEvaluating(String interviewId, LocalDateTime startedAt) {
+        jdbc.update("update interview set status = 'EVALUATING', evaluating_started_at = ? where id = ?",
+                Timestamp.valueOf(startedAt), interviewId);
+    }
+
+    @Test
+    void finish_staleEvaluating_allowsRetry() throws Exception {
+        String id = createInterview(3);
+        answerAll(id, 3);
+        // 평가 도중 서버가 죽어 EVALUATING으로 남은 상황 (timeout 3분보다 오래됨)
+        forceEvaluating(id, LocalDateTime.now().minusMinutes(10));
+        stubLlm("finish", finishJson(3));
+
+        finish(id).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(80));
+
+        Interview saved = load(id);
+        assertThat(saved.getStatus()).isEqualTo(InterviewStatus.FINISHED);
+        assertThat(saved.getEvaluatingStartedAt()).isAfter(LocalDateTime.now().minusMinutes(1));
+        verifyLlmCalls("finish", 1);
+    }
+
+    @Test
+    void finish_recentEvaluating_returns409() throws Exception {
+        String id = createInterview(3);
+        answerAll(id, 3);
+        LocalDateTime startedAt = LocalDateTime.now().minusSeconds(30);
+        forceEvaluating(id, startedAt);
+
+        finish(id)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INTERVIEW_ALREADY_FINISHED"));
+
+        verifyLlmCalls("finish", 0);
+        assertThat(load(id).getStatus()).isEqualTo(InterviewStatus.EVALUATING);
+    }
+
+    @Test
+    void finish_supersededEvaluation_resultDiscarded() throws Exception {
+        String id = createInterview(3);
+        answerAll(id, 3);
+        LocalDateTime takenOverAt = LocalDateTime.now().plusSeconds(5).withNano(0);
+        // 이 요청의 LLM 평가 도중 다른 요청이 stale로 판단해 평가를 이어받은 상황
+        when(llm.call(eq("finish"), anyString(), anyInt(), anyString(), anyString(), anyInt())).thenAnswer(inv -> {
+            forceEvaluating(id, takenOverAt);
+            return ok(finishJson(3));
+        });
+
+        finish(id)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INTERVIEW_ALREADY_FINISHED"));
+
+        Interview saved = load(id);
+        assertThat(saved.getStatus()).as("늦게 끝난 결과를 저장하지도, FAILED로 바꾸지도 않음")
+                .isEqualTo(InterviewStatus.EVALUATING);
+        assertThat(saved.getEvaluatingStartedAt()).isEqualTo(takenOverAt);
+        assertThat(saved.getTotal()).isNull();
+    }
+
+    // ===== 동시성 충돌 =====
+
+    @Test
+    void answer_optimisticLockConflict_returnsConcurrentUpdate() throws Exception {
+        String id = createInterview(3);
+        TransactionTemplate requiresNew = new TransactionTemplate(transactionManager);
+        requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        // 답변 트랜잭션이 면접을 읽은 직후, 다른 요청이 같은 면접을 먼저 변경·커밋한 상황
+        // 리포지토리 spy는 JDK 프록시라 callRealMethod 불가 → 같은 락 모드 조회를 EntityManager로 직접 수행
+        doAnswer(inv -> {
+            Optional<Interview> found = entityManager
+                    .createQuery("select i from Interview i where i.id = :id", Interview.class)
+                    .setParameter("id", id)
+                    .setLockMode(LockModeType.OPTIMISTIC_FORCE_INCREMENT)
+                    .getResultStream().findFirst();
+            requiresNew.executeWithoutResult(s ->
+                    jdbc.update("update interview set version = version + 1 where id = ?", id));
+            return found;
+        }).when(interviewRepository).findForUpdateById(id);
+
+        answer(id, "q1", LONG_ANSWER)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONCURRENT_UPDATE"))
+                .andExpect(jsonPath("$.message").value("다른 요청과 충돌했습니다. 다시 시도해 주세요"));
+
+        assertThat(load(id).findQuestion("q1").isAnswered()).as("충돌한 트랜잭션은 롤백").isFalse();
+        verifyLlmCalls("answer", 0);
+    }
+
+    // ===== 개발용 재평가 API =====
+
+    @Test
+    void reEvaluate_notRegisteredWithoutLocalProfile() throws Exception {
+        String id = createInterview(3);
+
+        mockMvc.perform(post("/api/dev/interviews/" + id + "/re-evaluate").param("times", "3"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+        verifyLlmCalls("finish", 0);
+        verifyLlmCalls("reevaluate", 0);
     }
 }

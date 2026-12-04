@@ -24,6 +24,23 @@ setx ANTHROPIC_API_KEY "<발급받은 키>"
 
 로그에 `Tomcat started on port 8080`이 보이면 정상 기동.
 
+### local 프로필 (개발용 API)
+`/api/dev/**` 개발용 API는 `local` 프로필에서만 등록된다. 기본·운영 프로필에서는 경로가 없어 404.
+
+```powershell
+./gradlew bootRun --args=--spring.profiles.active=local
+```
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| POST | `/api/dev/interviews/{id}/re-evaluate?times=5` | FINISHED 면접의 저장된 질문/답변으로 평가만 `times`번(1~10, 기본 5) 다시 실행. 응답 `{totals, mean, min, max, range}`. 면접 데이터는 바꾸지 않음 (LLM 호출은 `llm_call_log`에 `op=reevaluate`로 기록) |
+
+점수 일관성 측정: 흐름 스크립트로 면접 1회를 끝낸 뒤, 출력된 `interviewId`로 재평가를 호출한다 (⚠ times번 만큼 평가 비용 발생).
+
+```powershell
+curl.exe -s -X POST "http://localhost:8080/api/dev/interviews/{interviewId}/re-evaluate?times=5"
+```
+
 ## API
 
 | 메서드 | 경로 | 요청 | 응답 | 모델 |
@@ -37,6 +54,7 @@ setx ANTHROPIC_API_KEY "<발급받은 키>"
   - 꼬리질문 판단 중 LLM 오류가 나도 답변은 저장된 상태로 `followUp: null` 응답 (답변 재제출 불필요)
 - 평가: 미답변 질문이 있으면 409. 평가 중·완료 후 재요청은 409 (중복 클릭으로 LLM 2번 호출 방지)
   - 상태: `IN_PROGRESS` → `EVALUATING` → `FINISHED` / LLM 실패 시 `FAILED` (finish 재호출로 재평가 가능)
+  - 평가 도중 서버가 죽어 `EVALUATING`에 남으면, 시작 후 `interview.evaluating-timeout`(기본 3m)이 지난 뒤 finish 재호출로 재평가 가능. timeout 이내면 409. 이어받기 전 평가가 늦게 끝나면 그 결과는 버린다
   - LLM 호출 동안 DB 트랜잭션을 잡지 않는다 (평가 시작 저장 → 트랜잭션 밖 LLM 호출 → 결과/실패 저장)
   - items 순서는 질문 출제 순서(꼬리질문 포함)와 같다
 
@@ -55,7 +73,9 @@ setx ANTHROPIC_API_KEY "<발급받은 키>"
 | 이미 답변한 질문 | 409 | `ALREADY_ANSWERED` | 이미 답변한 질문입니다 |
 | 진행 중이 아닌 면접에 답변 | 409 | `INTERVIEW_NOT_IN_PROGRESS` | 진행 중인 면접이 아닙니다 |
 | 미답변 질문이 있는데 평가 요청 | 409 | `INTERVIEW_INCOMPLETE` | 답변하지 않은 질문이 있습니다 |
-| 평가 중·완료된 면접에 평가 요청, 동시 요청 충돌 | 409 | `INTERVIEW_ALREADY_FINISHED` | 이미 평가 중이거나 완료된 면접입니다 |
+| 평가 중(timeout 이내)·완료된 면접에 평가 요청 | 409 | `INTERVIEW_ALREADY_FINISHED` | 이미 평가 중이거나 완료된 면접입니다 |
+| 같은 면접에 대한 동시 요청 충돌 (낙관적 락) | 409 | `CONCURRENT_UPDATE` | 다른 요청과 충돌했습니다. 다시 시도해 주세요 |
+| 완료 전 면접 재평가 (local 전용 API) | 409 | `INTERVIEW_NOT_FINISHED` | 평가가 완료된 면접이 아닙니다 |
 | LLM 응답 JSON 파싱 실패 (1회 재시도 후) | 502 | `LLM_PARSE_ERROR` | AI 응답을 처리하지 못했습니다. 다시 시도해 주세요 |
 | LLM API 오류 / 타임아웃 | 502 | `LLM_API_ERROR` | AI 서비스 호출에 실패했습니다 |
 | LLM 429 (rate limit) | 503 | `LLM_RATE_LIMITED` | 요청이 많습니다. 잠시 후 다시 시도해 주세요 |

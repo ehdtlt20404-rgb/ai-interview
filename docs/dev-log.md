@@ -223,3 +223,28 @@
   - finish 결과 저장(B) 자체가 실패해도 FAILED로 돌려 재평가 가능하게 함
   - EVALUATING 고착 복구, answers 경로 409 코드 분리, 고정 문답 일관성 측정 방법은 후속 단계에서 결정 필요
   - 기존 프로세스는 건드리지 않고 `--server.port=18080`으로 기동 확인. dummy 키로 스크립트 실행 → 502 `LLM_API_ERROR` 한글 메시지 정상 출력, 없는 면접 → 404 `INTERVIEW_NOT_FOUND` 확인
+
+## STEP 2-2 보완 - EVALUATING 고착 복구 / 동시성 에러 코드 분리 / 재평가 API (2026-12-04)
+- 한 일:
+  1. **EVALUATING 고착 복구**
+     - `V2__evaluating_started_at.sql`: `interview.evaluating_started_at TIMESTAMP`
+     - `InterviewProperties.evaluatingTimeout`(`interview.evaluating-timeout`, 기본 3m)
+     - `Interview.startEvaluating(now, staleAfter)`: 시작 시각 기록. EVALUATING이라도 시작 후 timeout이 지났으면(또는 시각이 없으면) stale로 보고 EVALUATING → EVALUATING(시각 갱신) 허용, timeout 이내면 409 `INTERVIEW_ALREADY_FINISHED`
+     - 시각은 ms 단위로 잘라 저장 (DB 왕복 후 equals 비교용)
+  2. **동시성 충돌 에러 코드 분리**: `OptimisticLockingFailureException`은 상황과 무관하게 409 `CONCURRENT_UPDATE` "다른 요청과 충돌했습니다. 다시 시도해 주세요". `INTERVIEW_ALREADY_FINISHED`는 상태 확인(EVALUATING/FINISHED)에서만
+  3. **재평가 API (local 전용)**: `DevInterviewController`(`@Profile("local")`) `POST /api/dev/interviews/{id}/re-evaluate?times=5`(1~10)
+     - FINISHED 면접의 저장된 질문/답변으로 평가만 times번 실행 → `{totals, mean, min, max, range}` (total은 clamp 적용, mean은 소수 첫째 자리)
+     - 면접 조회 트랜잭션은 rollback-only로 열고 엔티티를 바꾸지 않음. FINISHED가 아니면 409 `INTERVIEW_NOT_FINISHED`(신규)
+     - `application-local.yml`(주석만), README에 `--spring.profiles.active=local` 실행 방법 추가
+  - 테스트: `finish_staleEvaluating_allowsRetry`, `finish_recentEvaluating_returns409`, `finish_supersededEvaluation_resultDiscarded`, `answer_optimisticLockConflict_returnsConcurrentUpdate`, `reEvaluate_notRegisteredWithoutLocalProfile`, `DevInterviewApiTest`(`reEvaluate_doesNotModifyDb`, 기본 times 5, times 범위 400, 미완료 409), 엔티티 stale 경계 테스트 3개, 핸들러 테스트 분리
+- 문제/발견:
+  - stale로 보고 재평가를 허용하면, 사실은 느리게 진행 중이던 이전 평가가 나중에 끝나서 새 평가 결과를 덮어쓰거나 `fail()`로 새 평가를 FAILED로 만들 수 있음
+  - 재평가 LLM 호출도 `llm_call_log`에 저장됨 → "DB는 변경하지 않음"과 2-2의 "모든 LLM 호출 기록" 요구가 충돌
+  - 낙관적 락 충돌 테스트에서 `@MockitoSpyBean` 리포지토리에 `callRealMethod()` → `Cannot call abstract real method` (Spring Data 리포지토리는 인터페이스 JDK 프록시)
+  - `flyway_schemaValidatesAgainstEntities`가 현재 버전 "1"을 기대하고 있어 V2 추가 후 실패
+- 해결:
+  - `evaluating_started_at`을 평가 식별자로 사용: 결과 저장(B)과 FAILED 처리 시 DB 값이 이번 평가의 시작 시각과 다르면 결과를 버리고 409 `INTERVIEW_ALREADY_FINISHED` (`[FINISH] superseded evaluation discarded` WARN), 새 평가 상태는 건드리지 않음
+  - 면접 데이터(interview / interview_question)는 변경하지 않고, LLM 호출 기록만 비용 추적용으로 `op=reevaluate`로 남김 (README에 명시)
+  - 충돌 테스트는 spy의 `findForUpdateById`에서 같은 락 모드 JPQL을 EntityManager로 직접 실행한 뒤, REQUIRES_NEW 트랜잭션으로 version을 올려 실제 커밋 시점 충돌을 재현
+  - Flyway 기대 버전을 "2"로 수정
+  - bootRun(18080, dummy 키): 기본 프로필 → V2 마이그레이션 적용, `/api/dev/...` 404 `NOT_FOUND` / local 프로필 → 등록됨(없는 면접 404 `INTERVIEW_NOT_FOUND`)

@@ -35,7 +35,7 @@ class InterviewServiceTest {
         LlmProperties llm = new LlmProperties("dummy", "quick-m", "eval-m",
                 new LlmProperties.OpTokens(3000, 800, 6000), new LlmProperties.OpTokens(4500, 1200, 9000));
         service = new InterviewService(mock(LlmJsonCaller.class), new PromptFactory(), llm,
-                new InterviewProperties(70), mock(InterviewRepository.class), mock(TransactionTemplate.class));
+                new InterviewProperties(70, java.time.Duration.ofMinutes(3)), mock(InterviewRepository.class), mock(TransactionTemplate.class));
     }
 
     // ===== start =====
