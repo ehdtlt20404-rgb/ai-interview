@@ -490,3 +490,13 @@
 - 해결:
   - 긴머리를 어깨 길이로 줄임 (스크린샷으로 재확인)
   - 실제 브라우저에서 확인: 프로필 없음 → /character, 저장 검증(스택 없음 안내) → 저장 → /town, SME 앞 스폰 → 걷기 → E 진입 → /?tier=SME, 깨진 localStorage → 기본값으로 마을(캔버스 1개)
+
+## STEP 5-1b 추가 - 면접관 패널 (2026-12-04)
+- 한 일:
+  - `game/character/interviewerPanels.ts`: 회사 규모별 패널(2/2/2/3/4명), 역할 enum(TECH·MANAGER·LEAD_EXEC·HR)
+  - 질문 카테고리 → 역할 규칙(`CATEGORY_ROLE_RULES`)과 `eligibleInterviewers(panel, category)`. 카테고리 값은 백엔드 `ALLOWED_CATEGORIES`(기술·인성·경험·상황·AI활용)에 맞춤. 인성은 규칙이 없어 전원
+  - 테스트: `everyTierHasPanelWithExpectedSize`, `everyCategoryHasAtLeastOneEligibleInterviewer`, `fallsBackWhenPreferredRoleMissing`
+- 문제/발견:
+  - 5-1b의 면접관 프리셋(1명씩)과 이름이 일부 겹치거나 다름 (이부장 → 이PM, 최실장 → 최책임, 정상무 → 문상무)
+- 해결:
+  - 이번에는 패널만 추가하고 프리셋은 그대로 둠. 5-2에서 패널로 일원화할지 결정 필요

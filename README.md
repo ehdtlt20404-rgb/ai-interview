@@ -338,6 +338,8 @@ frontend/src/
 - 캐릭터 프레임(32×48, 높이 40px·머리 24px): 4방향 × (idle 1 + walk 4) + sit-front + sit-back + 반응(nod, tilt) = 24. 텍스처 키 `char-{hash}` (같은 외형은 재사용)
 - 애니메이션(스프라이트 로컬): `walk-{dir}`(8fps), `idle-{dir}`, `sit-front`, `sit-back`, `react-nod`, `react-tilt`
 - 면접관 프리셋(`interviewerPresets.ts`): 박대표(스타트업)·김팀장(중소)·이부장(SI)·최실장(중견)·정상무(대기업)
+- 면접관 패널(`interviewerPanels.ts`, 5-2용): 스타트업·중소·SI 2명, 중견 3명, 대기업 4명. 역할 TECH / MANAGER / LEAD_EXEC / HR
+  - 질문 카테고리별 담당: 기술 → TECH(없으면 MANAGER), 경험·상황 → MANAGER·LEAD_EXEC, AI활용 → TECH·MANAGER, 그 외(인성 등)·매칭 없음 → 패널 전원
 - 개발 모드 콘솔: `[CHAR] load ok= reason=`, `[CHAR] save name= hair= acc=`, `[CHAR] texture key= cached=`
 
 ## 개발 기록
