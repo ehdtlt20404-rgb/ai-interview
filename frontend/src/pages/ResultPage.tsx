@@ -1,61 +1,71 @@
-import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 
-import { isApiError } from '../api/client';
-import { interviewApi } from '../api/interviews';
-import type { InterviewDetail } from '../api/types';
+import { toUserMessage } from '../api/errors';
+import { InterviewResultView } from '../components/InterviewResultView';
+import { WaitingDots } from '../components/WaitingDots';
+import { useInterviewPolling } from '../hooks/useInterviewPolling';
 import styles from './Page.module.css';
 
-/** 결과 화면 (상세 구성은 다음 단계). 지금은 총점·합격·요약만 표시 */
-export function ResultPage() {
+/**
+ * 결과 상세 (/interviews/:id/result) · 이력 상세 (/history/:id) 공용 페이지.
+ * EVALUATING이면 폴링, FAILED·IN_PROGRESS면 안내, FINISHED면 InterviewResultView.
+ */
+export function ResultPage({ title = '면접 결과' }: { title?: string }) {
   const { id = '' } = useParams();
-  const [detail, setDetail] = useState<InterviewDetail | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
+  const { interview, error, polling, timedOut, reload } = useInterviewPolling(id);
+  const interviewPath = `/interview/${encodeURIComponent(id)}`;
 
-  useEffect(() => {
-    const controller = new AbortController();
-    interviewApi
-      .detail(id, controller.signal)
-      .then((d) => {
-        if (!controller.signal.aborted) {
-          setDetail(d);
-          setError(null);
-        }
-      })
-      .catch((e: unknown) => {
-        if (!controller.signal.aborted) {
-          setError(isApiError(e) ? e.message : '결과를 불러오지 못했습니다');
-        }
-      });
-    return () => controller.abort();
-  }, [id, reloadKey]);
+  let body;
+  if (error && !interview) {
+    body = (
+      <div className={styles.notice} role="alert">
+        <p>{toUserMessage(error)}</p>
+        <button type="button" onClick={reload}>
+          다시 불러오기
+        </button>
+      </div>
+    );
+  } else if (!interview) {
+    body = <WaitingDots message="결과를 불러오는 중입니다" />;
+  } else if (interview.status === 'EVALUATING') {
+    body = (
+      <div className={styles.notice}>
+        {error ? (
+          <p role="alert">{toUserMessage(error)}</p>
+        ) : timedOut ? (
+          <p>평가가 예상보다 오래 걸리고 있습니다. 잠시 후 다시 확인해 주세요.</p>
+        ) : (
+          <WaitingDots message="면접 위원회가 평가 중입니다" />
+        )}
+        {!polling && (
+          <button type="button" onClick={reload}>
+            다시 확인
+          </button>
+        )}
+      </div>
+    );
+  } else if (interview.status === 'FAILED') {
+    body = (
+      <div className={styles.notice} role="alert">
+        <p>평가 중 오류가 발생했습니다. 답변은 저장되어 있으니 면접 화면에서 다시 평가를 요청해 주세요.</p>
+        <Link to={interviewPath}>면접 화면으로 가서 다시 평가</Link>
+      </div>
+    );
+  } else if (interview.status === 'IN_PROGRESS') {
+    body = (
+      <div className={styles.notice}>
+        <p>아직 진행 중인 면접입니다.</p>
+        <Link to={interviewPath}>면접 이어서 하기</Link>
+      </div>
+    );
+  } else {
+    body = <InterviewResultView interview={interview} />;
+  }
 
   return (
     <main className={styles.page}>
-      <h1 className={styles.title}>면접 결과</h1>
-      {error && <p role="alert">{error}</p>}
-      {!error && !detail && <p>불러오는 중…</p>}
-      {detail?.result && (
-        <section>
-          <p className={styles.score}>
-            {detail.result.total}점 · {detail.result.pass ? '합격' : '불합격'}
-          </p>
-          <p>{detail.result.summary}</p>
-        </section>
-      )}
-      {detail && !detail.result && (
-        <section>
-          <p>{detail.status === 'EVALUATING' ? '아직 평가 중입니다.' : '평가가 완료되지 않은 면접입니다.'}</p>
-          <button type="button" onClick={() => setReloadKey((k) => k + 1)}>
-            새로고침
-          </button>
-          {detail.status !== 'EVALUATING' && <Link to={`/interview/${encodeURIComponent(id)}`}>면접으로 돌아가기</Link>}
-        </section>
-      )}
-      <p>
-        <Link to="/">새 면접 시작</Link>
-      </p>
+      <h1 className={styles.title}>{title}</h1>
+      {body}
     </main>
   );
 }

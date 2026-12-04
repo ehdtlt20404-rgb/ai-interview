@@ -8,6 +8,7 @@ import { AppRoutes } from '../App';
 import type { InterviewDetail } from '../api/types';
 import { INTERVIEW_ID, THREE_QUESTIONS, api, detail, errorResponse } from '../test/fixtures';
 import { server } from '../test/server';
+import { MESSAGES } from '../api/errors';
 import { ANSWER_WAITING_TEXT } from './InterviewChat';
 
 const ANSWER = 'fetch join과 batch size로 쿼리 수를 줄였습니다';
@@ -179,7 +180,7 @@ describe('InterviewChat', () => {
     await user.type(answerBox(), ANSWER);
     await user.click(screen.getByRole('button', { name: '답변 제출' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('AI 서비스 호출에 실패했습니다');
+    expect(await screen.findByRole('alert')).toHaveTextContent(MESSAGES.llm);
     expect(answerBox()).toHaveValue(ANSWER); // 입력 유지
 
     await user.click(screen.getByRole('button', { name: '다시 시도' }));
@@ -216,7 +217,7 @@ describe('InterviewChat', () => {
     await user.type(answerBox(), ANSWER);
     await user.click(screen.getByRole('button', { name: '답변 제출' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('네트워크 오류');
+    expect(await screen.findByRole('alert')).toHaveTextContent('서버에 연결할 수 없습니다. 입력한 내용은 그대로 있습니다');
     expect(answerBox()).toHaveValue(ANSWER);
     expect(answerBox()).toBeEnabled();
   });
@@ -266,7 +267,8 @@ describe('InterviewChat', () => {
     renderChat();
 
     expect(await screen.findByRole('heading', { name: '면접 결과' })).toBeInTheDocument();
-    expect(await screen.findByText('78점 · 합격')).toBeInTheDocument();
+    expect(await screen.findByLabelText('총점')).toHaveTextContent('78');
+    expect(screen.getByText('합격 기준 70점')).toBeInTheDocument();
     expect(screen.queryByLabelText('답변 입력')).not.toBeInTheDocument();
   });
 
@@ -281,7 +283,7 @@ describe('InterviewChat', () => {
 
     expect(await screen.findByRole('heading', { name: '면접 결과' })).toBeInTheDocument();
     // 결과 화면의 상세 조회까지 끝낸 뒤 종료 (요청이 다음 테스트로 넘어가지 않게)
-    expect(await screen.findByText('78점 · 합격')).toBeInTheDocument();
+    expect(await screen.findByLabelText('총점')).toHaveTextContent('78');
     expect(finish).toHaveBeenCalledTimes(1);
   });
 

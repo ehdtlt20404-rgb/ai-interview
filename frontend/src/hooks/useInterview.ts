@@ -2,10 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { isApiError } from '../api/client';
+import { isConnectionError, toUserMessage } from '../api/errors';
 import { interviewApi } from '../api/interviews';
 import type { InterviewDetail, SubmitAnswerRequest } from '../api/types';
 
 export const DONT_KNOW_TEXT = '모르겠습니다';
+
+export function resultPathOf(interviewId: string): string {
+  return `/interviews/${encodeURIComponent(interviewId)}/result`;
+}
 
 /** 채팅에 표시할 질문 1개 (서버 seq 순서 그대로) */
 export interface ChatQuestion {
@@ -79,7 +84,7 @@ export function useInterview(interviewId: string) {
   const [scrollTarget, setScrollTarget] = useState<string | null>(null);
   const busyRef = useRef(false);
 
-  const resultPath = `/result/${encodeURIComponent(interviewId)}`;
+  const resultPath = resultPathOf(interviewId);
 
   const applyDetail = useCallback(
     (detail: InterviewDetail): ChatQuestion[] | null => {
@@ -100,7 +105,7 @@ export function useInterview(interviewId: string) {
     try {
       return applyDetail(await interviewApi.detail(interviewId));
     } catch (e) {
-      setToast({ message: isApiError(e) ? e.message : '면접 정보를 다시 불러오지 못했습니다' });
+      setToast({ message: toUserMessage(e) });
       return null;
     }
   }, [applyDetail, interviewId]);
@@ -118,13 +123,7 @@ export function useInterview(interviewId: string) {
       })
       .catch((e: unknown) => {
         if (!cancelled()) {
-          setLoadError(
-            isApiError(e) && e.code === 'INTERVIEW_NOT_FOUND'
-              ? '면접을 찾을 수 없습니다'
-              : isApiError(e)
-                ? e.message
-                : '면접 정보를 불러오지 못했습니다',
-          );
+          setLoadError(toUserMessage(e));
         }
       })
       .finally(() => {
@@ -142,16 +141,21 @@ export function useInterview(interviewId: string) {
   const handleError = useCallback(
     async (e: unknown, retry: RetryRequest) => {
       if (!isApiError(e)) {
-        setToast({ message: '알 수 없는 오류가 발생했습니다' });
+        setToast({ message: toUserMessage(e) });
+        return;
+      }
+      if (isConnectionError(e)) {
+        // 입력은 그대로 두고, 같은 요청을 다시 보낼 수 있게 한다
+        setToast({ message: `${toUserMessage(e)}. 입력한 내용은 그대로 있습니다`, retry });
         return;
       }
       switch (e.code) {
         case 'LLM_API_ERROR':
         case 'LLM_PARSE_ERROR':
-          setToast({ message: e.message, retry });
+          setToast({ message: toUserMessage(e), retry });
           return;
         case 'LLM_RATE_LIMITED':
-          setToast({ message: '요청이 많습니다. 잠시 후 다시 시도해 주세요' });
+          setToast({ message: toUserMessage(e) });
           return;
         case 'ALREADY_ANSWERED':
         case 'CONCURRENT_UPDATE':
@@ -171,11 +175,8 @@ export function useInterview(interviewId: string) {
         case 'INTERVIEW_ALREADY_FINISHED':
           navigate(resultPath, { replace: true });
           return;
-        case 'NETWORK_ERROR':
-          setToast({ message: '네트워크 오류로 전송하지 못했습니다. 입력한 내용은 그대로 있습니다' });
-          return;
         default:
-          setToast({ message: e.message });
+          setToast({ message: toUserMessage(e) });
       }
     },
     [navigate, resultPath, resync],

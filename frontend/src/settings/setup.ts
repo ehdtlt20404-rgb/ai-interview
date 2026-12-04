@@ -169,3 +169,27 @@ export function saveSetup(v: SetupValues): void {
     // 설정 복원은 편의 기능이므로 실패해도 진행
   }
 }
+
+/** 지난 면접 설정으로 설정 화면 값을 만든다. 이력 요약은 상세 응답에 없으므로 마지막 저장값을 유지 */
+export function setupFromContext(ctx: {
+  companyTier: CompanyTier;
+  career: Career;
+  skills: string[];
+  role: string;
+  companyName: string | null;
+  level: Level;
+  count: number;
+  includeAiQuestion: boolean;
+}): SetupValues {
+  return {
+    companyTier: ctx.companyTier,
+    career: ctx.career,
+    skills: [...ctx.skills],
+    role: ctx.role,
+    companyName: ctx.companyName ?? '',
+    level: ctx.level,
+    count: ctx.count,
+    includeAiQuestion: ctx.includeAiQuestion,
+    resume: loadSetup().resume,
+  };
+}

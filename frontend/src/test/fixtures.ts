@@ -1,6 +1,13 @@
 import { HttpResponse, http } from 'msw';
 
-import type { ErrorCode, InterviewDetail, InterviewStatus, QuestionDetail } from '../api/types';
+import type {
+  ErrorCode,
+  InterviewDetail,
+  InterviewStatus,
+  InterviewSummary,
+  PageResponse,
+  QuestionDetail,
+} from '../api/types';
 
 export const INTERVIEW_ID = 'iv-1';
 
@@ -13,6 +20,7 @@ export function detail(questions: Q[], status: InterviewStatus = 'IN_PROGRESS'):
     status,
     createdAt: '2026-12-04T10:00:00',
     finishedAt: status === 'FINISHED' ? '2026-12-04T10:20:00' : null,
+    passScore: 70,
     context: {
       role: '백엔드 개발자',
       jobFamily: 'IT',
@@ -66,4 +74,29 @@ export const api = {
   finish: (resolver: () => Response | Promise<Response>) => http.post('*/api/interviews/:id/finish', resolver),
   create: (resolver: (body: unknown) => Response | Promise<Response>) =>
     http.post('*/api/interviews', async ({ request }) => resolver(await request.json())),
+  /** resolver는 요청 쿼리스트링을 받는다 */
+  list: (resolver: (query: URLSearchParams) => Response | Promise<Response>) =>
+    http.get('*/api/interviews', ({ request }) => resolver(new URL(request.url).searchParams)),
+  statsInterviews: (resolver: (query: URLSearchParams) => Response | Promise<Response>) =>
+    http.get('*/api/stats/interviews', ({ request }) => resolver(new URL(request.url).searchParams)),
+  statsLlm: (resolver: (query: URLSearchParams) => Response | Promise<Response>) =>
+    http.get('*/api/stats/llm', ({ request }) => resolver(new URL(request.url).searchParams)),
 };
+
+export function summary(s: Pick<InterviewSummary, 'id'> & Partial<InterviewSummary>): InterviewSummary {
+  return {
+    companyTier: 'SME',
+    companyName: null,
+    career: 'Y1_3',
+    role: '백엔드 개발자',
+    status: 'FINISHED',
+    total: 80,
+    pass: true,
+    createdAt: '2026-12-04T10:00:00.123',
+    ...s,
+  };
+}
+
+export function page<T>(content: T[], size = 20): PageResponse<T> {
+  return { content, page: 0, size, totalElements: content.length, totalPages: content.length === 0 ? 0 : 1 };
+}

@@ -210,6 +210,8 @@ export interface InterviewDetail {
   status: InterviewStatus;
   createdAt: string;
   finishedAt: string | null;
+  /** 합격 기준 총점 (백엔드 설정 interview.pass-score) */
+  passScore: number;
   context: InterviewDetailContext;
   questions: QuestionDetail[];
   result: InterviewResult | null;
@@ -279,7 +281,16 @@ export type ErrorCode =
   | 'LLM_API_ERROR'
   | 'LLM_RATE_LIMITED'
   | 'INTERNAL_ERROR'
-  /** 클라이언트 전용: fetch 자체 실패 (서버 꺼짐, 오프라인) */
+  /** 클라이언트 전용: fetch 자체 실패 (오프라인, 개발 서버 꺼짐) */
   | 'NETWORK_ERROR'
-  /** 클라이언트 전용: {code, message} 형식이 아닌 에러 응답 */
+  /** 클라이언트 전용: 502/503/504인데 ErrorResponse가 아님 (Vite 프록시가 백엔드에 연결 못 함) */
+  | 'BACKEND_DOWN'
+  /** 클라이언트 전용: 그 외 {code, message} 형식이 아닌 에러 응답 */
   | 'UNKNOWN_ERROR';
+
+export const INTERVIEW_STATUS_LABEL: Record<InterviewStatus, string> = {
+  IN_PROGRESS: '진행 중',
+  EVALUATING: '평가 중',
+  FINISHED: '완료',
+  FAILED: '평가 실패',
+};

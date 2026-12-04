@@ -206,4 +206,17 @@ describe('SetupForm', () => {
     expect(startButton()).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Java 삭제' })).toBeInTheDocument();
   });
+
+  it('submit_backendDown_showsBackendMessage', async () => {
+    server.use(api.create(() => new HttpResponse('<html>502 Bad Gateway</html>', { status: 502 })));
+    const { user } = renderForm();
+    await user.click(screen.getByRole('radio', { name: /중소기업/ }));
+    await user.click(screen.getByRole('button', { name: '+ Java' }));
+    await user.click(startButton());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '백엔드 서버에 연결할 수 없습니다 (localhost:8080 실행 확인)',
+    );
+    expect(startButton()).toBeEnabled();
+  });
 });

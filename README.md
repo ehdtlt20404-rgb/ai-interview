@@ -17,7 +17,7 @@
 | 프론트엔드 | `cd frontend && npm install && npm run dev` | http://localhost:5173 |
 
 - 프론트 개발 서버는 `/api` 요청을 `http://localhost:8080`으로 프록시하므로 백엔드를 먼저 띄운다
-- 화면: `/` 설정, `/interview/:id` 면접 채팅, `/result/:id` 결과, `/history` 기록
+- 화면: `/` 설정, `/interview/:id` 면접 채팅, `/interviews/:id/result` 결과 상세, `/history` 이력 (`/history/:id` 이력 상세), `/stats` 통계
 - 프론트 검사: `cd frontend && npm run lint && npm run test && npm run build` (테스트는 MSW로 API를 mock, 실제 백엔드·LLM 호출 없음)
 
 ### 백엔드 API 키
@@ -73,7 +73,7 @@ curl.exe -s -X POST "http://localhost:8080/api/dev/interviews/{interviewId}/re-e
 | 메서드 | 경로 | 응답 |
 |---|---|---|
 | GET | `/api/interviews?page=0&size=10&tier=SME&pass=true` | `{content[{id, companyTier, companyName, career, role, status, total, pass, createdAt}], page, size, totalElements, totalPages}` |
-| GET | `/api/interviews/{id}` | `{id, status, createdAt, finishedAt, context{...}, questions[...], result}` |
+| GET | `/api/interviews/{id}` | `{id, status, createdAt, finishedAt, passScore, context{...}, questions[...], result}` |
 | GET | `/api/stats/llm?days=7` | `{days, from, rows[{date, op, calls, inTok, outTok, avgMs, failures, truncated}]}` |
 | GET | `/api/stats/interviews?days=30` | `{days, from, tiers[{tier, interviews, finished, avgTotal, passRate, avgFollowUps, classifiedAnswers, levelDistribution{L0..L4}}]}` |
 
@@ -289,6 +289,23 @@ frontend/src/
 └── test/         # MSW 서버, 픽스처, 테스트 설정
 ```
 
+- 결과 상세·이력 상세는 같은 컴포넌트(`InterviewResultView`)
+  - 문항 카드: 질문·내 답변·점수·답변 수준 배지(L0·L1 빨강, L2 주황, L3 파랑, L4 초록, 툴팁에 정의)·부족한 점·피드백·모범답안(기본 접힘). 꼬리질문은 부모 아래 들여쓰기
+  - EVALUATING이면 3초 간격 최대 20회 폴링 (`useInterviewPolling`, 개발 모드 콘솔 `[POLL] id= attempt= status=`), FAILED면 재평가 안내
+  - "같은 설정으로 다시 보기"는 그 면접 설정을 설정 화면에 채워서 이동 (이력 요약은 상세 응답에 없어 마지막 저장값 유지)
+- 이력: 회사 규모·결과 필터와 페이지가 URL 쿼리스트링과 동기화 (새로고침해도 유지)
+- 통계: 회사 규모별 면접 수·평균 점수·합격률(CSS 막대, 최근 30일), LLM op별 호출 수·평균 ms(호출 수 가중)·토큰·실패·잘림(최근 7일)
+- 에러 문구는 `api/errors.ts`의 `toUserMessage` 하나에서 만든다 (`ApiError.kind`: NETWORK / BACKEND_DOWN / SERVER)
+
+| 조건 | 화면 문구 |
+|---|---|
+| fetch 자체 실패 | 서버에 연결할 수 없습니다 |
+| 502/503/504인데 본문이 ErrorResponse가 아님 (Vite 프록시: 백엔드 꺼짐) | 백엔드 서버에 연결할 수 없습니다 (localhost:8080 실행 확인) |
+| `LLM_API_ERROR`, `LLM_PARSE_ERROR` | AI 응답 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요 |
+| `LLM_RATE_LIMITED` | 요청이 많습니다. 잠시 후 다시 시도해 주세요 |
+| `INTERVIEW_NOT_FOUND`, `NOT_FOUND` | 면접을 찾을 수 없습니다 |
+| 그 외 ErrorResponse | 서버 message 그대로 |
+
 - 면접 화면은 진입할 때마다 `GET /api/interviews/{id}`로 상태를 재구성한다 (새로고침 복구, FINISHED·EVALUATING이면 결과 화면으로)
 - 진행바는 기본 질문 기준 (꼬리질문은 부모 질문 번호로 표시)
 - 에러 처리
@@ -300,7 +317,7 @@ frontend/src/
 | `ALREADY_ANSWERED`, `CONCURRENT_UPDATE`, `INTERVIEW_NOT_IN_PROGRESS` | 상세 재조회로 상태 재동기화 |
 | `INTERVIEW_INCOMPLETE` | 재동기화 후 첫 미답변 질문으로 스크롤 |
 | `INTERVIEW_ALREADY_FINISHED` | 결과 화면으로 이동 |
-| 네트워크 오류 | 입력 내용 유지 + 토스트 |
+| 네트워크 오류, 백엔드 다운 | 입력 내용 유지 + 토스트 + "다시 시도" |
 
 ## 개발 기록
 단계별 작업 내용과 문제·해결은 [docs/dev-log.md](docs/dev-log.md) 참고.

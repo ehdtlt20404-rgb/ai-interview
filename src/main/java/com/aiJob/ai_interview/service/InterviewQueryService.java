@@ -11,6 +11,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.aiJob.ai_interview.config.InterviewProperties;
 import com.aiJob.ai_interview.domain.AnswerLevel;
 import com.aiJob.ai_interview.domain.Interview;
 import com.aiJob.ai_interview.domain.InterviewQuestion;
@@ -37,10 +38,13 @@ public class InterviewQueryService {
 
     private final InterviewRepository interviewRepository;
     private final LlmCallLogRepository llmCallLogRepository;
+    private final InterviewProperties interviewProperties;
 
-    public InterviewQueryService(InterviewRepository interviewRepository, LlmCallLogRepository llmCallLogRepository) {
+    public InterviewQueryService(InterviewRepository interviewRepository, LlmCallLogRepository llmCallLogRepository,
+                                 InterviewProperties interviewProperties) {
         this.interviewRepository = interviewRepository;
         this.llmCallLogRepository = llmCallLogRepository;
+        this.interviewProperties = interviewProperties;
     }
 
     // ===== 목록 =====
@@ -71,7 +75,8 @@ public class InterviewQueryService {
                 ? new InterviewDetail.Result(i.getTotal(), Boolean.TRUE.equals(i.getPass()), i.getSummary(),
                         i.getStrengths(), i.getWeaknesses())
                 : null;
-        return new InterviewDetail(i.getId(), i.getStatus(), i.getCreatedAt(), i.getFinishedAt(), context,
+        return new InterviewDetail(i.getId(), i.getStatus(), i.getCreatedAt(), i.getFinishedAt(),
+                interviewProperties.passScore(), context,
                 questions, result);
     }
 

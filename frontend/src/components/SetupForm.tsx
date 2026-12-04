@@ -1,7 +1,7 @@
 import { useId, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 
-import { isApiError } from '../api/client';
+import { toUserMessage } from '../api/errors';
 import { interviewApi } from '../api/interviews';
 import { CAREERS, COMPANY_TIERS, LEVELS, LIMITS, type Career, type CompanyTier, type Level } from '../api/types';
 import {
@@ -37,21 +37,6 @@ const LEVEL_SHORT: Record<Level, string> = {
   STRICT: '깐깐함',
   PRESSURE: '압박',
 };
-
-function startErrorMessage(e: unknown): string {
-  if (!isApiError(e)) {
-    return '면접을 시작하지 못했습니다';
-  }
-  switch (e.code) {
-    case 'LLM_RATE_LIMITED':
-      return '요청이 많습니다. 잠시 후 다시 시도해 주세요';
-    case 'LLM_API_ERROR':
-    case 'LLM_PARSE_ERROR':
-      return '질문을 만들지 못했습니다. 다시 시도해 주세요';
-    default:
-      return e.message;
-  }
-}
 
 export function SetupForm() {
   const navigate = useNavigate();
@@ -111,7 +96,7 @@ export function SetupForm() {
       const res = await interviewApi.create(toCreateRequest(values));
       navigate(`/interview/${encodeURIComponent(res.interviewId)}`);
     } catch (err) {
-      setSubmitError(startErrorMessage(err));
+      setSubmitError(toUserMessage(err));
       setSubmitting(false);
     }
   };

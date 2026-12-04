@@ -245,6 +245,7 @@ class InterviewQueryApiTest {
         // IN_PROGRESS: 수준은 보이고, score/feedback/better/result는 null 그대로
         getJson("/api/interviews/" + inProgress)
                 .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.passScore").value(70))
                 .andExpect(jsonPath("$.questions[0].answerLevel").value("L2"))
                 .andExpect(jsonPath("$.questions[0].answerGap").value("정확한 정의가 부족함"))
                 .andExpect(jsonPath("$.questions[0].score").isEmpty())
@@ -255,6 +256,7 @@ class InterviewQueryApiTest {
 
         getJson("/api/interviews/" + finished)
                 .andExpect(jsonPath("$.status").value("FINISHED"))
+                .andExpect(jsonPath("$.passScore").value(70))
                 .andExpect(jsonPath("$.questions[0].answerLevel").value("L3"))
                 .andExpect(jsonPath("$.questions[1].answerLevel").value("L1"))
                 .andExpect(jsonPath("$.questions[1].answerGap").value("gap2"))

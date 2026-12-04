@@ -387,3 +387,47 @@
   - client가 `new URL(path, window.location.origin)`으로 절대 URL을 만든다
   - `onUnhandledFrame: 'error'`로 바꾸고, 핸들러 없는 요청이 MSW 에러로 실패하는 것을 직접 확인했다
   - 상세 조회는 `AbortController`로 화면을 벗어나면 취소하고, 해당 테스트는 결과 화면 로딩 완료까지 기다리도록 수정했다. 비동기 대기 시간은 3초로 늘렸다
+
+## STEP 3-2 - 결과 상세 + 면접 이력 + 통계 화면 (2026-12-04)
+- DTO 확인 (백엔드 코드 기준, 프론트 `api/types.ts`와 대조)
+  - `InterviewDetail`: id, status, createdAt, finishedAt, context, questions, result
+    - context: role, jobFamily, companyTier, skills, companyName, career, type, level, count, includeAiQuestion
+    - questions: id, seq, category, question, intent, follow, parentId, answer, answeredAt, answerLevel, answerGap, score, feedback, better
+    - result: total, pass, summary, strengths, weaknesses
+  - `InterviewSummary`(목록): id, companyTier, companyName, career, role, status, total, pass, createdAt / `PageResponse`: content, page, size, totalElements, totalPages
+  - `InterviewStats`: days, from, tiers[tier, interviews, finished, avgTotal, passRate, avgFollowUps, classifiedAnswers, levelDistribution]
+  - `LlmStats`: days, from, rows[date, op, calls, inTok, outTok, avgMs, failures, truncated]
+  - 결과 상세 헤더의 "합격 기준점"만 DTO에 없었다 (설정값 `interview.pass-score`)
+- 한 일:
+  - 백엔드: `InterviewDetail.passScore` 추가 (`InterviewQueryService`가 `InterviewProperties`에서 채움), `InterviewQueryApiTest`에 검증 추가
+  - 에러 구분
+    - `ApiError.kind`(NETWORK / BACKEND_DOWN / SERVER) 추가. `toApiError`가 ErrorResponse를 먼저 보고, 아니면 502/503/504를 BACKEND_DOWN으로 분류한다
+    - 화면 문구는 `toUserMessage` 하나로 모았다 (설정·채팅·결과·이력·통계 모두)
+    - 채팅에서 연결 오류(NETWORK, BACKEND_DOWN)는 입력을 유지하고 "다시 시도"를 띄운다
+  - 라우트
+    - 결과는 `/interviews/:id/result`로 옮기고, 3-1 주소 `/result/:id`는 리다이렉트로 유지
+    - `/history`, `/history/:id`, `/stats` 추가, 상단 네비 3개(새 면접/이력/통계)
+  - 결과 상세 `InterviewResultView`(결과·이력 상세 공용)
+    - 헤더: 총점, 합격 배지, 합격 기준, 회사·규모·경력·스택
+    - 총평(강점·보완점 포함), 문항 카드: 꼬리질문은 부모 아래 들여쓰기, L 배지 색과 툴팁, 모범답안 토글
+    - "같은 설정으로 다시 보기", "이력으로"
+  - `useInterviewPolling`: EVALUATING이면 3초 간격 최대 20회 조회
+    - 언마운트·reload 시 타이머와 요청 정리, 개발 모드 `[POLL]` 로그, 시간 초과 안내
+  - 이력: tier·pass 필터와 page를 URL 쿼리와 동기화(잘못된 값은 무시), 행 클릭으로 상세 이동
+    - 빈 상태 두 가지: 기록 없음 / 조건에 맞는 면접 없음
+  - 통계: 회사 규모별 막대 3개(면접 수는 최댓값 대비, 평균 점수는 100점 대비, 합격률), LLM은 일별 행을 op별로 합산
+  - 순수 함수는 `src/lib/`로 분리 (Fast Refresh lint): questionGroups, levels, format, llmTotals
+  - 테스트 59개 (3-1의 28개 + 31개)
+    - 요청된 11개 + 결과 상세(404, 이력 상세 재사용, 같은 설정 채우기, 이력 링크, 최대 폴링 횟수, 언마운트 정리, 운영 폴링 값)
+    - 이력(행 표시, 쿼리 복원, 잘못된 쿼리, 행 클릭, 필터 결과 없음, 백엔드 다운), 통계(op 합산, 빈 LLM, 백엔드 다운, 가중 평균)
+    - 에러 매핑(rate limit, 404, 409 메시지, HTML 500), 설정 화면 백엔드 다운
+- 문제/발견:
+  - 3-1에서 백엔드가 꺼져 있을 때 Vite 프록시의 502(빈 본문 또는 HTML)를 "요청에 실패했습니다 (HTTP 502)"로 보여 줘서, LLM 오류(백엔드가 502 + ErrorResponse로 응답)와 구분이 안 됐다
+  - 결과 상세의 문항 번호를 렌더 중 지역 변수로 세던 코드가 React Compiler lint(`react-hooks/immutability`)에 걸렸다
+  - 폴링 테스트에 가짜 타이머를 쓰면 RTL `waitFor`와 fetch/MSW가 쓰는 setTimeout까지 멈춘다
+  - 언마운트 정리 테스트가 처음에는 `clearTimeout`을 빼도 통과했다 (중단된 signal 때문에 fetch가 MSW에 닿기 전에 실패해서 핸들러 호출 수로는 구분이 안 됨)
+- 해결:
+  - 502/503/504라도 ErrorResponse면 SERVER(LLM 오류 등), 아니면 BACKEND_DOWN으로 나눴다
+  - 번호는 `groupQuestions`에서 미리 계산한다
+  - 폴링 간격·횟수는 `POLL_SETTINGS` 객체로 두고 테스트에서만 줄인다 (운영 값 3초/20회를 테스트로 고정)
+  - 언마운트 테스트는 fetch 시도 횟수로 검증하게 바꿨고, `clearTimeout`을 빼면 실패하는 것을 확인했다

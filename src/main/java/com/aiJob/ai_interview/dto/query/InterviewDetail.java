@@ -13,12 +13,15 @@ import com.aiJob.ai_interview.dto.Level;
 
 /**
  * 면접 상세. 평가 전(IN_PROGRESS 등) 문항의 score/feedback/better는 null 그대로, result는 FINISHED일 때만 채운다.
+ *
+ * @param passScore 합격 기준 총점 (현재 설정값 interview.pass-score. 화면의 "합격 기준점" 표시용)
  */
 public record InterviewDetail(
         String id,
         InterviewStatus status,
         LocalDateTime createdAt,
         LocalDateTime finishedAt,
+        int passScore,
         Context context,
         List<QuestionDetail> questions,
         Result result
