@@ -349,3 +349,41 @@
   - 405 테스트는 `DELETE /api/interviews`로 변경
   - days 상한은 llm 90일, interviews 365일로 정했다 (size 50은 명세대로)
   - bootRun(18080, dummy 키): 기존 파일 DB 데이터로 5개 GET 응답 확인 (400, 404 포함), LLM 호출 없음
+
+## STEP 3-1 - 프론트엔드 생성 + 설정 화면 + 면접 채팅 화면 (2026-12-04)
+- 한 일:
+  - `frontend/`: Vite 8 + React 19 + TypeScript 6.0(strict, `noUncheckedIndexedAccess`) + react-router 8, CSS Modules (UI 라이브러리 없음)
+    - `/api` → `http://localhost:8080` 프록시
+    - 라우트 `/`, `/interview/:id`, `/result/:id`, `/history`. 결과·기록 화면은 최소 구성이고 다음 단계에서 채운다
+  - `src/api/types.ts`: 백엔드 DTO·enum(라벨 포함)·검증 상한(`LIMITS`)을 1:1로 작성
+    - `client.ts`: fetch 래퍼. `{code, message}` 응답은 `ApiError`로 바꾸고, fetch 자체 실패는 `NETWORK_ERROR`, 형식이 다른 에러는 `UNKNOWN_ERROR`
+  - 설정 화면
+    - 회사 규모 카드 5개, 경력·말투 세그먼트, 기술 스택 태그 입력(한글 조합 중 Enter 무시, 중복은 대소문자 무시로 거부), 추천 칩 10개
+    - 질문 수 3~10, AI 질문 토글, 이력 2000자 카운터
+    - 검증은 백엔드 `InterviewContext`와 같은 규칙. 위반 시 시작 버튼 비활성 + 필드 아래 메시지
+    - 마지막 설정은 localStorage에 저장(try/catch)하고, 복원할 때 항목별로 검사해 깨진 값은 기본값으로 바꾼다
+  - 면접 채팅 화면 (`useInterview` 훅)
+    - 진입할 때 `GET` 상세로 상태를 재구성한다. 첫 미답변 질문부터 이어서 진행하고, FINISHED·EVALUATING이면 결과 화면으로 이동
+    - 진행바는 기본 질문 기준 (꼬리질문은 부모 번호), 질문당 경과 타이머 표시
+    - 면접관 말풍선 타이핑 효과: 20ms/글자, 클릭하면 전체 표시, reduced-motion이면 효과 없음. 스크린리더용 전체 문장은 처음부터 넣는다
+    - 입력창: Ctrl+Enter 제출, "모르겠습니다"는 확인 후 제출, 대기 연출 2종, beforeunload 이탈 경고
+    - 에러 code별 동작은 README 표 참고. "다시 시도"는 실패한 요청 본문 그대로 재전송
+  - 테스트 28개: SetupForm 10, InterviewChat 14, TypingText 4
+    - 요청된 16개 + 회사 규모 미선택, 질문 수 범위, 깨진 localStorage, 시작 실패, rate limit, 네트워크 오류, 면접 종료, INTERVIEW_INCOMPLETE 스크롤, 타이핑 효과
+  - CLAUDE.md 프론트 완료 조건, README 실행 방법·프론트 섹션
+- 문제/발견:
+  - TypeScript 최신(7.0)은 typescript-eslint 피어 범위(<6.1) 밖이다
+  - 면접 유형(type)이 설정 화면 명세에 없는데, 백엔드에서는 필수 값이다
+  - 설정 화면 말투 라벨(보통/깐깐함/압박)이 백엔드 라벨(일반/엄격/압박)과 다르다
+  - React Compiler lint(`react-hooks/immutability`): "다시 시도" 클로저가 자기 자신(`sendAnswer`/`finish`)을 참조해서 오류
+  - jsdom 환경의 Node fetch는 상대 URL을 처리하지 못한다
+  - MSW 3에서 `onUnhandledRequest`가 `onUnhandledFrame`으로 바뀌었다. 옛 이름은 타입 오류로만 드러나고 런타임에서는 무시되어, 핸들러 없는 요청이 경고만 남기고 통과할 수 있었다
+  - 테스트가 가끔 실패했다: 결과 화면으로 이동하며 끝나는 테스트의 상세 조회 요청이 다음 테스트로 넘어가서, 순서대로 응답하는 상세 핸들러의 첫 응답을 가져갔다
+- 해결:
+  - TypeScript는 6.0.3으로 고정
+  - 면접 유형은 혼합(MIX)으로 고정 전송
+  - 말투는 명세 라벨을 화면에 쓰고, types.ts에는 백엔드 라벨을 그대로 둔다
+  - "다시 시도"는 재시도 요청 설명(`{kind:'answer', body}` / `{kind:'finish'}`)으로 저장하고 `retry()`가 분기한다
+  - client가 `new URL(path, window.location.origin)`으로 절대 URL을 만든다
+  - `onUnhandledFrame: 'error'`로 바꾸고, 핸들러 없는 요청이 MSW 에러로 실패하는 것을 직접 확인했다
+  - 상세 조회는 `AbortController`로 화면을 벗어나면 취소하고, 해당 테스트는 결과 화면 로딩 완료까지 기다리도록 수정했다. 비동기 대기 시간은 3초로 늘렸다

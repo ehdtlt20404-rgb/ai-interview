@@ -1,0 +1,20 @@
+.page {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4) var(--space-6);
+}
+
+.title {
+  margin: 0 0 var(--space-2);
+  font-size: 24px;
+}
+
+.lead {
+  margin: 0 0 var(--space-5);
+  color: var(--color-text-muted);
+}
+
+.score {
+  font-size: 28px;
+  font-weight: 700;
+}

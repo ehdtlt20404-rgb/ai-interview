@@ -1,0 +1,24 @@
+.nav {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  height: 57px;
+  padding: 0 var(--space-5);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.nav a {
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.nav a:global(.active) {
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.brand {
+  margin-right: var(--space-4);
+  font-weight: 800;
+}

@@ -10,3 +10,8 @@
 - 메서드명(테스트 포함)은 영어
 - Spring Boot 4.2.0, Jackson 3(tools.jackson) 사용. com.fasterxml 금지
 - API 키·비밀값을 코드, 로그, 커밋에 넣지 말 것
+
+# 프론트엔드 (frontend/)
+- 프론트 작업 완료 조건: frontend에서 npm run lint, npm run test, npm run build 모두 통과
+- 백엔드 수정이 없으면 ./gradlew test·bootRun 확인 생략 가능, 백엔드도 수정했으면 둘 다
+- 프론트 테스트도 실제 백엔드/LLM 호출 금지 (MSW mock만, 핸들러 없는 요청은 테스트 실패로 처리)

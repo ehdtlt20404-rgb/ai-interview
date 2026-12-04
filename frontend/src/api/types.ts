@@ -1,0 +1,285 @@
+/**
+ * 백엔드 DTO와 1:1로 맞춘 API 타입. enum 라벨은 백엔드 label()과 같은 값이다.
+ * 백엔드 DTO가 바뀌면 이 파일도 같이 고친다.
+ */
+
+// ===== enum (com.aiJob.ai_interview.dto / domain) =====
+
+export const COMPANY_TIERS = ['STARTUP', 'SME', 'SI', 'MID', 'LARGE'] as const;
+export type CompanyTier = (typeof COMPANY_TIERS)[number];
+export const COMPANY_TIER_LABEL: Record<CompanyTier, string> = {
+  STARTUP: '스타트업',
+  SME: '중소기업',
+  SI: 'SI/SM',
+  MID: '중견기업',
+  LARGE: '대기업·IT대기업',
+};
+
+export const CAREERS = ['NEW', 'Y1_3', 'Y3_5', 'Y5_10', 'Y10_PLUS'] as const;
+export type Career = (typeof CAREERS)[number];
+export const CAREER_LABEL: Record<Career, string> = {
+  NEW: '신입',
+  Y1_3: '1~3년차',
+  Y3_5: '3~5년차',
+  Y5_10: '5~10년차',
+  Y10_PLUS: '10년차 이상',
+};
+
+export const LEVELS = ['NORMAL', 'STRICT', 'PRESSURE'] as const;
+export type Level = (typeof LEVELS)[number];
+export const LEVEL_LABEL: Record<Level, string> = {
+  NORMAL: '일반',
+  STRICT: '엄격',
+  PRESSURE: '압박',
+};
+
+export const INTERVIEW_TYPES = ['MIX', 'TECH', 'PERSONA'] as const;
+export type InterviewType = (typeof INTERVIEW_TYPES)[number];
+export const INTERVIEW_TYPE_LABEL: Record<InterviewType, string> = {
+  MIX: '혼합(기술+인성)',
+  TECH: '기술 면접',
+  PERSONA: '인성 면접',
+};
+
+export const JOB_FAMILIES = ['IT'] as const;
+export type JobFamily = (typeof JOB_FAMILIES)[number];
+export const JOB_FAMILY_LABEL: Record<JobFamily, string> = {
+  IT: 'IT 개발',
+};
+
+export type InterviewStatus = 'IN_PROGRESS' | 'EVALUATING' | 'FINISHED' | 'FAILED';
+
+export const ANSWER_LEVELS = ['L0', 'L1', 'L2', 'L3', 'L4'] as const;
+export type AnswerLevel = (typeof ANSWER_LEVELS)[number];
+
+// ===== 요청 제한 (InterviewContext / SubmitAnswerRequest 검증과 동일) =====
+
+export const LIMITS = {
+  roleMax: 50,
+  companyNameMax: 30,
+  skillsMin: 1,
+  skillsMax: 10,
+  skillMax: 30,
+  countMin: 3,
+  countMax: 10,
+  resumeMax: 2000,
+  answerMax: 2000,
+} as const;
+
+// ===== POST /api/interviews =====
+
+/** InterviewContext */
+export interface CreateInterviewRequest {
+  role: string;
+  jobFamily?: JobFamily | null;
+  companyTier: CompanyTier;
+  career: Career;
+  type: InterviewType;
+  level: Level;
+  count: number;
+  skills: string[];
+  companyName?: string | null;
+  includeAiQuestion?: boolean | null;
+  resume?: string | null;
+}
+
+/** Question */
+export interface Question {
+  id: string;
+  category: string;
+  question: string;
+  intent: string;
+}
+
+/** CreateInterviewResponse */
+export interface CreateInterviewResponse {
+  interviewId: string;
+  questions: Question[];
+}
+
+// ===== POST /api/interviews/{id}/answers =====
+
+/** SubmitAnswerRequest */
+export interface SubmitAnswerRequest {
+  questionId: string;
+  answer: string;
+}
+
+/** FollowUp */
+export interface FollowUp {
+  id: string;
+  question: string;
+  intent: string;
+}
+
+/** SubmitAnswerResponse */
+export interface SubmitAnswerResponse {
+  saved: boolean;
+  followUp: FollowUp | null;
+}
+
+// ===== POST /api/interviews/{id}/finish =====
+
+/** ItemEvaluation */
+export interface ItemEvaluation {
+  score: number;
+  feedback: string;
+  better: string;
+}
+
+/** FinishResponse */
+export interface FinishResponse {
+  total: number;
+  pass: boolean;
+  summary: string;
+  strengths: string[];
+  weaknesses: string[];
+  items: ItemEvaluation[];
+}
+
+// ===== GET /api/interviews =====
+
+/** InterviewSummary */
+export interface InterviewSummary {
+  id: string;
+  companyTier: CompanyTier;
+  companyName: string | null;
+  career: Career;
+  role: string;
+  status: InterviewStatus;
+  total: number | null;
+  pass: boolean | null;
+  createdAt: string;
+}
+
+/** PageResponse */
+export interface PageResponse<T> {
+  content: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+// ===== GET /api/interviews/{id} =====
+
+/** InterviewDetail.Context */
+export interface InterviewDetailContext {
+  role: string;
+  jobFamily: JobFamily;
+  companyTier: CompanyTier;
+  skills: string[];
+  companyName: string | null;
+  career: Career;
+  type: InterviewType;
+  level: Level;
+  count: number;
+  includeAiQuestion: boolean;
+}
+
+/** InterviewDetail.QuestionDetail */
+export interface QuestionDetail {
+  id: string;
+  seq: number;
+  category: string;
+  question: string;
+  intent: string | null;
+  follow: boolean;
+  parentId: string | null;
+  answer: string | null;
+  answeredAt: string | null;
+  answerLevel: AnswerLevel | null;
+  answerGap: string | null;
+  score: number | null;
+  feedback: string | null;
+  better: string | null;
+}
+
+/** InterviewDetail.Result */
+export interface InterviewResult {
+  total: number;
+  pass: boolean;
+  summary: string;
+  strengths: string[];
+  weaknesses: string[];
+}
+
+/** InterviewDetail */
+export interface InterviewDetail {
+  id: string;
+  status: InterviewStatus;
+  createdAt: string;
+  finishedAt: string | null;
+  context: InterviewDetailContext;
+  questions: QuestionDetail[];
+  result: InterviewResult | null;
+}
+
+// ===== GET /api/stats/* =====
+
+/** LlmStats.Row */
+export interface LlmStatsRow {
+  date: string;
+  op: string;
+  calls: number;
+  inTok: number;
+  outTok: number;
+  avgMs: number;
+  failures: number;
+  truncated: number;
+}
+
+/** LlmStats */
+export interface LlmStats {
+  days: number;
+  from: string;
+  rows: LlmStatsRow[];
+}
+
+/** InterviewStats.TierStat */
+export interface TierStat {
+  tier: CompanyTier;
+  interviews: number;
+  finished: number;
+  avgTotal: number | null;
+  passRate: number | null;
+  avgFollowUps: number;
+  classifiedAnswers: number;
+  levelDistribution: Record<AnswerLevel, number>;
+}
+
+/** InterviewStats */
+export interface InterviewStats {
+  days: number;
+  from: string;
+  tiers: TierStat[];
+}
+
+// ===== 에러 =====
+
+/** ErrorResponse */
+export interface ErrorResponse {
+  code: string;
+  message: string;
+}
+
+/** 백엔드 에러 code (GlobalExceptionHandler) + 클라이언트 전용 code */
+export type ErrorCode =
+  | 'INVALID_INPUT'
+  | 'NOT_FOUND'
+  | 'INTERVIEW_NOT_FOUND'
+  | 'QUESTION_NOT_FOUND'
+  | 'ALREADY_ANSWERED'
+  | 'INTERVIEW_NOT_IN_PROGRESS'
+  | 'INTERVIEW_INCOMPLETE'
+  | 'INTERVIEW_ALREADY_FINISHED'
+  | 'INTERVIEW_NOT_FINISHED'
+  | 'CONCURRENT_UPDATE'
+  | 'LLM_PARSE_ERROR'
+  | 'LLM_API_ERROR'
+  | 'LLM_RATE_LIMITED'
+  | 'INTERNAL_ERROR'
+  /** 클라이언트 전용: fetch 자체 실패 (서버 꺼짐, 오프라인) */
+  | 'NETWORK_ERROR'
+  /** 클라이언트 전용: {code, message} 형식이 아닌 에러 응답 */
+  | 'UNKNOWN_ERROR';

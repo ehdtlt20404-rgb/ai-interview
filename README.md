@@ -11,6 +11,16 @@
 - Anthropic Messages API — Spring AI 없이 `RestClient`로 직접 호출 (connect 5s / read 60s)
 
 ## 실행 방법
+| 대상 | 방법 | 주소 |
+|---|---|---|
+| 백엔드 | IntelliJ에서 `AiInterviewApplication` 실행 또는 `./gradlew bootRun` | http://localhost:8080 |
+| 프론트엔드 | `cd frontend && npm install && npm run dev` | http://localhost:5173 |
+
+- 프론트 개발 서버는 `/api` 요청을 `http://localhost:8080`으로 프록시하므로 백엔드를 먼저 띄운다
+- 화면: `/` 설정, `/interview/:id` 면접 채팅, `/result/:id` 결과, `/history` 기록
+- 프론트 검사: `cd frontend && npm run lint && npm run test && npm run build` (테스트는 MSW로 API를 mock, 실제 백엔드·LLM 호출 없음)
+
+### 백엔드 API 키
 API 키는 환경변수로만 주입한다. 비어 있으면 기동 시점에 `ANTHROPIC_API_KEY 환경변수가 설정되지 않았습니다`로 실패한다.
 
 ```powershell
@@ -263,6 +273,34 @@ curl.exe -s -X POST http://localhost:8080/api/interviews/{interviewId}/finish
 - 꼬리질문 서버 필터: `[FOLLOW] skip reason={IS_FOLLOW|TOO_SHORT|EVASIVE|LLM_ERROR|STATE_CHANGED} qid=...`
 - 꼬리질문 정책 판단: `[FOLLOW] qid={qid} tier={tier} level={L} decision={ASK|SKIP} reason={LEVEL_NOT_TARGET|LIMIT|PROBE_MISS|ASK}`
 - 에러: `[ERR] code=... path=... cause=...` (LLM 오류는 WARN 1줄, 404/409는 INFO 1줄, 스택 없음)
+
+## 프론트엔드 (frontend/)
+- 구성: Vite + React + TypeScript(strict), react-router, CSS Modules (UI 라이브러리 없음), 상태관리 라이브러리 없이 `useInterview` 훅
+- 테스트: Vitest + React Testing Library + MSW
+- 구조
+
+```
+frontend/src/
+├── api/          # client.ts(fetch 래퍼, {code,message} → ApiError), types.ts(백엔드 DTO 1:1), interviews.ts
+├── settings/     # 설정값 검증(백엔드 제한과 동일)·localStorage 저장/복원
+├── hooks/        # useInterview(면접 진행 상태), 경과 시간, beforeunload
+├── components/   # SetupForm, InterviewChat, TypingText, WaitingDots, Toast
+├── pages/        # Setup / Interview / Result / History
+└── test/         # MSW 서버, 픽스처, 테스트 설정
+```
+
+- 면접 화면은 진입할 때마다 `GET /api/interviews/{id}`로 상태를 재구성한다 (새로고침 복구, FINISHED·EVALUATING이면 결과 화면으로)
+- 진행바는 기본 질문 기준 (꼬리질문은 부모 질문 번호로 표시)
+- 에러 처리
+
+| code | 화면 동작 |
+|---|---|
+| `LLM_API_ERROR`, `LLM_PARSE_ERROR` | 토스트 + "다시 시도" (같은 본문 재전송) |
+| `LLM_RATE_LIMITED` | 토스트 "잠시 후 다시 시도" |
+| `ALREADY_ANSWERED`, `CONCURRENT_UPDATE`, `INTERVIEW_NOT_IN_PROGRESS` | 상세 재조회로 상태 재동기화 |
+| `INTERVIEW_INCOMPLETE` | 재동기화 후 첫 미답변 질문으로 스크롤 |
+| `INTERVIEW_ALREADY_FINISHED` | 결과 화면으로 이동 |
+| 네트워크 오류 | 입력 내용 유지 + 토스트 |
 
 ## 개발 기록
 단계별 작업 내용과 문제·해결은 [docs/dev-log.md](docs/dev-log.md) 참고.
