@@ -53,7 +53,8 @@ public class InterviewService {
 
     private static final Logger log = LoggerFactory.getLogger(InterviewService.class);
 
-    static final Set<String> ALLOWED_CATEGORIES = Set.of("기술", "인성", "경험", "상황");
+    static final String AI_CATEGORY = "AI활용";
+    static final Set<String> ALLOWED_CATEGORIES = Set.of("기술", "인성", "경험", "상황", AI_CATEGORY);
     static final String ETC_CATEGORY = "기타";
 
     static final int MIN_SCORE = 0;
@@ -86,15 +87,14 @@ public class InterviewService {
     // ===== start =====
 
     public CreateInterviewResponse start(InterviewContext ctx) {
-        Interview interview = Interview.create(ctx.role(), ctx.career(), ctx.type(), ctx.level(), ctx.count(),
-                ctx.resume());
+        Interview interview = Interview.create(ctx);
 
         // 트랜잭션 밖에서 LLM 호출 → 성공한 경우에만 저장
         StartPrompt prompt = promptFactory.startPrompt(ctx);
         LlmStartResult result = LlmCallContext.withInterview(interview.getId(), () -> llmJsonCaller.callForJson(
                 "start", llmProperties.quickModel(),
                 llmProperties.maxTokens().start(), llmProperties.maxTokensCap().start(), prompt.system(), prompt.user(),
-                LlmStartResult.class, startValidator(ctx.count())));
+                LlmStartResult.class, startValidator(ctx.count(), ctx.aiQuestionEnabled())));
 
         List<Question> questions = toQuestions(result, ctx.count());
         for (Question q : questions) {
@@ -118,8 +118,11 @@ public class InterviewService {
         return questions;
     }
 
-    /** 질문이 요청 수보다 적거나 빈 질문이 있으면 재시도 대상. */
-    static LlmJsonCaller.Validator<LlmStartResult> startValidator(int count) {
+    /**
+     * 재시도 대상: 질문이 요청 수보다 적음, 빈 질문, 또는 (앞 count개 중) AI활용 질문 수가
+     * includeAiQuestion=true면 정확히 1개, false면 0개가 아님.
+     */
+    static LlmJsonCaller.Validator<LlmStartResult> startValidator(int count, boolean includeAiQuestion) {
         return result -> {
             List<LlmQuestion> qs = result.questions();
             if (qs == null || qs.size() < count) {
@@ -130,6 +133,13 @@ public class InterviewService {
                 if (q == null || q.question() == null || q.question().isBlank()) {
                     return "빈 질문 (index " + i + ")";
                 }
+            }
+            long aiCount = qs.subList(0, count).stream()
+                    .filter(q -> q.category() != null && AI_CATEGORY.equals(q.category().strip()))
+                    .count();
+            int expected = includeAiQuestion ? 1 : 0;
+            if (aiCount != expected) {
+                return "AI활용 질문 수 불일치 (기대 " + expected + ", 응답 " + aiCount + ")";
             }
             return null;
         };
@@ -166,7 +176,7 @@ public class InterviewService {
             InterviewQuestion q = interview.answer(req.questionId(), req.answer());
             SkipReason skip = skipReason(q.isFollow(), interview.followUpCount(), interview.getQuestionCount(),
                     req.answer());
-            return new AnsweredQuestion(toContext(interview), q.getQid(), q.getCategory(), q.getQuestion(),
+            return new AnsweredQuestion(interview.toContext(), q.getQid(), q.getCategory(), q.getQuestion(),
                     req.answer(), skip);
         });
 
@@ -299,7 +309,7 @@ public class InterviewService {
             qaList.add(new QaItem(q.getQuestion(), q.getAnswer(), q.isFollow(), q.getCategory()));
             qids.add(q.getQid());
         }
-        return new EvaluationInput(toContext(interview), qaList, qids, startedAt);
+        return new EvaluationInput(interview.toContext(), qaList, qids, startedAt);
     }
 
     private LlmFinishResult callEvaluation(String interviewId, String op, EvaluationInput input) {
@@ -412,11 +422,6 @@ public class InterviewService {
     }
 
     // ===== 공통 =====
-
-    private static InterviewContext toContext(Interview interview) {
-        return new InterviewContext(interview.getRole(), interview.getCareer(), interview.getInterviewType(),
-                interview.getLevel(), interview.getQuestionCount(), interview.getResume());
-    }
 
     private static InterviewNotFoundException notFound() {
         return new InterviewNotFoundException("면접을 찾을 수 없습니다");

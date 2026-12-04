@@ -35,7 +35,7 @@ import com.aiJob.ai_interview.service.InterviewService;
 class GlobalExceptionHandlerTest {
 
     private static final String VALID_START =
-            "{\"role\":\"백엔드\",\"career\":\"Y1_3\",\"type\":\"TECH\",\"level\":\"NORMAL\",\"count\":3}";
+            "{\"role\":\"백엔드\",\"companyTier\":\"SME\",\"skills\":[\"Java\",\"Spring MVC\"],\"includeAiQuestion\":false,\"career\":\"Y1_3\",\"type\":\"TECH\",\"level\":\"NORMAL\",\"count\":3}";
     private static final String VALID_ANSWER = "{\"questionId\":\"q1\",\"answer\":\"답변입니다\"}";
 
     @Autowired

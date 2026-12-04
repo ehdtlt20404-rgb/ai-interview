@@ -126,7 +126,7 @@ class InterviewApiTest {
     private String createInterview(int count) throws Exception {
         stubLlm("start", startJson(count));
         String body = """
-                {"role":"백엔드 개발자","career":"Y1_3","type":"TECH","level":"NORMAL","count":%d,"resume":"이력"}
+                {"role":"백엔드 개발자","companyTier":"SME","skills":["Java","Spring MVC"],"includeAiQuestion":false,"career":"Y1_3","type":"TECH","level":"NORMAL","count":%d,"resume":"이력"}
                 """.formatted(count);
         String res = mockMvc.perform(post("/api/interviews").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
@@ -173,6 +173,46 @@ class InterviewApiTest {
         assertThat(qids(id)).containsExactly("q1", "q2", "q3");
         assertThat(saved.getQuestions()).extracting(InterviewQuestion::getQuestion)
                 .containsExactly("질문1", "질문2", "질문3");
+    }
+
+    @Test
+    void start_aiQuestionCountValidated() throws Exception {
+        // includeAiQuestion=true인데 1차 응답에 AI활용 질문이 없음 → 검증 실패로 1회 재시도
+        String noAi = startJson(3);
+        String oneAi = "{\"questions\":[{\"category\":\"기술\",\"question\":\"질문1\",\"intent\":\"의도\"},"
+                + "{\"category\":\"AI활용\",\"question\":\"AI를 업무에 어떻게 쓰셨나요?\",\"intent\":\"AI 활용\"},"
+                + "{\"category\":\"경험\",\"question\":\"질문3\",\"intent\":\"의도\"}]}";
+        when(llm.call(eq("start"), anyString(), anyInt(), anyString(), anyString(), anyInt()))
+                .thenReturn(ok(noAi), ok(oneAi));
+        String body = """
+                {"role":"백엔드","companyTier":"SME","skills":["Java"],"career":"NEW","type":"MIX","level":"NORMAL","count":3}
+                """;
+
+        String res = mockMvc.perform(post("/api/interviews").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.questions[1].category").value("AI활용"))
+                .andReturn().getResponse().getContentAsString();
+
+        verifyLlmCalls("start", 2);
+        Interview saved = load(JsonPath.read(res, "$.interviewId"));
+        assertThat(saved.isIncludeAiQuestion()).as("생략 시 기본 true").isTrue();
+        assertThat(saved.getCompanyTier()).isEqualTo(com.aiJob.ai_interview.dto.CompanyTier.SME);
+        assertThat(saved.getSkills()).containsExactly("Java");
+    }
+
+    @Test
+    void start_aiQuestionCountWrongTwice_returns502() throws Exception {
+        when(llm.call(eq("start"), anyString(), anyInt(), anyString(), anyString(), anyInt()))
+                .thenReturn(ok(startJson(3)));
+        String body = """
+                {"role":"백엔드","companyTier":"SME","skills":["Java"],"career":"NEW","type":"MIX","level":"NORMAL","count":3,"includeAiQuestion":true}
+                """;
+
+        mockMvc.perform(post("/api/interviews").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value("LLM_PARSE_ERROR"));
+        verifyLlmCalls("start", 2);
+        assertThat(interviewRepository.count()).as("실패 시 저장 안 함").isZero();
     }
 
     // ===== answers =====
@@ -368,7 +408,7 @@ class InterviewApiTest {
                 default -> ok(finishJson(3));
             };
         });
-        String body = "{\"role\":\"백엔드\",\"career\":\"NEW\",\"type\":\"TECH\",\"level\":\"NORMAL\",\"count\":3}";
+        String body = "{\"role\":\"백엔드\",\"companyTier\":\"SME\",\"skills\":[\"Java\",\"Spring MVC\"],\"includeAiQuestion\":false,\"career\":\"NEW\",\"type\":\"TECH\",\"level\":\"NORMAL\",\"count\":3}";
         String res = mockMvc.perform(post("/api/interviews").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String id = JsonPath.read(res, "$.interviewId");

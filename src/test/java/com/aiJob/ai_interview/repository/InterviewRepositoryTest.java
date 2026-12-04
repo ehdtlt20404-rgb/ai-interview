@@ -6,6 +6,9 @@ import com.aiJob.ai_interview.domain.Interview;
 import com.aiJob.ai_interview.domain.InterviewQuestion;
 import com.aiJob.ai_interview.domain.LlmCallLog;
 import com.aiJob.ai_interview.dto.Career;
+import com.aiJob.ai_interview.dto.CompanyTier;
+import com.aiJob.ai_interview.dto.InterviewContext;
+import com.aiJob.ai_interview.dto.JobFamily;
 import com.aiJob.ai_interview.dto.InterviewType;
 import com.aiJob.ai_interview.dto.Level;
 import java.util.List;
@@ -36,7 +39,8 @@ class InterviewRepositoryTest {
     private Flyway flyway;
 
     private Interview newInterview(String... qids) {
-        Interview interview = Interview.create("백엔드", Career.Y1_3, InterviewType.MIX, Level.STRICT, qids.length, "이력");
+        Interview interview = Interview.create(new InterviewContext("백엔드", JobFamily.IT, CompanyTier.SI, Career.Y1_3,
+                InterviewType.MIX, Level.STRICT, qids.length, List.of("Java", "MyBatis"), "에이컴퍼니", true, "이력"));
         for (String qid : qids) {
             interview.addQuestion(qid, "기술", "질문 " + qid, "의도 " + qid);
         }
@@ -63,6 +67,11 @@ class InterviewRepositoryTest {
         assertThat(found.getQuestions()).allSatisfy(q -> assertThat(q.getId()).isNotNull());
         assertThat(found.getVersion()).isZero();
         assertThat(found.getCareer()).isEqualTo(Career.Y1_3);
+        assertThat(found.getCompanyTier()).isEqualTo(CompanyTier.SI);
+        assertThat(found.getJobFamily()).isEqualTo(JobFamily.IT);
+        assertThat(found.getSkills()).containsExactly("Java", "MyBatis");
+        assertThat(found.getCompanyName()).isEqualTo("에이컴퍼니");
+        assertThat(found.isIncludeAiQuestion()).isTrue();
         Object career = em.getEntityManager()
                 .createNativeQuery("select career from interview where id = ?1")
                 .setParameter(1, saved.getId())
@@ -118,7 +127,7 @@ class InterviewRepositoryTest {
     @Test
     void flyway_schemaValidatesAgainstEntities() {
         // ddl-auto=validate로 컨텍스트가 떴다면 Flyway 스키마와 엔티티 매핑이 일치한다
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("2");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("3");
         llmCallLogRepository.save(LlmCallLog.of("iv-1", "start", "model", 10, 20, 300, 100, 0, true, false));
         assertThat(interviewRepository.findAllByOrderByCreatedAtDesc(PageRequest.of(0, 10))).isEmpty();
         assertThat(llmCallLogRepository.count()).isEqualTo(1);

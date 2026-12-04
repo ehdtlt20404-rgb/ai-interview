@@ -1,6 +1,8 @@
 package com.aiJob.ai_interview.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -11,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
@@ -23,6 +26,7 @@ import com.aiJob.ai_interview.dto.CreateInterviewResponse;
 import com.aiJob.ai_interview.dto.FinishResponse;
 import com.aiJob.ai_interview.dto.FollowUp;
 import com.aiJob.ai_interview.dto.InterviewContext;
+import com.aiJob.ai_interview.dto.JobFamily;
 import com.aiJob.ai_interview.dto.ItemEvaluation;
 import com.aiJob.ai_interview.dto.Question;
 import com.aiJob.ai_interview.dto.SubmitAnswerRequest;
@@ -41,13 +45,20 @@ class InterviewControllerTest {
 
     // ===== POST /api/interviews =====
 
+    private static final String DEFAULT_SKILLS = "[\"Java\",\"Spring MVC\"]";
+
     private ResultActions postCreate(String role, Integer count, String resume, String type) throws Exception {
+        return postCreate(role, count, resume, type, DEFAULT_SKILLS);
+    }
+
+    private ResultActions postCreate(String role, Integer count, String resume, String type, String skillsJson)
+            throws Exception {
         String roleJson = role == null ? "null" : "\"" + role + "\"";
         String resumeJson = resume == null ? "null" : "\"" + resume + "\"";
         String typeJson = type == null ? "null" : "\"" + type + "\"";
         String body = """
-                {"role":%s,"career":"Y1_3","type":%s,"level":"NORMAL","count":%d,"resume":%s}
-                """.formatted(roleJson, typeJson, count, resumeJson);
+                {"role":%s,"companyTier":"SME","skills":%s,"career":"Y1_3","type":%s,"level":"NORMAL","count":%d,"resume":%s}
+                """.formatted(roleJson, skillsJson, typeJson, count, resumeJson);
         return mockMvc.perform(post("/api/interviews")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body));
@@ -89,6 +100,51 @@ class InterviewControllerTest {
     @Test
     void create_missingType_returns400() throws Exception {
         postCreate("백엔드", 3, null, null).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void create_defaults_jobFamilyItAndAiQuestionTrue() throws Exception {
+        when(interviewService.start(any(InterviewContext.class))).thenReturn(new CreateInterviewResponse("iv-1", List.of()));
+
+        postCreate("백엔드", 3, null, "TECH").andExpect(status().isOk());
+
+        ArgumentCaptor<InterviewContext> captor = ArgumentCaptor.forClass(InterviewContext.class);
+        verify(interviewService).start(captor.capture());
+        assertThat(captor.getValue().jobFamily()).isEqualTo(JobFamily.IT);
+        assertThat(captor.getValue().aiQuestionEnabled()).isTrue();
+        assertThat(captor.getValue().skills()).containsExactly("Java", "Spring MVC");
+    }
+
+    @Test
+    void create_missingCompanyTier_returns400() throws Exception {
+        mockMvc.perform(post("/api/interviews").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"백엔드\",\"skills\":[\"Java\"],\"career\":\"NEW\",\"type\":\"TECH\",\"level\":\"NORMAL\",\"count\":3}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void validation_skillsEmpty_returns400() throws Exception {
+        postCreate("백엔드", 3, null, "TECH", "[]")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+        postCreate("백엔드", 3, null, "TECH", "null").andExpect(status().isBadRequest());
+        verifyNoInteractions(interviewService);
+    }
+
+    @Test
+    void validation_skillsOver10_returns400() throws Exception {
+        String eleven = java.util.stream.IntStream.rangeClosed(1, 11).mapToObj(i -> "\"s" + i + "\"")
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+        postCreate("백엔드", 3, null, "TECH", eleven).andExpect(status().isBadRequest());
+        verifyNoInteractions(interviewService);
+    }
+
+    @Test
+    void validation_skillOver30Chars_returns400() throws Exception {
+        postCreate("백엔드", 3, null, "TECH", "[\"Java\",\"" + "a".repeat(31) + "\"]")
+                .andExpect(status().isBadRequest());
+        postCreate("백엔드", 3, null, "TECH", "[\"Java\",\"   \"]").andExpect(status().isBadRequest());
+        verifyNoInteractions(interviewService);
     }
 
     // ===== POST /api/interviews/{id}/answers =====

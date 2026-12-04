@@ -22,6 +22,7 @@ import com.aiJob.ai_interview.dto.LlmStartResult;
 import com.aiJob.ai_interview.dto.Question;
 import com.aiJob.ai_interview.llm.LlmJsonCaller;
 import com.aiJob.ai_interview.llm.PromptFactory;
+import com.aiJob.ai_interview.llm.PromptTemplates;
 import com.aiJob.ai_interview.repository.InterviewRepository;
 import com.aiJob.ai_interview.service.InterviewService.SkipReason;
 
@@ -34,7 +35,7 @@ class InterviewServiceTest {
     void setUp() {
         LlmProperties llm = new LlmProperties("dummy", "quick-m", "eval-m",
                 new LlmProperties.OpTokens(3000, 800, 6000), new LlmProperties.OpTokens(4500, 1200, 9000));
-        service = new InterviewService(mock(LlmJsonCaller.class), new PromptFactory(), llm,
+        service = new InterviewService(mock(LlmJsonCaller.class), new PromptFactory(new PromptTemplates()), llm,
                 new InterviewProperties(70, java.time.Duration.ofMinutes(3)), mock(InterviewRepository.class), mock(TransactionTemplate.class));
     }
 
@@ -86,7 +87,7 @@ class InterviewServiceTest {
 
     @Test
     void start_validatorRejectsFewerQuestions() {
-        LlmJsonCaller.Validator<LlmStartResult> validator = InterviewService.startValidator(5);
+        LlmJsonCaller.Validator<LlmStartResult> validator = InterviewService.startValidator(5, false);
 
         assertThat(validator.validate(questions(4, "기술"))).isNotNull();
         assertThat(validator.validate(new LlmStartResult(null))).isNotNull();
@@ -96,6 +97,38 @@ class InterviewServiceTest {
                 new LlmQuestion("기술", "E", ""))))).as("빈 질문 포함").isNotNull();
         assertThat(validator.validate(questions(5, "기술"))).isNull();
         assertThat(validator.validate(questions(6, "기술"))).isNull();
+    }
+
+    @Test
+    void startValidator_aiQuestionCount() {
+        LlmStartResult noAi = questions(5, "기술");
+        LlmStartResult oneAi = new LlmStartResult(List.of(
+                new LlmQuestion("기술", "A", ""), new LlmQuestion("AI활용", "B", ""),
+                new LlmQuestion("경험", "C", ""), new LlmQuestion("인성", "D", ""),
+                new LlmQuestion("기술", "E", "")));
+        LlmStartResult twoAi = new LlmStartResult(List.of(
+                new LlmQuestion("AI활용", "A", ""), new LlmQuestion(" AI활용 ", "B", ""),
+                new LlmQuestion("경험", "C", ""), new LlmQuestion("인성", "D", ""),
+                new LlmQuestion("기술", "E", "")));
+        LlmStartResult aiBeyondCount = new LlmStartResult(List.of(
+                new LlmQuestion("기술", "A", ""), new LlmQuestion("기술", "B", ""),
+                new LlmQuestion("경험", "C", ""), new LlmQuestion("인성", "D", ""),
+                new LlmQuestion("기술", "E", ""), new LlmQuestion("AI활용", "F", "")));
+
+        assertThat(InterviewService.startValidator(5, true).validate(oneAi)).isNull();
+        assertThat(InterviewService.startValidator(5, true).validate(noAi)).as("AI 0개").isNotNull();
+        assertThat(InterviewService.startValidator(5, true).validate(twoAi)).as("AI 2개").isNotNull();
+        assertThat(InterviewService.startValidator(5, true).validate(aiBeyondCount))
+                .as("잘려 나갈 6번째 질문의 AI는 세지 않음").isNotNull();
+        assertThat(InterviewService.startValidator(5, false).validate(noAi)).isNull();
+        assertThat(InterviewService.startValidator(5, false).validate(oneAi)).as("비활성인데 AI 1개").isNotNull();
+    }
+
+    @Test
+    void start_aiCategoryKept() {
+        List<Question> res = InterviewService.toQuestions(new LlmStartResult(List.of(
+                new LlmQuestion("AI활용", "A", "a"))), 1);
+        assertThat(res.get(0).category()).isEqualTo("AI활용");
     }
 
     // ===== finish =====

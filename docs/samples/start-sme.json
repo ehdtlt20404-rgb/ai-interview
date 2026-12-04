@@ -1,0 +1,11 @@
+{
+  "role": "Java 웹 개발자",
+  "companyTier": "SME",
+  "career": "Y1_3",
+  "type": "MIX",
+  "level": "NORMAL",
+  "count": 5,
+  "skills": ["Java", "Spring MVC", "JSP", "MyBatis", "Oracle"],
+  "includeAiQuestion": true,
+  "resume": "- 2023~현재 중소 솔루션 회사 웹 개발자 (Java 8, Spring MVC, JSP, MyBatis, Oracle)\n- 사내 그룹웨어 게시판·결재 화면 유지보수 및 신규 메뉴 개발\n- 고객 요청에 따른 엑셀 다운로드·통계 화면 추가\n- 오래된 쿼리 정리로 목록 화면 조회 속도 개선"
+}

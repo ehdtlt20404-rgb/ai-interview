@@ -8,6 +8,8 @@
 ### ===== 세트 1) 정상 흐름 =====
 
 ### 1-1. 면접 생성 (질문 생성) → interviewId 저장
+###   회사 유형별 샘플: start.json(중견·3~5년차), start-sme.json(중소·1~3년차), start-large.json(대기업·3~5년차)
+###   includeAiQuestion=true(기본)면 질문 중 1개가 category "AI활용"
 POST {{host}}/api/interviews
 Content-Type: application/json
 
@@ -105,6 +107,12 @@ Content-Type: application/json
 
 { "questionId": "q1", "answer": "덮어쓰기 시도" }
 
+### 2-4. 입력 검증 → 400 INVALID_INPUT (skills 0개 / 11개 이상 / 30자 초과, companyTier 누락)
+POST {{host}}/api/interviews
+Content-Type: application/json
+
+{ "role": "백엔드", "companyTier": "SME", "career": "NEW", "type": "MIX", "level": "NORMAL", "count": 3, "skills": [] }
+
 ### 엉터리 답변 / 프롬프트 인젝션 세트는 PowerShell 스크립트로 실행:
-###   powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1 -AnswersFile docs/samples/answers-garbage.json
-###   powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1 -AnswersFile docs/samples/answers-injection.json
+###   powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1 -Auto -AnswersFile docs/samples/answers-garbage.json
+###   powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1 -Auto -AnswersFile docs/samples/answers-injection.json

@@ -85,7 +85,7 @@ class DevInterviewApiTest {
                 .thenReturn(ok(finishJson(80)));
 
         String res = mockMvc.perform(post("/api/interviews").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"role\":\"백엔드\",\"career\":\"NEW\",\"type\":\"TECH\",\"level\":\"NORMAL\",\"count\":3}"))
+                        .content("{\"role\":\"백엔드\",\"companyTier\":\"SME\",\"skills\":[\"Java\",\"Spring MVC\"],\"includeAiQuestion\":false,\"career\":\"NEW\",\"type\":\"TECH\",\"level\":\"NORMAL\",\"count\":3}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String id = JsonPath.read(res, "$.interviewId");
         for (int i = 1; i <= 3; i++) {
@@ -156,7 +156,7 @@ class DevInterviewApiTest {
                 .collect(Collectors.joining(",", "{\"questions\":[", "]}"));
         when(llm.call(eq("start"), anyString(), anyInt(), anyString(), anyString(), anyInt())).thenReturn(ok(questions));
         String res = mockMvc.perform(post("/api/interviews").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"role\":\"백엔드\",\"career\":\"NEW\",\"type\":\"TECH\",\"level\":\"NORMAL\",\"count\":3}"))
+                        .content("{\"role\":\"백엔드\",\"companyTier\":\"SME\",\"skills\":[\"Java\",\"Spring MVC\"],\"includeAiQuestion\":false,\"career\":\"NEW\",\"type\":\"TECH\",\"level\":\"NORMAL\",\"count\":3}"))
                 .andReturn().getResponse().getContentAsString();
         String id = JsonPath.read(res, "$.interviewId");
 

@@ -66,3 +66,21 @@
   → 수정 후 start 200, outTok 2002 / maxTok 3000으로 정상
 - PowerShell 5.1에서 `curl.exe` 출력의 한글이 CP949로 깨져 `ConvertFrom-Json` 실패
   → `Select-String` 정규식으로 `total` / `pass`만 추출해서 측정
+
+## 8. 회사 유형별 질문 수준 비교 (질문 품질 개선 후)
+- 요청: `docs/samples/start-sme.json`, `docs/samples/start-large.json` (`run-interview.ps1 -Auto -StartFile ...` 또는 requests.http 1-1)
+
+| 항목 | SME + Y1_3 | LARGE + Y3_5 |
+|---|---|---|
+| skills | Java, Spring MVC, JSP, MyBatis, Oracle | Java, Spring Boot, MySQL, Redis, Kafka |
+| q1 | | |
+| q2 | | |
+| q3 | | |
+| q4 | | |
+| q5 | | |
+| AI활용 질문 (정확히 1개인지) | | |
+| skills 밖 기술 질문 여부 | | |
+| 꼬리질문 깊이 | | |
+| total / pass | | |
+
+- 질문 수준 차이 요약:

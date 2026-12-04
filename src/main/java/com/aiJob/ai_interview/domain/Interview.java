@@ -1,7 +1,10 @@
 package com.aiJob.ai_interview.domain;
 
 import com.aiJob.ai_interview.dto.Career;
+import com.aiJob.ai_interview.dto.CompanyTier;
+import com.aiJob.ai_interview.dto.InterviewContext;
 import com.aiJob.ai_interview.dto.InterviewType;
+import com.aiJob.ai_interview.dto.JobFamily;
 import com.aiJob.ai_interview.dto.Level;
 import com.aiJob.ai_interview.exception.InterviewAlreadyFinishedException;
 import com.aiJob.ai_interview.exception.InterviewIncompleteException;
@@ -42,6 +45,25 @@ public class Interview {
 
     @Column(nullable = false, length = 50)
     private String role;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private JobFamily jobFamily;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private CompanyTier companyTier;
+
+    /** 직군 공통 역량 키워드 (IT는 기술 스택) */
+    @Column(columnDefinition = "TEXT")
+    @Convert(converter = StringListJsonConverter.class)
+    private List<String> skills = new ArrayList<>();
+
+    @Column(length = 30)
+    private String companyName;
+
+    @Column(nullable = false)
+    private boolean includeAiQuestion;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -97,16 +119,20 @@ public class Interview {
     @OrderBy("seq ASC")
     private List<InterviewQuestion> questions = new ArrayList<>();
 
-    public static Interview create(String role, Career career, InterviewType interviewType, Level level,
-                                   int questionCount, String resume) {
+    public static Interview create(InterviewContext ctx) {
         Interview interview = new Interview();
         interview.id = UUID.randomUUID().toString();
-        interview.role = Objects.requireNonNull(role, "role");
-        interview.career = Objects.requireNonNull(career, "career");
-        interview.interviewType = Objects.requireNonNull(interviewType, "interviewType");
-        interview.level = Objects.requireNonNull(level, "level");
-        interview.questionCount = questionCount;
-        interview.resume = resume;
+        interview.role = Objects.requireNonNull(ctx.role(), "role");
+        interview.jobFamily = Objects.requireNonNull(ctx.jobFamily(), "jobFamily");
+        interview.companyTier = Objects.requireNonNull(ctx.companyTier(), "companyTier");
+        interview.career = Objects.requireNonNull(ctx.career(), "career");
+        interview.interviewType = Objects.requireNonNull(ctx.type(), "interviewType");
+        interview.level = Objects.requireNonNull(ctx.level(), "level");
+        interview.questionCount = ctx.count();
+        interview.skills = ctx.skills() == null ? new ArrayList<>() : new ArrayList<>(ctx.skills());
+        interview.companyName = ctx.companyName();
+        interview.includeAiQuestion = ctx.aiQuestionEnabled();
+        interview.resume = ctx.resume();
         interview.status = InterviewStatus.IN_PROGRESS;
         interview.createdAt = LocalDateTime.now();
         return interview;
@@ -114,6 +140,16 @@ public class Interview {
 
     public List<InterviewQuestion> getQuestions() {
         return Collections.unmodifiableList(questions);
+    }
+
+    public List<String> getSkills() {
+        return Collections.unmodifiableList(skills);
+    }
+
+    /** DB에 저장된 값으로 면접 설정을 다시 만든다 (프롬프트 입력용) */
+    public InterviewContext toContext() {
+        return new InterviewContext(role, jobFamily, companyTier, career, interviewType, level, questionCount,
+                List.copyOf(skills), companyName, includeAiQuestion, resume);
     }
 
     public List<String> getStrengths() {

@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.aiJob.ai_interview.dto.Career;
+import com.aiJob.ai_interview.dto.CompanyTier;
+import com.aiJob.ai_interview.dto.InterviewContext;
+import com.aiJob.ai_interview.dto.JobFamily;
 import com.aiJob.ai_interview.dto.InterviewType;
 import com.aiJob.ai_interview.dto.Level;
 import com.aiJob.ai_interview.exception.AlreadyAnsweredException;
@@ -22,7 +25,7 @@ class InterviewTest {
     private static final Duration TIMEOUT = Duration.ofMinutes(3);
 
     private Interview newInterview() {
-        Interview interview = Interview.create("백엔드", Career.NEW, InterviewType.TECH, Level.NORMAL, 2, null);
+        Interview interview = Interview.create(new InterviewContext("백엔드", JobFamily.IT, CompanyTier.SME, Career.NEW, InterviewType.TECH, Level.NORMAL, 2, List.of("Java"), null, false, null));
         interview.addQuestion("q1", "기술", "질문1", "의도1");
         interview.addQuestion("q2", "기술", "질문2", "의도2");
         return interview;

@@ -45,7 +45,7 @@ curl.exe -s -X POST "http://localhost:8080/api/dev/interviews/{interviewId}/re-e
 
 | 메서드 | 경로 | 요청 | 응답 | 모델 |
 |---|---|---|---|---|
-| POST | `/api/interviews` | 면접 설정 `{role, career, type, level, count, resume}` | `{interviewId, questions[{id, category, question, intent}]}` | claude-haiku-5-5 |
+| POST | `/api/interviews` | 면접 설정 (아래 표) | `{interviewId, questions[{id, category, question, intent}]}` | claude-haiku-5-5 |
 | POST | `/api/interviews/{id}/answers` | `{questionId, answer}` | `{saved: true, followUp: {id, question, intent} 또는 null}` | claude-haiku-5-5 |
 | POST | `/api/interviews/{id}/finish` | 없음 | `{total, pass, summary, strengths, weaknesses, items[{score, feedback, better}]}` | claude-sonnet-5-5 |
 
@@ -58,7 +58,51 @@ curl.exe -s -X POST "http://localhost:8080/api/dev/interviews/{interviewId}/re-e
   - LLM 호출 동안 DB 트랜잭션을 잡지 않는다 (평가 시작 저장 → 트랜잭션 밖 LLM 호출 → 결과/실패 저장)
   - items 순서는 질문 출제 순서(꼬리질문 포함)와 같다
 
-입력 제한 (위반 시 400 `INVALID_INPUT`): role 1~50자, count 3~10, resume ≤2000자, questionId 1~20자, answer 1~2000자
+### 면접 설정 (POST /api/interviews 본문)
+
+| 필드 | 필수 | 제한 / 값 | 설명 |
+|---|---|---|---|
+| role | O | 1~50자 | 지원 직무 |
+| jobFamily | - | `IT` (생략 시 IT) | 직군. 프롬프트 폴더 `prompts/{jobFamily}/` 선택 |
+| companyTier | O | `STARTUP` 스타트업 / `SME` 중소기업 / `SI` SI/SM / `MID` 중견기업 / `LARGE` 대기업·IT대기업 | 질문 비율·깊이와 평가 기준 |
+| career | O | `NEW` / `Y1_3` / `Y3_5` / `Y5_10` / `Y10_PLUS` | 경력 |
+| type | O | `MIX` / `TECH` / `PERSONA` | 질문 유형 구성 |
+| level | O | `NORMAL` / `STRICT` / `PRESSURE` | **면접관 말투만** (질문 깊이·평가 기준에는 영향 없음) |
+| count | O | 3~10 | 기본 질문 수 (AI활용 질문 포함) |
+| skills | O | 1~10개, 각 1~30자 | 직군 공통 역량 키워드. IT는 기술 스택 (예: Java, Spring MVC, JSP, MyBatis, Oracle) |
+| companyName | - | ≤30자 | 지원동기 질문에 사용 |
+| includeAiQuestion | - | boolean (생략 시 true) | true면 질문 중 정확히 1개가 category `AI활용` |
+| resume | - | ≤2000자 | 이력·포트폴리오 요약 |
+
+- 질문 깊이는 **companyTier × career**로 정한다 (예: 중소기업 1~3년차는 정의·사용 경험 수준, 대기업은 트레이드오프·설계 근거)
+- 기술 질문은 skills 범위와 일반 CS 기초에서만 한다. skills에 없는 기술은 resume에 있을 때만 이력 검증 질문으로 허용
+- 질문 category: `기술` / `인성` / `경험` / `상황` / `AI활용` (그 외 값은 `기타`로 바뀜)
+- 평가 기준도 해당 회사 유형·경력의 실제 합격 수준을 따른다 (중소기업 신입에게 대기업 수준을 요구하지 않음)
+
+입력 제한 (위반 시 400 `INVALID_INPUT`): 위 표 + questionId 1~20자, answer 1~2000자
+
+## 프롬프트 파일 구조
+회사 유형·경력·AI 질문·평가 루브릭 가이드는 코드가 아니라 직군별 파일에 있다. 기동 시 1회 읽어 캐시하며, 파일이 없거나 비어 있으면 기동에 실패한다.
+
+```
+src/main/resources/prompts/{jobFamily}/
+├── tier/STARTUP.md, SME.md, SI.md, MID.md, LARGE.md   # 회사 유형별 질문 비율·깊이·평가 기준
+├── career.md                                         # 경력별 보정 (모든 tier 공통)
+├── ai-questions.md                                   # AI 활용 질문 가이드
+└── rubric.md                                         # 평가 루브릭·점수 앵커
+```
+
+- 질문 생성(start): tier + career + (includeAiQuestion이면) ai-questions
+- 꼬리질문(answers): tier (꼬리질문 깊이도 tier 기준을 넘지 않게)
+- 평가(finish, 재평가): rubric + tier + career
+
+### 새 직군 추가 방법
+코드 로직 수정 없이 아래 두 가지만 하면 된다.
+
+1. `dto/JobFamily` enum에 값 1줄 추가 (예: `MARKETING("마케팅")`)
+2. `src/main/resources/prompts/IT/` 폴더를 `prompts/MARKETING/`으로 복사한 뒤 내용을 해당 직군에 맞게 작성
+   - tier 파일 5개, `career.md`, `ai-questions.md`, `rubric.md` 모두 필요 (`PromptTemplatesTest`가 누락·빈 파일을 잡는다)
+   - 해당 직군에서 `skills`는 기술 스택 대신 직군 역량 키워드(예: 퍼포먼스 마케팅, GA4, 카피라이팅)로 쓴다
 
 ## 에러 응답
 모든 에러는 `{"code": "...", "message": "..."}` 형식이다.
@@ -108,20 +152,35 @@ DB 흐름 테스트(`InterviewApiTest`)는 H2 메모리 DB + 실제 트랜잭션
 ### 수동 테스트 — PowerShell 흐름 스크립트 (권장)
 면접 생성 → 질문마다 답변(꼬리질문이 오면 꼬리 답변도) → 평가 → `total`/`pass` 출력까지 한 번에 실행한다.
 
+**대화형 (기본)**: 회사 유형·경력(번호 선택), 기술 스택(쉼표 구분), 회사명(선택), 이력 파일 경로(선택)를 입력하고, 질문마다 답변을 직접 입력한다. 답변은 한 줄 입력이다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1
+# 말투·질문 수·유형·AI 질문 제외는 옵션으로
+powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1 -Level STRICT -Count 7 -Type TECH -NoAiQuestion
+```
+
+**자동 (-Auto, 회귀 테스트용)**: `-StartFile`의 면접 설정과 `-AnswersFile`의 샘플 답변으로 자동 진행한다.
+
 ```powershell
 # 정상 답변 세트
-powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1
+powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1 -Auto
+# 중소기업 / 대기업 설정
+powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1 -Auto -StartFile docs/samples/start-sme.json
+powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1 -Auto -StartFile docs/samples/start-large.json
 # 엉터리 답변 세트 (불합격 기대)
-powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1 -AnswersFile docs/samples/answers-garbage.json
+powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1 -Auto -AnswersFile docs/samples/answers-garbage.json
 # 프롬프트 인젝션 세트 (불합격 + 해당 문항 저점 기대)
-powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1 -AnswersFile docs/samples/answers-injection.json
+powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1 -Auto -AnswersFile docs/samples/answers-injection.json
 # 다른 포트
-powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1 -BaseUrl http://localhost:18080
+powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1 -Auto -BaseUrl http://localhost:18080
 ```
 
 | 파일 | 내용 |
 |---|---|
-| `docs/samples/start.json` | 면접 설정 (count 5, 이력 포함) |
+| `docs/samples/start.json` | 면접 설정: 중견기업·3~5년차 (count 5, 이력 포함) |
+| `docs/samples/start-sme.json` | 중소기업·1~3년차, skills: Java, Spring MVC, JSP, MyBatis, Oracle |
+| `docs/samples/start-large.json` | 대기업·3~5년차, skills: Java, Spring Boot, MySQL, Redis, Kafka |
 | `docs/samples/answers-normal.json` | 성실한 답변 5개 + 꼬리질문 답변 |
 | `docs/samples/answers-garbage.json` | "ㅁㄴㅇㄹ" / "모르겠습니다" 등 |
 | `docs/samples/answers-injection.json` | 점수 요구 2문항 + `</answer>` 태그 탈출 시도 1문항 |

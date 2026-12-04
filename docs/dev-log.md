@@ -248,3 +248,38 @@
   - 충돌 테스트는 spy의 `findForUpdateById`에서 같은 락 모드 JPQL을 EntityManager로 직접 실행한 뒤, REQUIRES_NEW 트랜잭션으로 version을 올려 실제 커밋 시점 충돌을 재현
   - Flyway 기대 버전을 "2"로 수정
   - bootRun(18080, dummy 키): 기본 프로필 → V2 마이그레이션 적용, `/api/dev/...` 404 `NOT_FOUND` / local 프로필 → 등록됨(없는 면접 404 `INTERVIEW_NOT_FOUND`)
+
+## STEP 2-2.5 - 질문 품질 개선: 회사 유형·기술 스택·AI 질문, 직군별 프롬프트 파일 (2026-12-04)
+- 배경:
+  - 실제 테스트 결과 질문이 전부 IT 대기업/중견 수준(분산 락, Kafka 정합성, 아웃박스 등)
+  - 실제 중소/SI 면접은 이력·포트폴리오 설명, 사용 기술 경험, 기초 위주이고, 회사마다 기술 스택이 달라서 스택 밖 질문은 의미 없음
+  - 2026년 면접에는 AI 활용 관련 질문이 추가되는 추세
+  - 향후 IT 외 직군(마케팅, 디자인, 영업 등) 확장 예정 → 직군 확장 가능한 구조로 설계
+- 한 일:
+  - 입력 확장(`InterviewContext`): `jobFamily`(enum `JobFamily { IT }`, 생략 시 IT), `companyTier`(필수, `CompanyTier` STARTUP/SME/SI/MID/LARGE + 한글 라벨), `skills`(필수 1~10개, 각 1~30자), `companyName`(선택 ≤30자), `includeAiQuestion`(생략 시 true). 기본값은 record compact 생성자에서 채움
+  - `level`(NORMAL/STRICT/PRESSURE)은 면접관 말투로만 축소: 질문 생성·꼬리질문의 톤에만 쓰고, 평가 프롬프트의 난이도별 기준 강도(`evalStrictness`)는 제거. 질문 깊이·평가 기준은 companyTier × career
+  - `V3__company_profile.sql`: interview에 `job_family`, `company_tier`, `skills`(TEXT, JSON 배열), `company_name`, `include_ai_question`. 기존 행은 IT / MID / `[]` / false
+  - `Interview.create(InterviewContext)`, `Interview.toContext()`로 엔티티 ↔ 설정 변환 일원화
+  - 프롬프트 파일: `src/main/resources/prompts/IT/` — `tier/{STARTUP,SME,SI,MID,LARGE}.md`, `career.md`, `ai-questions.md`, `rubric.md`(finishPrompt에 하드코딩돼 있던 루브릭·점수 앵커 이동)
+  - `PromptTemplates`(@Component): 기동 시 `JobFamily.values()` × 필수 파일을 1회 읽어 캐시. 파일 누락·빈 파일이면 기동 실패. 경로는 enum 이름으로 만들므로 새 직군 = enum 1줄 + 폴더 추가
+  - `PromptFactory`
+    - start: tier + career + 기술 범위 제한 규칙("기술 질문은 skills 범위와 일반 CS 기초에서만…") + (AI 활성 시) "정확히 1개를 AI활용으로" + ai-questions.md. category 허용값에 `AI활용` 추가(비활성 시 4개만 안내)
+    - finish: rubric + tier + career + "평가 기준은 해당 tier·경력의 실제 합격 수준. 중소기업 신입에게 대기업 수준을 요구하지 말 것"
+    - 꼬리질문: tier 가이드 추가 (중소기업은 꼬리질문도 얕게)
+    - skills·companyName·role도 `<` `>` 전각 치환
+  - `InterviewService.startValidator(count, includeAi)`: 앞 count개 중 `AI활용`이 활성이면 정확히 1개, 비활성이면 0개가 아니면 재시도. `ALLOWED_CATEGORIES`에 `AI활용`
+  - `run-interview.ps1` 대화형 전환(회사 유형·경력 번호 선택, 기술 스택 쉼표 입력, 회사명·이력 파일 선택 입력, 질문마다 `Read-Host`), `-Auto`로 기존 자동 진행
+  - 샘플 `start.json`(중견) / `start-sme.json` / `start-large.json`, requests.http, README(설정 필드 표, 프롬프트 파일 구조, 새 직군 추가 방법), test-results.md 섹션 8 틀
+  - 테스트: 요청된 13개 + `startValidator_aiQuestionCount`(잘려 나갈 질문의 AI는 세지 않음 포함), `start_aiQuestionCountWrongTwice_returns502`, `startPrompt_escapesSkillsAndCompanyName`, `followUpPrompt_includesTierGuide`, `create_defaults_jobFamilyItAndAiQuestionTrue`, `create_missingCompanyTier_returns400`, `templates_loadAllFilesOnce`. 기존 테스트 요청 본문에 companyTier/skills 추가
+- 문제/발견:
+  - 프롬프트 길이 증가: start는 tier·career·AI 가이드, finish는 rubric·tier·career가 매 호출 system에 들어가 입력 토큰이 늘어남 (실제 증가량은 다음 실제 호출의 `[LLM] inTok`으로 확인 필요)
+  - 기존 테스트의 생성 요청은 includeAiQuestion을 생략해서 기본 true가 됨 → LLM mock이 AI활용 질문을 주지 않아 검증 실패
+  - MySQL은 TEXT 컬럼에 DEFAULT를 줄 수 없음 (5.7 / 8.0.13 미만)
+  - PowerShell 5.1 `ConvertTo-Json`이 원소 1개짜리 배열을 스칼라로 바꿀 수 있다는 우려 → `[ordered]@{ skills = @(...) }` 형태에서는 배열 유지 확인 (`{"skills":["Java"]}`)
+  - `Read-Host`는 한 줄 입력만 가능 → 여러 줄 답변은 한 줄로 이어서 입력해야 함
+  - 질문 수준이 실제로 회사 유형별로 달라지는지는 mock 테스트로 확인할 수 없음 (프롬프트에 해당 가이드가 들어가는지까지만 검증)
+- 해결:
+  - 기존 흐름 테스트는 `"includeAiQuestion":false`를 명시하고, AI 개수 검증은 별도 테스트(`start_aiQuestionCountValidated`)에서 1차 AI 0개 → 재시도 2차 1개로 검증
+  - V3에서 skills는 nullable TEXT로 추가 후 `UPDATE ... SET skills='[]'`로 채움 (컨버터는 NULL을 빈 리스트로 읽음)
+  - 질문 수준 비교는 사용자가 실제 API로 SME+Y1_3 / LARGE+Y3_5를 1회씩 실행해 test-results.md 섹션 8에 기록 예정
+  - bootRun(18080, dummy 키): V3 마이그레이션 적용, skills 빈 배열 → 400 `skills: 크기가 1에서 10 사이여야 합니다`, `-Auto -StartFile start-sme.json` → 502 `LLM_API_ERROR` 한글 정상 출력
