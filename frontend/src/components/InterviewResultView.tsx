@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { CAREER_LABEL, COMPANY_TIER_LABEL, type InterviewDetail, type QuestionDetail } from '../api/types';
+import { displayGap } from '../lib/gap';
 import { groupQuestions } from '../lib/questionGroups';
 import { saveSetup, setupFromContext } from '../settings/setup';
 import { LevelBadge } from './LevelBadge';
@@ -30,7 +31,7 @@ function QuestionCard({ q, label }: { q: QuestionDetail; label: string }) {
       {q.answerGap && (
         <section className={styles.block}>
           <h4>부족한 점</h4>
-          <p className={styles.gap}>{q.answerGap}</p>
+          <p className={styles.gap}>{displayGap(q.answerGap)}</p>
         </section>
       )}
       {q.feedback && (
@@ -88,10 +89,12 @@ export function InterviewResultView({ interview }: { interview: InterviewDetail 
           <span className={styles.passScore}>합격 기준 {interview.passScore}점</span>
         </div>
         <dl className={styles.meta}>
-          <div>
-            <dt>회사</dt>
-            <dd>{ctx.companyName ?? COMPANY_TIER_LABEL[ctx.companyTier]}</dd>
-          </div>
+          {ctx.companyName?.trim() && (
+            <div>
+              <dt>회사</dt>
+              <dd>{ctx.companyName}</dd>
+            </div>
+          )}
           <div>
             <dt>규모</dt>
             <dd>{COMPANY_TIER_LABEL[ctx.companyTier]}</dd>

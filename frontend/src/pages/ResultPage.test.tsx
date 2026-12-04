@@ -276,4 +276,49 @@ describe('ResultPage / InterviewResultView', () => {
     await user.click(await screen.findByRole('link', { name: '이력으로' }));
     expect(await screen.findByRole('heading', { name: '면접 이력' })).toBeInTheDocument();
   });
+
+  it('mapsLegacyServerFilterGap', async () => {
+    const d = finished();
+    const legacy = (id: string, answerGap: string) => ({ ...d.questions.find((q) => q.id === id)!, answerGap });
+    server.use(
+      api.detail(() =>
+        HttpResponse.json({
+          ...d,
+          questions: [
+            legacy('q1', '서버 필터: TOO_SHORT'),
+            legacy('q2', '서버 필터: SOMETHING_NEW'),
+            legacy('q3', '서버 필터: EVASIVE'),
+          ],
+        }),
+      ),
+    );
+    renderAt(resultPath);
+
+    const q1 = within(await screen.findByTestId('question-card-q1'));
+    expect(q1.getByText('답변이 너무 짧아 평가할 내용이 없습니다')).toBeInTheDocument();
+    expect(within(card('q2')).getByText('답변을 평가할 수 없습니다')).toBeInTheDocument();
+    expect(within(card('q3')).getByText('구체적인 답변 없이 모른다고 답해 평가할 내용이 없습니다')).toBeInTheDocument();
+    expect(screen.queryByText(/서버 필터/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/TOO_SHORT|EVASIVE|SOMETHING_NEW/)).not.toBeInTheDocument();
+  });
+
+  it('hidesCompanyWhenNameEmpty', async () => {
+    const d = finished();
+    server.use(api.detail(() => HttpResponse.json({ ...d, context: { ...d.context, companyName: null } })));
+    renderAt(resultPath);
+
+    await screen.findByLabelText('총점');
+    expect(screen.queryByText('회사')).not.toBeInTheDocument();
+    // 규모는 한 번만 표시 (회사 칸에 티어명이 중복되지 않음)
+    expect(screen.getByText('규모')).toBeInTheDocument();
+    expect(screen.getAllByText('대기업·IT대기업')).toHaveLength(1);
+  });
+
+  it('showsCompanyWhenNamePresent', async () => {
+    server.use(api.detail(() => HttpResponse.json(finished())));
+    renderAt(resultPath);
+
+    expect(await screen.findByText('회사')).toBeInTheDocument();
+    expect(screen.getByText('테스트회사')).toBeInTheDocument();
+  });
 });

@@ -165,8 +165,25 @@ public class InterviewService {
     static final List<String> EVASIVE_PHRASES = List.of("모르겠습니다", "모릅니다", "잘 모르겠");
     static final String FOLLOW_ID_SUFFIX = "-f";
 
-    /** LLM 호출 전 서버 필터. 꼬리질문 상한(LIMIT)은 tier 정책 판단(FollowUpPolicy)에서 본다 */
-    enum SkipReason { IS_FOLLOW, TOO_SHORT, EVASIVE }
+    /**
+     * LLM 호출 전 서버 필터. 꼬리질문 상한(LIMIT)은 tier 정책 판단(FollowUpPolicy)에서 본다.
+     * 코드는 로그에만 쓰고, answer_gap에는 사용자 문구(userMessage)를 저장한다.
+     */
+    enum SkipReason {
+        IS_FOLLOW("꼬리질문 답변은 원래 질문과 함께 평가합니다"),
+        TOO_SHORT("답변이 너무 짧아 평가할 내용이 없습니다"),
+        EVASIVE("구체적인 답변 없이 모른다고 답해 평가할 내용이 없습니다");
+
+        private final String userMessage;
+
+        SkipReason(String userMessage) {
+            this.userMessage = userMessage;
+        }
+
+        String userMessage() {
+            return userMessage;
+        }
+    }
 
     /** 1단계 트랜잭션에서 꺼낸, LLM 분류에 필요한 값 */
     private record AnsweredQuestion(InterviewContext ctx, String qid, String category, String question,
@@ -185,7 +202,7 @@ public class InterviewService {
             InterviewQuestion q = interview.answer(req.questionId(), req.answer());
             SkipReason skip = skipReason(q.isFollow(), req.answer());
             if (skip == SkipReason.TOO_SHORT || skip == SkipReason.EVASIVE) {
-                interview.assessAnswer(q.getQid(), AnswerLevel.L0, "서버 필터: " + skip);
+                interview.assessAnswer(q.getQid(), AnswerLevel.L0, skip.userMessage());
             }
             return new AnsweredQuestion(interview.toContext(), q.getQid(), q.getCategory(), q.getQuestion(),
                     req.answer(), skip);

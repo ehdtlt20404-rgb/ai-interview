@@ -206,6 +206,14 @@ class InterviewServiceTest {
 
     // ===== answer: 서버 필터 =====
 
+    @Test
+    void skipReason_everyCodeHasKoreanUserMessage() {
+        for (SkipReason reason : SkipReason.values()) {
+            assertThat(reason.userMessage()).as(reason.name()).isNotBlank().doesNotContain(reason.name());
+        }
+        assertThat(SkipReason.TOO_SHORT.userMessage()).isEqualTo("답변이 너무 짧아 평가할 내용이 없습니다");
+    }
+
     private static final String NORMAL_ANSWER = "주문 서비스에서 READ COMMITTED를 쓰고, 재고 차감만 비관적 락을 걸었습니다.";
 
     @Test

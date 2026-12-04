@@ -431,3 +431,19 @@
   - 번호는 `groupQuestions`에서 미리 계산한다
   - 폴링 간격·횟수는 `POLL_SETTINGS` 객체로 두고 테스트에서만 줄인다 (운영 값 3초/20회를 테스트로 고정)
   - 언마운트 테스트는 fetch 시도 횟수로 검증하게 바꿨고, `clearTimeout`을 빼면 실패하는 것을 확인했다
+
+## STEP 3-2 보정 - 결과 화면 표시 문구 (2026-12-04)
+- 한 일:
+  - 서버 필터 코드(`InterviewService.SkipReason`)마다 사용자 문구를 두고, `answer_gap`에는 코드 대신 그 문구를 저장한다. 로그(`[FOLLOW] skip reason=코드`)는 그대로
+    - IS_FOLLOW → "꼬리질문 답변은 원래 질문과 함께 평가합니다" (분류 자체를 안 해서 gap에는 저장되지 않음)
+    - TOO_SHORT → "답변이 너무 짧아 평가할 내용이 없습니다"
+    - EVASIVE → "구체적인 답변 없이 모른다고 답해 평가할 내용이 없습니다"
+  - 이미 저장된 데이터는 마이그레이션하지 않는다. 프론트 `lib/gap.ts`의 `displayGap`이 "서버 필터: "로 시작하는 gap을 같은 문구로 바꿔 보여 준다 (모르는 코드는 "답변을 평가할 수 없습니다")
+  - 결과 헤더: companyName이 없으면 "회사" 항목을 숨긴다 (규모 칸과 같은 값이 중복되던 문제)
+  - 테스트
+    - 백엔드: `storesUserFriendlyGapForTooShortAnswer`(EVASIVE 포함, 로그는 코드 유지), `skipReason_everyCodeHasKoreanUserMessage`
+    - 프론트: `mapsLegacyServerFilterGap`, `hidesCompanyWhenNameEmpty`, `showsCompanyWhenNamePresent`
+- 문제/발견:
+  - 문구가 백엔드 enum과 프론트 fallback 두 곳에 있다
+- 해결:
+  - fallback은 이전 데이터 표시용이라 새 코드가 생겨도 갱신하지 않아도 된다 (새 데이터는 백엔드 문구가 그대로 저장됨). 모르는 코드는 기본 문구로 표시

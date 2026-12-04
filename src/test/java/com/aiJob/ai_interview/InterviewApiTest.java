@@ -335,9 +335,30 @@ class InterviewApiTest {
         assertThat(saved.findQuestion("q1").getAnswerLevel()).isEqualTo(AnswerLevel.L2);
         assertThat(saved.findQuestion("q1").getAnswerGap()).isEqualTo("정확한 정의와 원리 설명이 부족함");
         assertThat(saved.findQuestion("q2").getAnswerLevel()).isEqualTo(AnswerLevel.L0);
-        assertThat(saved.findQuestion("q2").getAnswerGap()).isEqualTo("서버 필터: TOO_SHORT");
+        assertThat(saved.findQuestion("q2").getAnswerGap()).isEqualTo("답변이 너무 짧아 평가할 내용이 없습니다");
         assertThat(saved.findQuestion("q3").getAnswerLevel()).isNull();
         verifyLlmCalls("answer", 1);
+    }
+
+    @Test
+    void storesUserFriendlyGapForTooShortAnswer(CapturedOutput output) throws Exception {
+        String id = createInterview(3);
+
+        answer(id, "q1", "ㅁㄴㅇㄹ").andExpect(status().isOk());                       // TOO_SHORT
+        answer(id, "q2", "잘 모르겠습니다. 공부하겠습니다.").andExpect(status().isOk()); // EVASIVE
+
+        Interview saved = load(id);
+        assertThat(saved.findQuestion("q1").getAnswerLevel()).isEqualTo(AnswerLevel.L0);
+        assertThat(saved.findQuestion("q1").getAnswerGap()).isEqualTo("답변이 너무 짧아 평가할 내용이 없습니다");
+        assertThat(saved.findQuestion("q2").getAnswerGap())
+                .isEqualTo("구체적인 답변 없이 모른다고 답해 평가할 내용이 없습니다");
+        // 저장값에는 코드가 없고, 로그에는 기존 포맷 그대로 코드가 남는다
+        assertThat(saved.getQuestions()).extracting(InterviewQuestion::getAnswerGap)
+                .noneMatch(gap -> gap != null && (gap.contains("서버 필터") || gap.contains("TOO_SHORT")));
+        assertThat(output.getOut())
+                .contains("[FOLLOW] skip reason=TOO_SHORT qid=q1")
+                .contains("[FOLLOW] skip reason=EVASIVE qid=q2");
+        verifyLlmCalls("answer", 0);
     }
 
     @Test
