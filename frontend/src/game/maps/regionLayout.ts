@@ -1,7 +1,7 @@
 import type { CompanyDomain, CompanyTier } from '../../api/types';
 import { MAP_TILES_H, MAP_TILES_W } from '../config/world';
 import { buildingDensity } from './city/density';
-import { buildBlocks, assignCompaniesToLots, fillRemainingLots, subdivideLots, type Lot, type TallRows } from './city/lots';
+import { buildBlocks, assignCompaniesToLots, fillRemainingLots, subdivideLots, tallCandidates, type Lot } from './city/lots';
 import { clusterNeighborhoods } from './city/neighborhoods';
 import { presetFor } from './city/presets';
 import { choosePlazaBlock, placeProps, plazaRect, plazaSideStrips } from './city/props';
@@ -56,18 +56,24 @@ export function buildRegionLayout(region: RegionInfo, companies: readonly Region
   const plazaBlock = choosePlazaBlock(blocks, W, H);
   const plaza = plazaRect(plazaBlock);
   const sorted = [...companies].sort((a, b) => a.id.localeCompare(b.id));
-  // 길가 8칸 줄은 한 블록 건너 (화면에 줄이 더 많이 보인다). 대기업·중견이 다 못 들어가면 모든 블록에
-  const plan = (tall: TallRows) => {
-    const rows = subdivideLots(blocks, new Set([plazaBlock.id]), tall);
+  // 길가 8칸 줄(대기업·중견 자리)은 필요한 만큼만: 대기업 수부터 시작해 회사가 다 들어갈 때까지 늘린다.
+  // 8칸 줄은 위가 비기 쉬워 적을수록 화면에 건물이 많이 보인다
+  const candidates = tallCandidates(blocks, plazaBlock.id);
+  const plan = (k: number) => {
+    const rows = subdivideLots(blocks, new Set([plazaBlock.id]), new Set(candidates.slice(0, k).map((b) => b.id)));
     return { rows, placed: assignCompaniesToLots(sorted, rows, blocks, plazaBlock.id, seed) };
   };
-  let planned: ReturnType<typeof plan>;
-  try {
-    planned = plan('alternate');
-  } catch {
-    planned = plan('all');
+  let planned: ReturnType<typeof plan> | null = null;
+  const large = sorted.filter((c) => c.tier === 'LARGE').length;
+  for (let k = Math.min(large, candidates.length); k <= candidates.length; k++) {
+    try {
+      planned = plan(k);
+      break;
+    } catch (e) {
+      if (k === candidates.length) throw e;
+    }
   }
-  const { rows, placed } = planned;
+  const { rows, placed } = planned!;
   // 광장 옆 띠: 작은 블록처럼 필지 줄로 나눠 일반 건물로 채운다
   const builtStrips = plazaSideStrips(plazaBlock, plaza);
   const stripRows = subdivideLots(builtStrips.map((inner) => ({ ...plazaBlock, inner })));
@@ -102,6 +108,7 @@ export function buildRegionLayout(region: RegionInfo, companies: readonly Region
     rows: [...rows, ...stripRows],
     roads: network.roads,
     lines: network.lines,
+    terrain: terrain.mask,
     neighborhoods,
     seed,
   });

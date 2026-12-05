@@ -263,7 +263,8 @@ describe('collision (지역 마을 7곳)', () => {
       const vertical = layout.roads.filter((r) => r.heightTiles > r.widthTiles);
       const horizontal = layout.roads.filter((r) => r.widthTiles > r.heightTiles);
       for (const v of vertical) {
-        for (const h of horizontal) {
+        // 실제로 만나는 도로끼리만 (도로망은 구간마다 끊긴다)
+        for (const h of horizontal.filter((r) => boxesOverlap({ x: r.tileX, y: r.tileY, w: r.widthTiles, h: r.heightTiles }, { x: v.tileX, y: v.tileY, w: v.widthTiles, h: v.heightTiles }))) {
           for (let y = h.tileY - 1; y <= h.tileY + h.heightTiles; y++) {
             for (let x = v.tileX; x < v.tileX + v.widthTiles; x++) path.push([x, y, 'crossing']);
           }

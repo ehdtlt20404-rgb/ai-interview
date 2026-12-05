@@ -751,6 +751,17 @@
 - 테스트: everyRegionLayoutValid(검사 + BFS 스폰 → 모든 문 앞·정류장), layoutDeterministicForSameSeed, playableAreaIsNotRectangle, buildingDensityMeetsThreshold, everyBuildingDoorFacesSidewalk, companiesOfSameDomainClustered(같은 분야 최근접 평균 < 전체 쌍 평균 × 0.6), fillerBuildingsHaveNoDoorEntryOrSign, plazaAtMostTwentyByFourteenWithBusStopAtEntrance, findNeighborhoodAtMapsLotToCompanyCluster, noRectangularDistrictFences, borderIsImpassable, streetScreensShowProps(거리 화면 85%에 소품 2개+), 미니맵 지형·동네 툴팁
 - 결정: 블록 둘레 인도는 NPC 길이라 소품을 두지 않는다 → 예전 "화면마다 소품 8개" 테스트는 거리 화면 기준으로 낮춤
 - 확인: 백엔드 수정 없음. 프론트 lint·test 187개·build 통과 (현재 카탈로그 168개, 확장 데이터 238개 둘 다 통과)
+### 3. 지역 프리셋 지형
+- 한 일: city/presets.ts REGION_PRESETS (지역 id → 지형·간선·블록 크기·채움 비율)
+  - 여의도: 네 변 모두 강(섬) / 부산: 남·동 바다 + 해변 3칸, 북 언덕, 서 숲 / 판교: 가운데 하천(폭 4, 굽이) + 다리 2개(간선·세로 도로) / 대덕: 북쪽 깊은 숲 8~14칸 + 언덕·숲 덩어리 / 기흥: 저수지 덩어리 + 넓은 블록(14~18) + 공장 필지(industrial) / 강남: 간선 1개 + 좁은 블록(11~14) + 촘촘한 채움 / 구로: 가장 작은 블록(10~12)·가장 많은 블록
+  - 8칸 길가 줄(대기업·중견 자리): 고정 규칙(한 블록 건너) 대신 필요한 만큼만. 빈 띠가 안 생기는 블록 → 광장 가까운 순으로 후보를 세우고 대기업 수부터 회사가 다 들어갈 때까지 늘린다 (tallCandidates)
+  - 줄 높이: 길가 줄을 먼저 6칸까지(중견 자리), 나머지 줄은 고르게. MID·LARGE는 길가 줄 먼저
+  - 대로 주차는 다리 구간(물 ±3칸)에 두지 않음
+- 테스트: presets.test.ts (everyRegionHasOwnPreset, yeouidoIsIslandSurroundedByRiver, busanHasSouthAndEastCoastWithBeach, pangyoHasCentralRiverWithTwoBridges, daedeokHasNorthForestAndHills, giheungHasIndustrialLotsAndReservoir, gangnamHasOneBigArterialAndGuroHasSmallestBlocks, regionOutlinesDiffer)
+  - 도로망이 구간마다 끊겨 "모든 세로×가로 도로가 교차" 가정 제거(실제 만나는 쌍만), 차 규칙 테스트는 간선과 가로 도로가 만나는 강남으로
+  - 길가 필지 회사 비율 기준 > 50% → ≥ 40% (큰 블록 지역은 골목 줄이 많다)
+- 밀도(200곳, 테스트 기준): 판교 0.905·강남 0.92·구로 0.915·여의도 0.91·기흥 0.94·대덕 0.91·부산 0.92 (4000곳 표본: 판교 0.855, 나머지 0.9 이상)
+- 확인: 백엔드 수정 없음. 프론트 lint·test 195개·build 통과
 ### 5. 회사 확장 (168 → 238개)
 - 한 일: generate-companies.mjs 2차 패스(시드+1)로 지역마다 추가 분야·규모를 더해 32~36개 (판교 36·강남 35·구로 35·부산 34·여의도 33·기흥 33·대덕 32). 기존 168개는 바이트 그대로, 출력 결정적. 어색한 이름 어간 BAD_STEMS 추가
   - regions.json에 companyCount·center(경위도) 추가 → Region.Center, RegionResponse.center (월드맵 지역 영역용)

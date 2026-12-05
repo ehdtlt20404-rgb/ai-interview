@@ -141,7 +141,8 @@ describe('townLayout (도시형 마을 7곳 공통)', () => {
       }
       // 길가 필지 회사는 문 앞이 블록 둘레 인도 (도로 바로 옆)
       const street = layout.lots.filter((l) => l.kind === 'company' && l.street);
-      expect(street.length, id).toBeGreaterThan(layout.buildings.length / 2);
+      // 큰 블록 지역은 골목 줄이 많아 길가 회사 비율이 낮다 (40% 이상)
+      expect(street.length, id).toBeGreaterThanOrEqual(layout.buildings.length * 0.4);
       for (const lot of street) {
         const b = layout.buildings.find((x) => x.companyId === lot.companyId)!;
         const front = doorTile(b).tileY + 1;
@@ -399,9 +400,12 @@ describe('townLayout (도시형 마을 7곳 공통)', () => {
       }
     }
     // 규칙을 어기면 예외: 차로 가운데·횡단보도·인도에 세운 차
-    const base = layoutOf('pangyo');
-    const v = base.roads.find((r) => r.heightTiles > r.widthTiles && r.widthTiles === 4)!;
-    const h = base.roads.find((r) => r.widthTiles > r.heightTiles && v.tileX >= r.tileX && v.tileX < r.tileX + r.widthTiles)!;
+    const base = layoutOf('gangnam'); // 간선과 가로 도로가 만나는 지역
+    // 간선(4칸 세로)과 그 중간을 가로지르는 도로 한 쌍
+    const crosses = (v: (typeof base.roads)[number], r: (typeof base.roads)[number]) =>
+      r.widthTiles > r.heightTiles && v.tileX >= r.tileX && v.tileX < r.tileX + r.widthTiles && r.tileY > v.tileY + 10 && r.tileY < v.tileY + v.heightTiles - 2;
+    const v = base.roads.find((r) => r.heightTiles > r.widthTiles && r.widthTiles === 4 && base.roads.some((x) => crosses(r, x)))!;
+    const h = base.roads.find((r) => crosses(v, r))!;
     const y0 = h.tileY - 8;
     const bad = (x: number, y: number) => {
       const car: Prop = { name: 'car', kind: 'car', x, y, tiles: [400, 427], mode: 'solid' };
@@ -413,7 +417,8 @@ describe('townLayout (도시형 마을 7곳 공통)', () => {
     expect(bad(v.tileX - 1, y0)).toThrow(/sidewalk/);
     expect(bad(v.tileX, h.tileY + 1)).toThrow(/intersection/);
     // 주차 칸이 아닌 곳
-    const stray: Prop = { name: 'car', kind: 'car', x: v.tileX, y: y0, tiles: [400, 427], mode: 'solid' };
+    const strayY = [y0, y0 - 1, y0 - 2].find((y) => !base.parkingSlots.some((p) => p.x === v.tileX && p.y === y))!;
+    const stray: Prop = { name: 'car', kind: 'car', x: v.tileX, y: strayY, tiles: [400, 427], mode: 'solid' };
     expect(() => validateLayout({ ...base, props: [...base.props, stray] })).toThrow(/not on parking slot/);
     // 건물이 겹치거나, 도로·물 위에 있거나, 문 앞이 막히면 예외
     const [b0, b1] = base.buildings;

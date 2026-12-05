@@ -16,6 +16,7 @@ import { BUSH, FLOWERS, LAMP, PROP, SIGNPOST, TREE } from '../urbanTiles';
 import type { Block, Lot, LotRow } from './lots';
 import { mulberry32, type Rand } from './random';
 import type { RoadLine } from './roads';
+import type { TerrainMask } from './terrain';
 
 /** 광장 최대 크기 (타일) */
 export const PLAZA_MAX = { w: 20, h: 14 } as const;
@@ -71,6 +72,7 @@ export interface PropInput {
   rows: readonly LotRow[];
   roads: readonly TileRect[];
   lines: readonly RoadLine[];
+  terrain: TerrainMask;
   neighborhoods: readonly Neighborhood[];
   seed: number;
 }
@@ -227,8 +229,13 @@ function alleyProps(rows: readonly LotRow[], taken: Set<string>, out: PropOutput
 }
 
 /** 대로(세로)의 바깥 차선 주차 칸 (교차로·횡단보도 앞뒤 3칸은 비운다) */
-function curbSlots(roads: readonly TileRect[], lines: readonly RoadLine[]): ParkingSlot[] {
-  const arterialX = new Set(lines.filter((l) => l.axis === 'vertical' && l.arterial && !l.bridge).map((l) => l.pos));
+function curbSlots(roads: readonly TileRect[], lines: readonly RoadLine[], terrain: TerrainMask): ParkingSlot[] {
+  // 다리 구간(물 위와 그 앞뒤 3칸)에는 세우지 않는다
+  const arterialX = new Set(lines.filter((l) => l.axis === 'vertical' && l.arterial).map((l) => l.pos));
+  const nearWater = (x: number, y: number) => {
+    for (let dy = -3; dy <= 3; dy++) if (terrain[y + dy]?.[x] === '~') return true;
+    return false;
+  };
   const horizontal = roads.filter((r) => r.widthTiles > r.heightTiles);
   const near = (x: number, y: number) =>
     horizontal.some((h) => x >= h.tileX - 1 && x <= h.tileX + h.widthTiles && y >= h.tileY - 3 && y <= h.tileY + h.heightTiles + 2);
@@ -236,7 +243,7 @@ function curbSlots(roads: readonly TileRect[], lines: readonly RoadLine[]): Park
   for (const r of roads.filter((v) => v.heightTiles > v.widthTiles && arterialX.has(v.tileX))) {
     for (const x of [r.tileX, r.tileX + r.widthTiles - 1]) {
       for (let y = r.tileY + 3; y <= r.tileY + r.heightTiles - 3; y += 3) {
-        if (near(x, y) || near(x, y - 1)) continue;
+        if (near(x, y) || near(x, y - 1) || nearWater(x, y)) continue;
         slots.push({ x, y, kind: 'curb' });
       }
     }
@@ -291,7 +298,7 @@ export function placeProps(input: PropInput): PropOutput {
   }
   gapProps(input.lots, taken, rand, out);
   alleyProps(input.rows, taken, out);
-  const curb = curbSlots(input.roads, input.lines);
+  const curb = curbSlots(input.roads, input.lines, input.terrain);
   out.parkingSlots.push(...curb);
   out.props.push(...carsOn(curb));
   out.npcRoutes = npcRoutes(input.blocks);

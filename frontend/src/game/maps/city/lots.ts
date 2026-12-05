@@ -51,6 +51,8 @@ export interface LotCompany {
 const ROW_GAP = 1;
 /** 회사 사이 가게 폭 */
 const SHOP_W = 3;
+/** 길가 회사 뒤에 가게를 끼울 확률 (길가 자리는 회사가 먼저 써야 해서 낮게) */
+const SHOP_CHANCE = 0.6;
 const ALLEY = 2;
 const MIN_BLOCK = { w: 8, h: 7 } as const;
 
@@ -136,6 +138,21 @@ export function buildBlocks(network: RoadNetwork, mask: TerrainMask): Block[] {
   }));
 }
 
+/**
+ * 8칸 길가 줄 후보 순서: 빈 띠가 안 생기는 블록 먼저, 그다음 광장에서 가까운(뱀 순서) 블록
+ */
+export function tallCandidates(blocks: readonly Block[], startBlock: number): Block[] {
+  const start = blocks.find((b) => b.id === startBlock)?.chain ?? 0;
+  const n = Math.max(1, blocks.length);
+  const waste = (b: Block) => {
+    const h = b.inner.heightTiles;
+    return h <= TALL_ROW + 1 || h - TALL_ROW - ALLEY >= ROW_MIN ? 0 : 1;
+  };
+  return blocks
+    .filter((b) => b.id !== startBlock && b.inner.heightTiles >= TALL_ROW)
+    .sort((a, b) => waste(a) - waste(b) || ((a.chain - start + n) % n) - ((b.chain - start + n) % n));
+}
+
 /** 줄 높이 한도: 큰 회사(LARGE 8칸)가 들어갈 길가 줄 / 보통 줄 */
 const TALL_ROW = 8;
 const ROW_MAX = 6;
@@ -145,33 +162,31 @@ const ROW_MIN = 4;
  * 블록 안 필지 줄 높이 (아래 = 길가 줄부터, 줄 사이 골목 2칸). 줄을 낮게 여러 개로 나눠 화면에 건물이 많이 보이게 한다.
  * tall이면 길가 줄을 8칸으로 (대기업·중견 자리)
  */
-export function rowHeights(innerH: number, tall = false): number[] {
-  // 8칸 줄 위에 남는 땅이 줄 하나도 못 되면 빈 띠가 생기니 그때는 낮은 줄로 나눈다
-  if (tall && innerH >= TALL_ROW && (innerH <= TALL_ROW + 1 || innerH - TALL_ROW - ALLEY >= ROW_MIN)) {
+export function rowHeights(innerH: number, tall = false, force = false): number[] {
+  // 8칸 줄 위에 남는 땅이 줄 하나도 못 되면 빈 띠가 생기니 그때는 낮은 줄로 나눈다 (force면 그래도 8칸)
+  if (tall && innerH >= TALL_ROW && (force || innerH <= TALL_ROW + 1 || innerH - TALL_ROW - ALLEY >= ROW_MIN)) {
     const rest = innerH - TALL_ROW - ALLEY;
     return rest >= ROW_MIN ? [TALL_ROW, ...rowHeights(rest)] : [TALL_ROW];
   }
   const k = Math.max(1, Math.floor((innerH + ALLEY) / (ROW_MIN + ALLEY)));
   const usable = innerH - ALLEY * (k - 1);
   if (k === 1) return [Math.min(usable, TALL_ROW)];
-  const base = Math.floor(usable / k);
-  // 남는 칸은 아래 줄부터 1칸씩 (한 줄 최대 ROW_MAX, 그 이상은 위 여백)
-  return Array.from({ length: k }, (_, i) => Math.min(ROW_MAX, base + (i < usable - base * k ? 1 : 0)));
+  // 길가 줄(맨 아래)을 먼저 6칸까지 높이고(중견 자리) 나머지 줄은 고르게 (4칸 이상, 6칸까지, 그 이상은 위 여백)
+  const bottom = Math.min(ROW_MAX, usable - ROW_MIN * (k - 1));
+  const rest = usable - bottom;
+  const base = Math.floor(rest / (k - 1));
+  return [bottom, ...Array.from({ length: k - 1 }, (_, i) => Math.min(ROW_MAX, base + (i < rest - base * (k - 1) ? 1 : 0)))];
 }
 
 /**
- * 블록 둘레 안쪽을 필지 줄로 나눈다: 맨 아래 줄은 길가(문 앞 = 둘레 인도), 위 줄은 골목을 향한다.
- * 건물 문은 모두 아래쪽이라 문 앞은 항상 인도다
+ * 블록 안쪽을 필지 줄로 나눈다. tall에 든 블록은 길가 줄을 8칸으로 (대기업·중견 자리, 남는 띠가 생겨도)
  */
-/** 길가 8칸 줄을 어느 블록에 둘지: alternate = 한 블록 건너 (기본, 화면에 줄이 더 많이 보인다) / all = 모든 블록 */
-export type TallRows = 'alternate' | 'all' | 'none';
-
-export function subdivideLots(blocks: readonly Block[], skip: ReadonlySet<number> = new Set(), tall: TallRows = 'alternate'): LotRow[] {
+export function subdivideLots(blocks: readonly Block[], skip: ReadonlySet<number> = new Set(), tall: ReadonlySet<number> = new Set()): LotRow[] {
   const rows: LotRow[] = [];
   for (const b of blocks) {
     if (skip.has(b.id)) continue;
     let doorY = b.inner.tileY + b.inner.heightTiles - 1;
-    rowHeights(b.inner.heightTiles, tall === 'all' || (tall === 'alternate' && b.chain % 2 === 0)).forEach((height, i) => {
+    rowHeights(b.inner.heightTiles, tall.has(b.id), true).forEach((height, i) => {
       rows.push({ block: b.id, x0: b.inner.tileX, x1: b.inner.tileX + b.inner.widthTiles - 1, doorY, height, street: i === 0 });
       doorY -= height + ALLEY;
     });
@@ -244,7 +259,7 @@ export function assignCompaniesToLots(
     cursor.set(row, x + w + ROW_GAP);
     // 길가 회사 사이사이 작은 가게 (상가 거리처럼, 화면에 건물이 많이 보이게)
     const sx = x + w + ROW_GAP;
-    if (row.street && sx + SHOP_W - 1 <= row.x1 && rand() < 0.6) {
+    if (row.street && sx + SHOP_W - 1 <= row.x1 && rand() < SHOP_CHANCE) {
       const sh = Math.max(3, Math.min(row.height, 5));
       lots.push({
         kind: 'filler',
@@ -260,8 +275,10 @@ export function assignCompaniesToLots(
 
   // 1) 키 큰 회사
   const anchors = new Map<CompanyDomain, Array<[number, number]>>();
+  // 길가 줄 먼저 (광장에서 가까운 순), 그다음 골목 줄
+  const streetFirst = [...chainRows.filter((r) => r.street), ...chainRows.filter((r) => !r.street)];
   for (const c of companies.filter((x) => BUILDING_SIZE[x.tier].h >= BIG_H).sort(byDomain)) {
-    const row = chainRows.find((r) => fits(r, c));
+    const row = streetFirst.find((r) => fits(r, c));
     if (!row) throw new Error(`no lot for ${c.id} (${c.tier})`);
     const x = cursor.get(row)!;
     place(row, c);
