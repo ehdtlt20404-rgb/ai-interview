@@ -76,6 +76,9 @@ class AdminAuthApiTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().doesNotExist("Location"))
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+        for (String path : java.util.List.of("/api/admin/interviews", "/api/admin/stats/llm", "/api/admin/stats/interviews")) {
+            mockMvc.perform(get(path)).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+        }
         // ADMIN이 아닌 로그인은 403
         mockMvc.perform(get("/api/admin/me").with(user("player").roles("USER")))
                 .andExpect(status().isForbidden())

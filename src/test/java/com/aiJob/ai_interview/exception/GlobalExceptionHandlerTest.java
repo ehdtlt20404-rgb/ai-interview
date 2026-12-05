@@ -10,6 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.Import;
+
+import com.aiJob.ai_interview.security.JsonErrorWriter;
+import com.aiJob.ai_interview.security.SecurityConfig;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +34,8 @@ import com.aiJob.ai_interview.dto.SubmitAnswerRequest;
 import com.aiJob.ai_interview.service.InterviewService;
 
 @WebMvcTest(InterviewController.class)
+// 실제 보안 설정(공개 API는 CSRF·로그인 없음)으로 슬라이스 테스트
+@Import({SecurityConfig.class, JsonErrorWriter.class})
 @ActiveProfiles("test")
 @ExtendWith(OutputCaptureExtension.class)
 class GlobalExceptionHandlerTest {

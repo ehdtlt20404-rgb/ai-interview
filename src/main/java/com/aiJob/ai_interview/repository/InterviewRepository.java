@@ -45,6 +45,7 @@ public interface InterviewRepository extends JpaRepository<Interview, String> {
             where (:tier is null or i.companyTier = :tier)
               and (:pass is null or i.pass = :pass)
               and (:filterCompany = false or i.companyId in :companyIds)
+              and i.createdAt >= :fromTime and i.createdAt < :toTime
             order by i.createdAt desc, i.id desc
             """,
             countQuery = """
@@ -52,10 +53,29 @@ public interface InterviewRepository extends JpaRepository<Interview, String> {
             where (:tier is null or i.companyTier = :tier)
               and (:pass is null or i.pass = :pass)
               and (:filterCompany = false or i.companyId in :companyIds)
+              and i.createdAt >= :fromTime and i.createdAt < :toTime
             """)
     Page<InterviewSummary> findSummaries(@Param("tier") CompanyTier tier, @Param("pass") Boolean pass,
                                          @Param("filterCompany") boolean filterCompany,
-                                         @Param("companyIds") List<String> companyIds, Pageable pageable);
+                                         @Param("companyIds") List<String> companyIds,
+                                         @Param("fromTime") LocalDateTime fromTime,
+                                         @Param("toTime") LocalDateTime toTime, Pageable pageable);
+
+    /**
+     * 회사별 [companyId, 면접 수, FINISHED 수, FINISHED total 합, FINISHED 중 total 있는 수, FINISHED 합격 수].
+     * 지역·분야는 DB 컬럼이 아니라 카탈로그로 묶는다 (빠른 모드 면접 = companyId 없음은 제외)
+     */
+    @Query("""
+            select i.companyId, count(i),
+                   sum(case when i.status = :finished then 1 else 0 end),
+                   sum(case when i.status = :finished and i.total is not null then i.total else 0 end),
+                   sum(case when i.status = :finished and i.total is not null then 1 else 0 end),
+                   sum(case when i.status = :finished and i.pass = true then 1 else 0 end)
+            from Interview i
+            where i.createdAt >= :from and i.companyId is not null
+            group by i.companyId
+            """)
+    List<Object[]> statsByCompany(@Param("from") LocalDateTime from, @Param("finished") InterviewStatus finished);
 
     /** tier별 [tier, 면접 수, FINISHED 수, FINISHED 평균 total, FINISHED 합격 수] */
     @Query("""

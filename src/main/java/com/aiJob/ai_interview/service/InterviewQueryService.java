@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.aiJob.ai_interview.catalog.CompanyCatalog;
+import com.aiJob.ai_interview.catalog.Region;
 import com.aiJob.ai_interview.config.InterviewProperties;
 import com.aiJob.ai_interview.domain.AnswerLevel;
 import com.aiJob.ai_interview.domain.Interview;
@@ -55,21 +56,22 @@ public class InterviewQueryService {
 
     // ===== 목록 =====
 
-    public PageResponse<InterviewSummary> list(int page, int size, CompanyTier tier, Boolean pass) {
-        return list(page, size, tier, pass, null);
-    }
+    /** 생성일 필터가 없을 때 쓰는 끝값 (null 파라미터 비교를 피하려고) */
+    static final LocalDateTime MIN_TIME = LocalDateTime.of(1970, 1, 1, 0, 0);
+    static final LocalDateTime MAX_TIME = LocalDateTime.of(9999, 1, 1, 0, 0);
 
-    public PageResponse<InterviewSummary> list(int page, int size, CompanyTier tier, Boolean pass,
-                                               CompanyDomain domain) {
-        return list(page, size, tier, pass, domain, null);
+    public PageResponse<InterviewSummary> list(int page, int size, CompanyTier tier, Boolean pass) {
+        return list(page, size, new InterviewListFilter(tier, pass, null, null, null, null, null));
     }
 
     /**
-     * domain·region: 카탈로그 회사로 본 면접 중 그 분야·지역만 (빠른 모드 면접은 제외).
-     * 없는 지역이면 InvalidQueryException
+     * domain·region·companyId: 카탈로그 회사로 본 면접 중 그것만 (빠른 모드 면접은 제외).
+     * 없는 지역·회사이거나 from이 to보다 늦으면 InvalidQueryException
      */
-    public PageResponse<InterviewSummary> list(int page, int size, CompanyTier tier, Boolean pass,
-                                               CompanyDomain domain, String region) {
+    public PageResponse<InterviewSummary> list(int page, int size, InterviewListFilter filter) {
+        CompanyDomain domain = filter.domain();
+        String region = filter.region();
+        String companyId = filter.companyId() == null || filter.companyId().isBlank() ? null : filter.companyId();
         if (page < 0) {
             throw new InvalidQueryException("page는 0 이상이어야 합니다");
         }
@@ -79,15 +81,33 @@ public class InterviewQueryService {
         if (region != null && companyCatalog.findRegion(region).isEmpty()) {
             throw new InvalidQueryException("없는 지역입니다: " + region);
         }
-        boolean filterCompany = domain != null || region != null;
-        List<String> companyIds = filterCompany ? companyCatalog.idsOf(region, domain) : NO_COMPANY_FILTER;
+        if (companyId != null && companyCatalog.findById(companyId).isEmpty()) {
+            throw new InvalidQueryException("없는 회사입니다: " + companyId);
+        }
+        if (filter.from() != null && filter.to() != null && filter.from().isAfter(filter.to())) {
+            throw new InvalidQueryException("from은 to보다 늦을 수 없습니다");
+        }
+        boolean filterCompany = domain != null || region != null || companyId != null;
+        List<String> companyIds = filterCompany ? companyIds(region, domain, companyId) : NO_COMPANY_FILTER;
         if (companyIds.isEmpty()) {
             companyIds = NO_COMPANY_FILTER; // IN () 방지: 맞는 회사가 없으면 빈 id로 아무것도 안 걸리게
         }
+        LocalDateTime fromTime = filter.from() == null ? MIN_TIME : filter.from().atStartOfDay();
+        LocalDateTime toTime = filter.to() == null ? MAX_TIME : filter.to().plusDays(1).atStartOfDay();
         return PageResponse.of(interviewRepository
-                .findSummaries(tier, pass, filterCompany, companyIds, PageRequest.of(page, size))
+                .findSummaries(filter.tier(), filter.pass(), filterCompany, companyIds, fromTime, toTime,
+                        PageRequest.of(page, size))
                 .map(s -> s.withCompany(companyCatalog.domainOf(s.companyId()),
                         companyCatalog.regionOf(s.companyId()))));
+    }
+
+    /** 지역·분야로 고른 회사 중 companyId (주면 그 회사만) */
+    private List<String> companyIds(String region, CompanyDomain domain, String companyId) {
+        List<String> ids = region != null || domain != null ? companyCatalog.idsOf(region, domain) : null;
+        if (companyId == null) {
+            return ids;
+        }
+        return ids == null || ids.contains(companyId) ? List.of(companyId) : List.of();
     }
 
     // ===== 상세 =====
@@ -160,7 +180,38 @@ public class InterviewQueryService {
             return new InterviewStats.TierStat(tier, interviews, finished, avgTotal, passRate, avgFollowUps,
                     classified, distribution);
         }).toList();
-        return new InterviewStats(days, from, tiers);
+        return new InterviewStats(days, from, tiers, groupStats(fromTime, true), groupStats(fromTime, false));
+    }
+
+    /** 회사별 집계를 카탈로그로 지역(byRegion) 또는 분야별로 묶는다. 묶음은 전체(0 포함)를 정해진 순서로 */
+    private List<InterviewStats.GroupStat> groupStats(LocalDateTime fromTime, boolean byRegion) {
+        Map<String, long[]> sums = new LinkedHashMap<>();
+        if (byRegion) {
+            companyCatalog.regions().forEach(r -> sums.put(r.id(), new long[5]));
+        } else {
+            java.util.Arrays.stream(CompanyDomain.values()).forEach(d -> sums.put(d.name(), new long[5]));
+        }
+        for (Object[] r : interviewRepository.statsByCompany(fromTime, InterviewStatus.FINISHED)) {
+            String companyId = (String) r[0];
+            CompanyDomain domain = companyCatalog.domainOf(companyId);
+            String key = byRegion ? companyCatalog.regionOf(companyId) : domain == null ? null : domain.name();
+            long[] acc = key == null ? null : sums.get(key);
+            if (acc == null) {
+                continue; // 카탈로그에 없는 회사
+            }
+            for (int k = 0; k < 5; k++) {
+                acc[k] += num(r[k + 1]);
+            }
+        }
+        return sums.entrySet().stream().map(e -> {
+            long[] a = e.getValue(); // 면접, 완료, 점수 합, 점수 있는 완료, 합격
+            String label = byRegion
+                    ? companyCatalog.findRegion(e.getKey()).map(Region::name).orElse(e.getKey())
+                    : CompanyDomain.valueOf(e.getKey()).label();
+            Double avgTotal = a[3] == 0 ? null : round((double) a[2] / a[3], 1);
+            Double passRate = a[1] == 0 ? null : round((double) a[4] / a[1], 3);
+            return new InterviewStats.GroupStat(e.getKey(), label, a[0], a[1], avgTotal, passRate);
+        }).toList();
     }
 
     /** 오늘 포함 days일의 시작일. 범위 밖이면 400 */

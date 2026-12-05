@@ -21,6 +21,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.test.context.support.WithAnonymousUser;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -30,6 +32,7 @@ import com.aiJob.ai_interview.domain.AnswerLevel;
 import com.aiJob.ai_interview.domain.Interview;
 import com.aiJob.ai_interview.domain.QuestionEvaluation;
 import com.aiJob.ai_interview.dto.Career;
+import com.aiJob.ai_interview.dto.CompanyDomain;
 import com.aiJob.ai_interview.dto.CompanyTier;
 import com.aiJob.ai_interview.dto.InterviewContext;
 import com.aiJob.ai_interview.dto.InterviewType;
@@ -39,10 +42,14 @@ import com.aiJob.ai_interview.repository.InterviewRepository;
 
 import jakarta.persistence.EntityManagerFactory;
 
-/** 조회·통계 API (2-3). 데이터는 도메인 메서드로 만들고 created_at만 JDBC로 맞춘다. LLM 호출 없음. */
+/**
+ * 조회·통계 API (2-3, 6-A에서 목록·통계는 /api/admin/** 로 이동). 데이터는 도메인 메서드로 만들고 created_at만 JDBC로 맞춘다.
+ * 관리자 API라 클래스 전체를 ADMIN 사용자로 호출한다 (상세 GET /api/interviews/{id}는 공개 그대로). LLM 호출 없음.
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@WithMockUser(username = "admin", roles = "ADMIN")
 class InterviewQueryApiTest {
 
     private static final String RESUME = "이력서본문-노출금지";
@@ -137,7 +144,7 @@ class InterviewQueryApiTest {
         String middle = saveInProgress(CompanyTier.MID, hoursAgo(2));
         String newest = saveInProgress(CompanyTier.LARGE, hoursAgo(1));
 
-        getJson("/api/interviews?page=0&size=2")
+        getJson("/api/admin/interviews?page=0&size=2")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(2))
                 .andExpect(jsonPath("$.content[0].id").value(newest))
@@ -146,11 +153,11 @@ class InterviewQueryApiTest {
                 .andExpect(jsonPath("$.totalPages").value(2))
                 .andExpect(jsonPath("$.page").value(0))
                 .andExpect(jsonPath("$.size").value(2));
-        getJson("/api/interviews?page=1&size=2")
+        getJson("/api/admin/interviews?page=1&size=2")
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].id").value(oldest));
-        getJson("/api/interviews")
-                .andExpect(jsonPath("$.size").value(10))
+        getJson("/api/admin/interviews")
+                .andExpect(jsonPath("$.size").value(20))
                 .andExpect(jsonPath("$.content[0].companyTier").value("LARGE"))
                 .andExpect(jsonPath("$.content[0].status").value("IN_PROGRESS"))
                 .andExpect(jsonPath("$.content[0].total").isEmpty());
@@ -163,7 +170,7 @@ class InterviewQueryApiTest {
         saveFinished(CompanyTier.LARGE, hoursAgo(2), 75, true);
         saveInProgress(CompanyTier.SME, hoursAgo(1));
 
-        getJson("/api/interviews?tier=SME&pass=true")
+        getJson("/api/admin/interviews?tier=SME&pass=true")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].id").value(smePass))
@@ -172,30 +179,30 @@ class InterviewQueryApiTest {
                 .andExpect(jsonPath("$.content[0].companyName").value("테스트회사"))
                 .andExpect(jsonPath("$.content[0].career").value("Y1_3"))
                 .andExpect(jsonPath("$.content[0].role").value("백엔드 개발자"));
-        getJson("/api/interviews?tier=SME").andExpect(jsonPath("$.totalElements").value(3));
-        getJson("/api/interviews?pass=true").andExpect(jsonPath("$.totalElements").value(2));
-        getJson("/api/interviews?pass=false").andExpect(jsonPath("$.totalElements").value(1));
+        getJson("/api/admin/interviews?tier=SME").andExpect(jsonPath("$.totalElements").value(3));
+        getJson("/api/admin/interviews?pass=true").andExpect(jsonPath("$.totalElements").value(2));
+        getJson("/api/admin/interviews?pass=false").andExpect(jsonPath("$.totalElements").value(1));
     }
 
     @Test
     void list_sizeOver50_returns400() throws Exception {
-        getJson("/api/interviews?size=51")
+        getJson("/api/admin/interviews?size=51")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
-        getJson("/api/interviews?size=50").andExpect(status().isOk());
-        getJson("/api/interviews?size=0").andExpect(status().isBadRequest());
-        getJson("/api/interviews?page=-1").andExpect(status().isBadRequest());
-        getJson("/api/interviews?tier=HUGE")
+        getJson("/api/admin/interviews?size=50").andExpect(status().isOk());
+        getJson("/api/admin/interviews?size=0").andExpect(status().isBadRequest());
+        getJson("/api/admin/interviews?page=-1").andExpect(status().isBadRequest());
+        getJson("/api/admin/interviews?tier=HUGE")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
-        getJson("/api/interviews?size=abc").andExpect(status().isBadRequest());
+        getJson("/api/admin/interviews?size=abc").andExpect(status().isBadRequest());
     }
 
     @Test
     void list_excludesResumeAndAnswers() throws Exception {
         saveFinished(CompanyTier.SME, hoursAgo(1), 80, true, AnswerLevel.L2);
 
-        String body = getJson("/api/interviews").andExpect(status().isOk())
+        String body = getJson("/api/admin/interviews").andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
         assertThat(body).doesNotContain(RESUME).doesNotContain("답변본문")
@@ -304,7 +311,7 @@ class InterviewQueryApiTest {
         saveLlmLog(yesterday, "start", 1100, 2000, 9000, true, false);
         saveLlmLog(today.minusDays(7), "start", 1, 1, 1, true, false); // days=7 범위 밖
 
-        getJson("/api/stats/llm?days=7")
+        getJson("/api/admin/stats/llm?days=7")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.days").value(7))
                 .andExpect(jsonPath("$.from").value(LocalDate.now().minusDays(6).toString()))
@@ -324,11 +331,11 @@ class InterviewQueryApiTest {
                 .andExpect(jsonPath("$.rows[2].op").value("start"))
                 .andExpect(jsonPath("$.rows[2].calls").value(1));
 
-        getJson("/api/stats/llm?days=8").andExpect(jsonPath("$.rows.length()").value(4));
-        getJson("/api/stats/llm?days=0")
+        getJson("/api/admin/stats/llm?days=8").andExpect(jsonPath("$.rows.length()").value(4));
+        getJson("/api/admin/stats/llm?days=0")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
-        getJson("/api/stats/llm?days=91").andExpect(status().isBadRequest());
+        getJson("/api/admin/stats/llm?days=91").andExpect(status().isBadRequest());
     }
 
     @Test
@@ -357,7 +364,7 @@ class InterviewQueryApiTest {
         // 기간 밖 (days=30)
         saveFinished(CompanyTier.SME, LocalDateTime.now().minusDays(40), 100, true, AnswerLevel.L4);
 
-        getJson("/api/stats/interviews?days=30")
+        getJson("/api/admin/stats/interviews?days=30")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.days").value(30))
                 .andExpect(jsonPath("$.tiers.length()").value(CompanyTier.values().length))
@@ -383,8 +390,8 @@ class InterviewQueryApiTest {
                         org.hamcrest.Matchers.nullValue())))
                 .andExpect(jsonPath("$.tiers[?(@.tier=='MID')].avgFollowUps").value(0.0));
 
-        getJson("/api/stats/interviews?days=366").andExpect(status().isBadRequest());
-        getJson("/api/stats/interviews?days=0").andExpect(status().isBadRequest());
+        getJson("/api/admin/stats/interviews?days=366").andExpect(status().isBadRequest());
+        getJson("/api/admin/stats/interviews?days=0").andExpect(status().isBadRequest());
     }
 
     // ===== 분야 필터 (5-1d) =====
@@ -407,18 +414,18 @@ class InterviewQueryApiTest {
         saveWithCompany("data-ai-sme", hoursAgo(1));
         saveWithCompany(null, hoursAgo(4)); // 빠른 모드
 
-        getJson("/api/interviews?domain=EMBEDDED")
+        getJson("/api/admin/interviews?domain=EMBEDDED")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(2))
                 .andExpect(jsonPath("$.content[0].id").value(core))
                 .andExpect(jsonPath("$.content[1].id").value(chip))
                 .andExpect(jsonPath("$.content[0].companyId").value("embedded-large"))
                 .andExpect(jsonPath("$.content[0].domain").value("EMBEDDED"));
-        getJson("/api/interviews?domain=GAME").andExpect(jsonPath("$.totalElements").value(0));
-        getJson("/api/interviews?domain=EMBEDDED&tier=LARGE").andExpect(jsonPath("$.totalElements").value(0));
-        getJson("/api/interviews").andExpect(jsonPath("$.totalElements").value(4))
+        getJson("/api/admin/interviews?domain=GAME").andExpect(jsonPath("$.totalElements").value(0));
+        getJson("/api/admin/interviews?domain=EMBEDDED&tier=LARGE").andExpect(jsonPath("$.totalElements").value(0));
+        getJson("/api/admin/interviews").andExpect(jsonPath("$.totalElements").value(4))
                 .andExpect(jsonPath("$.content[3].domain").isEmpty());
-        getJson("/api/interviews?domain=COBOL").andExpect(status().isBadRequest());
+        getJson("/api/admin/interviews?domain=COBOL").andExpect(status().isBadRequest());
         getJson("/api/interviews/" + chip)
                 .andExpect(jsonPath("$.context.companyId").value("embedded-sme"))
                 .andExpect(jsonPath("$.context.domain").value("EMBEDDED"))
@@ -432,19 +439,130 @@ class InterviewQueryApiTest {
         String fresh = saveWithCompany("giheung-embedded-large-1", hoursAgo(1)); // 기흥 (새 회사)
         saveWithCompany(null, hoursAgo(4)); // 빠른 모드
 
-        getJson("/api/interviews?region=guro")
+        getJson("/api/admin/interviews?region=guro")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].id").value(chip))
                 .andExpect(jsonPath("$.content[0].regionId").value("guro"));
-        getJson("/api/interviews?region=pangyo")
+        getJson("/api/admin/interviews?region=pangyo")
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].id").value(data));
-        getJson("/api/interviews?region=giheung&domain=EMBEDDED")
+        getJson("/api/admin/interviews?region=giheung&domain=EMBEDDED")
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].id").value(fresh));
-        getJson("/api/interviews?region=giheung&domain=GAME").andExpect(jsonPath("$.totalElements").value(0));
-        getJson("/api/interviews?region=busan").andExpect(jsonPath("$.totalElements").value(0));
-        getJson("/api/interviews?region=atlantis").andExpect(status().isBadRequest());
+        getJson("/api/admin/interviews?region=giheung&domain=GAME").andExpect(jsonPath("$.totalElements").value(0));
+        getJson("/api/admin/interviews?region=busan").andExpect(jsonPath("$.totalElements").value(0));
+        getJson("/api/admin/interviews?region=atlantis").andExpect(status().isBadRequest());
+    }
+
+    // ===== 관리자 이력 필터·페이지 (6-A) =====
+
+    @Test
+    void adminInterviewListFiltersAndPaginates() throws Exception {
+        LocalDate today = LocalDate.now();
+        String chipOld = saveWithCompany("embedded-sme", today.minusDays(10).atTime(9, 0)); // 구로
+        String chipNew = saveWithCompany("embedded-sme", today.minusDays(2).atTime(9, 0));
+        String data = saveWithCompany("data-ai-sme", today.minusDays(2).atTime(10, 0)); // 판교
+        String quick = saveWithCompany(null, today.atStartOfDay().plusMinutes(1)); // 빠른 모드, 오늘
+
+        // 회사
+        getJson("/api/admin/interviews?companyId=embedded-sme")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(chipNew))
+                .andExpect(jsonPath("$.content[1].id").value(chipOld));
+        getJson("/api/admin/interviews?companyId=embedded-sme&region=pangyo").andExpect(jsonPath("$.totalElements").value(0));
+        getJson("/api/admin/interviews?companyId=embedded-sme&region=guro&domain=EMBEDDED")
+                .andExpect(jsonPath("$.totalElements").value(2));
+        getJson("/api/admin/interviews?companyId=no-such-company")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+
+        // 날짜 (생성일, 양끝 포함)
+        String twoDaysAgo = today.minusDays(2).toString();
+        getJson("/api/admin/interviews?from=" + twoDaysAgo + "&to=" + twoDaysAgo)
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(data))
+                .andExpect(jsonPath("$.content[1].id").value(chipNew));
+        getJson("/api/admin/interviews?from=" + today).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(quick));
+        getJson("/api/admin/interviews?to=" + today.minusDays(3)).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(chipOld));
+        getJson("/api/admin/interviews?from=" + today.minusDays(3) + "&companyId=embedded-sme")
+                .andExpect(jsonPath("$.totalElements").value(1));
+        getJson("/api/admin/interviews?from=" + today + "&to=" + today.minusDays(1)).andExpect(status().isBadRequest());
+        getJson("/api/admin/interviews?from=2026-13-01").andExpect(status().isBadRequest());
+
+        // 페이지: 기본 20개, 25개면 2페이지
+        for (int n = 0; n < 21; n++) {
+            saveWithCompany("data-ai-sme", today.minusDays(5).atTime(8, 0).plusMinutes(n));
+        }
+        getJson("/api/admin/interviews")
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.content.length()").value(20))
+                .andExpect(jsonPath("$.totalElements").value(25))
+                .andExpect(jsonPath("$.totalPages").value(2));
+        getJson("/api/admin/interviews?page=1")
+                .andExpect(jsonPath("$.content.length()").value(5))
+                .andExpect(jsonPath("$.content[4].id").value(chipOld));
+        getJson("/api/admin/interviews?region=pangyo&page=1&size=10")
+                .andExpect(jsonPath("$.totalElements").value(22))
+                .andExpect(jsonPath("$.content.length()").value(10));
+    }
+
+    @Test
+    void adminStatsGroupByRegionAndDomain() throws Exception {
+        // 구로·임베디드: 완료 80 합격 + 완료 40 불합격, 판교·데이터: 진행 중 1, 빠른 모드 완료 1(지역·분야 집계 제외)
+        saveFinishedWithCompany("embedded-sme", 80, true);
+        saveFinishedWithCompany("embedded-sme", 40, false);
+        saveWithCompany("data-ai-sme", hoursAgo(1));
+        saveFinished(CompanyTier.SME, hoursAgo(2), 90, true);
+
+        getJson("/api/admin/stats/interviews?days=30")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.regions.length()").value(7))
+                .andExpect(jsonPath("$.regions[?(@.key=='guro')].label").value("구로·가산"))
+                .andExpect(jsonPath("$.regions[?(@.key=='guro')].interviews").value(2))
+                .andExpect(jsonPath("$.regions[?(@.key=='guro')].finished").value(2))
+                .andExpect(jsonPath("$.regions[?(@.key=='guro')].avgTotal").value(60.0))
+                .andExpect(jsonPath("$.regions[?(@.key=='guro')].passRate").value(0.5))
+                .andExpect(jsonPath("$.regions[?(@.key=='pangyo')].interviews").value(1))
+                .andExpect(jsonPath("$.regions[?(@.key=='pangyo')].finished").value(0))
+                .andExpect(jsonPath("$.regions[?(@.key=='pangyo')].passRate").value(org.hamcrest.Matchers.contains(
+                        org.hamcrest.Matchers.nullValue())))
+                .andExpect(jsonPath("$.regions[?(@.key=='busan')].interviews").value(0))
+                .andExpect(jsonPath("$.domains.length()").value(CompanyDomain.values().length))
+                .andExpect(jsonPath("$.domains[?(@.key=='EMBEDDED')].label").value("임베디드·시스템"))
+                .andExpect(jsonPath("$.domains[?(@.key=='EMBEDDED')].interviews").value(2))
+                .andExpect(jsonPath("$.domains[?(@.key=='EMBEDDED')].avgTotal").value(60.0))
+                .andExpect(jsonPath("$.domains[?(@.key=='DATA_AI')].interviews").value(1))
+                // tier 집계는 빠른 모드 포함 전체
+                .andExpect(jsonPath("$.tiers[?(@.tier=='SME')].interviews").value(4));
+    }
+
+    @Test
+    @WithAnonymousUser
+    void oldStatsAndListPathsReturn404() throws Exception {
+        for (String path : List.of("/api/interviews", "/api/interviews?page=0&size=10", "/api/stats/llm",
+                "/api/stats/interviews", "/api/stats/llm?days=7")) {
+            getJson(path)
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+        }
+        // 새 경로는 로그인이 필요하다
+        getJson("/api/admin/interviews").andExpect(status().isUnauthorized());
+        getJson("/api/admin/stats/llm").andExpect(status().isUnauthorized());
+        getJson("/api/admin/stats/interviews").andExpect(status().isUnauthorized());
+    }
+
+    private void saveFinishedWithCompany(String companyId, int total, boolean pass) {
+        tx.execute(status -> {
+            Interview i = Interview.create(ctx(CompanyTier.SME).withCompany(companyId, CompanyTier.SME, "회사"));
+            i.addQuestion("q1", "기술", "질문1", "의도1");
+            i.answer("q1", ANSWER);
+            i.startEvaluating(LocalDateTime.now(), Duration.ofMinutes(3));
+            i.finish(total, pass, "요약", List.of(), List.of(), List.of(new QuestionEvaluation("q1", 7, "f", "b")));
+            return interviewRepository.save(i).getId();
+        });
     }
 }

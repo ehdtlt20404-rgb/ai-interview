@@ -798,3 +798,14 @@
   - 로그: `[ADMIN] login ok user= ip=`, `[ADMIN] login fail ip= count=`(실패 시 아이디도 안 남김: 비밀번호를 아이디 칸에 잘못 넣는 경우), `[ADMIN] blocked ip= until=`. 비밀번호·해시는 어떤 로그에도 없음. 단 Spring Security 자체 DEBUG 로그는 실패한 아이디를 찍으므로 운영에서 org.springframework.security를 DEBUG로 올리지 말 것
 - 테스트: adminEndpointsReturn401WithoutLogin, adminLoginSucceedsWithValidCredentials(실제 XSRF 쿠키 → 헤더 흐름 + 세션 id 교체 + 로그아웃), adminLoginFailsWithGenericMessage, blocksAfterFiveFailures, unblocksAfterFiveMinutes(MutableClock), adminPostWithoutCsrfReturns403, publicInterviewApisWorkWithoutCsrfOrLogin, adminDisabledWhenCredentialsMissing, passwordNeverLogged(우리 코드 TRACE, MockMvc 본문 출력 끔)
 - 확인: ./gradlew test 224개 통과. bootRun(8091, 더미 키) 자격 없이 → WARN + 앱 정상, 공개 API에 JSESSIONID 없음. 임시 계정으로 → CSRF 없는 POST 403, 로그인 200 + `JSESSIONID; HttpOnly; SameSite=Lax`, /me 200, 로그아웃 204 후 401, 6번째 실패 429, 로그에 비밀번호·해시 0건
+### 2. API 이동 (공개 → /api/admin/**)
+- 한 일
+  - GET /api/interviews(목록) → GET /api/admin/interviews (AdminInterviewController). 필터 tier·pass·domain·region·companyId·from~to(생성일, 양끝 포함, ISO 날짜), page/size(기본 20, 최대 50). 없는 회사·지역, from > to, 날짜 형식 오류는 400 INVALID_INPUT
+    - 필터는 InterviewListFilter 레코드로 묶음. 날짜 필터가 없으면 1970~9999 끝값을 넣어 JPQL에서 null 비교를 피함
+  - GET /api/stats/llm·/api/stats/interviews → /api/admin/stats/** (AdminStatsController, StatsController 삭제)
+  - 면접 통계에 regions(카탈로그 7곳 순서)·domains(분야 7개) 추가: 회사별로 한 번 집계(statsByCompany: 수·완료·점수 합·점수 있는 완료·합격) → 카탈로그로 지역·분야에 더한다. 빠른 모드(회사 없음)는 지역·분야에서 빠지고 tier 집계에는 들어감
+  - 예전 경로는 404: /api/stats/** 는 매핑이 없어 404. GET /api/interviews는 같은 경로에 POST가 있어 그대로 두면 405가 나므로 GET 핸들러가 404(ResponseStatusException → 기존 ErrorResponse NOT_FOUND)를 직접 돌려준다
+  - 공개 그대로: POST /api/interviews, 답변·종료, GET /api/interviews/{id}(결과 화면, 관리자 상세도 이걸 씀), /api/companies, /api/regions
+- 테스트: adminInterviewListFiltersAndPaginates(회사·날짜·페이지 기본 20), adminStatsGroupByRegionAndDomain, oldStatsAndListPathsReturn404(익명), adminEndpointsReturn401WithoutLogin에 새 경로 추가. InterviewQueryApiTest는 @WithMockUser(ADMIN)로 새 경로 호출
+  - Boot 4에서는 MockMvc 보안 연동(@WithMockUser)이 spring-boot-security-test 모듈이라 테스트 의존성을 spring-boot-starter-security-test(spring-security-test 포함)로. @WebMvcTest 슬라이스는 실제 SecurityConfig를 @Import (없으면 기본 보안이 CSRF로 403)
+- 확인: ./gradlew test 227개 통과. bootRun(8091, 더미 키): 예전 경로 3개 404, 새 경로 3개 401, /api/regions 200
