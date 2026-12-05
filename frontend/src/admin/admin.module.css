@@ -13,6 +13,14 @@
   place-items: center;
 }
 
+/* 전역 h1·h2의 픽셀 폰트·그림자를 쓰지 않는다 */
+.shell :is(h1, h2, h3),
+.layout :is(h1, h2, h3) {
+  font-family: var(--font-body);
+  text-shadow: none;
+  letter-spacing: normal;
+}
+
 .centerNotice {
   color: var(--c-text-muted);
 }
@@ -109,7 +117,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
   gap: 16px;
 }
 
@@ -141,6 +149,7 @@
 
 .table th {
   font-weight: 600;
+  white-space: nowrap;
   color: var(--c-text-muted);
 }
 

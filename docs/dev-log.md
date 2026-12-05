@@ -827,3 +827,17 @@
 - 결과 화면: "이력으로" 제거, [마을로 돌아가기] 유지 ([같은 설정으로 다시 보기]도 기존대로 유지)
 - 테스트: mainNavHasNoHistoryOrStats, adminGuardRedirectsToLoginOn401, adminRequestsSendXsrfHeader, loginShowsGenericErrorAndRateLimitMessage, legacyHistoryRouteRedirectsToAdmin, resultPageHasNoHistoryButton 외 로그인 성공·로그아웃·세션 만료·필터·페이지·상세·대시보드·LLM. 예전 HistoryPage/StatsPage 테스트는 관리자 테스트로 옮김
 - 확인: npm run lint / test(211개) / build 통과. 백엔드 변경 없음
+
+### 4. 정리
+- README: 관리자 계정 환경변수(ADMIN_USERNAME, ADMIN_PASSWORD_HASH)와 `./gradlew -q hashPassword` 사용법, 공개 조회 API / 관리자 API 표 분리, 에러 코드 4개(UNAUTHORIZED·FORBIDDEN·INVALID_CREDENTIALS·TOO_MANY_ATTEMPTS), 프론트 관리자 설명
+- requests.http: 예전 목록·통계 요청을 관리자 세트로 옮김. 4-1(/me) 응답의 Set-Cookie에서 XSRF-TOKEN을 꺼내 xsrf 변수로 두고 로그인·로그아웃 헤더에 사용. 자격 증명은 http-client.private.env.json(로컬, 커밋 금지)
+- 관리자 화면 제목이 전역 h1·h2 픽셀 폰트를 물려받던 것을 본문 글꼴로 (관리자 영역은 픽셀 폰트 없음), 좁은 카드에서 표 머리글 줄바꿈 방지
+- 브라우저 확인(헤드리스 Chrome, Vite 5174 → 8091 백엔드, 임시 관리자 계정은 그 프로세스 환경변수로만 두고 끝난 뒤 삭제):
+  - 상단 메뉴: 마을·지역 선택·내 캐릭터·빠른 모드만
+  - /admin/interviews?tier=SME → /admin/login?next=…, 틀린 비밀번호 → 일반 문구, 맞는 비밀번호 → 원래 주소로
+  - 대시보드·면접 이력·LLM 사용량 표시, /stats → /admin
+  - 로그아웃 → /admin 접근 시 다시 로그인 화면
+  - 연속 실패 6번째 → "잠시 후 다시 시도하세요", 서버 로그 `[ADMIN] blocked ip= until=`
+  - 서버 로그에 비밀번호·해시 문자열 0건
+- 환경변수 없이 bootRun: `[ADMIN] disabled reason=no-credentials` WARN, 기동 정상, 로그인 401 INVALID_CREDENTIALS
+- 확인: ./gradlew test 227개, npm run lint / test(211개) / build 통과

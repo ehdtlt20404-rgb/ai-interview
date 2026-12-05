@@ -113,25 +113,58 @@ Content-Type: application/json
 
 { "role": "백엔드", "companyTier": "SME", "career": "NEW", "type": "MIX", "level": "NORMAL", "count": 3, "skills": [] }
 
-### ===== 세트 3) 조회·통계 (LLM 호출 없음) =====
+### ===== 세트 3) 조회 (공개, LLM 호출 없음) =====
 
-### 3-1. 목록 (최신순, tier·pass 필터 선택, size 최대 50)
-GET {{host}}/api/interviews?page=0&size=10
-
-### 3-2. 목록 필터: 중소기업 합격만
-GET {{host}}/api/interviews?tier=SME&pass=true
-
-### 3-3. 상세 (1-1 실행 후. 질문·답변·answerLevel·평가 포함)
+### 3-1. 상세 (1-1 실행 후. 질문·답변·answerLevel·평가 포함)
 GET {{host}}/api/interviews/{{interviewId}}
 
-### 3-4. LLM 호출 통계 (최근 7일, 일별·op별)
-GET {{host}}/api/stats/llm?days=7
+### 3-2. 예전 목록·통계 경로 → 404 (관리자 API로 이동)
+GET {{host}}/api/interviews?page=0&size=10
 
-### 3-5. 회사 유형별 면접 통계 (최근 30일)
-GET {{host}}/api/stats/interviews?days=30
+### ===== 세트 4) 관리자 (/api/admin/**, 세션 + CSRF) =====
+### 서버에 ADMIN_USERNAME, ADMIN_PASSWORD_HASH 환경변수 필요 (./gradlew -q hashPassword).
+### IntelliJ HTTP Client는 쿠키(JSESSIONID, XSRF-TOKEN)를 자동 저장·전송한다. CSRF 헤더 값은 4-1 응답에서 꺼내 xsrf 변수로 둔다.
+### adminUser·adminPassword는 http-client.private.env.json(로컬 전용, 커밋 금지)에 넣는다
 
-### 3-6. 범위 밖 → 400 INVALID_INPUT
-GET {{host}}/api/interviews?size=51
+### 4-1. 로그인 안 됨 → 401 UNAUTHORIZED (응답의 XSRF-TOKEN 쿠키 값을 xsrf 변수로 저장)
+GET {{host}}/api/admin/me
+
+> {%
+  const cookies = response.headers.valuesOf("Set-Cookie");
+  for (const c of cookies) {
+    const m = /^XSRF-TOKEN=([^;]+)/.exec(c);
+    if (m) client.global.set("xsrf", m[1]);
+  }
+%}
+
+### 4-2. 로그인 (CSRF 헤더 필요, 실패 401 INVALID_CREDENTIALS, IP당 5회 실패 시 5분 429)
+POST {{host}}/api/admin/login
+Content-Type: application/json
+X-XSRF-TOKEN: {{xsrf}}
+
+{ "username": "{{adminUser}}", "password": "{{adminPassword}}" }
+
+### 4-3. CSRF 헤더 없이 → 403 FORBIDDEN
+POST {{host}}/api/admin/logout
+
+### 4-4. 목록 (최신순, size 기본 20·최대 50, 필터 모두 선택)
+GET {{host}}/api/admin/interviews?page=0&size=20
+
+### 4-5. 목록 필터: 구로 웹 백엔드 중소기업 합격, 12월
+GET {{host}}/api/admin/interviews?tier=SME&pass=true&region=guro&domain=WEB_BACKEND&from=2026-12-01&to=2026-12-31
+
+### 4-6. 범위 밖 → 400 INVALID_INPUT
+GET {{host}}/api/admin/interviews?size=51
+
+### 4-7. LLM 호출 통계 (최근 7일, 일별·op별)
+GET {{host}}/api/admin/stats/llm?days=7
+
+### 4-8. 면접 통계: 회사 규모·지역·분야별 (최근 30일)
+GET {{host}}/api/admin/stats/interviews?days=30
+
+### 4-9. 로그아웃 → 204, 이후 4-1은 다시 401
+POST {{host}}/api/admin/logout
+X-XSRF-TOKEN: {{xsrf}}
 
 ### 엉터리 답변 / 프롬프트 인젝션 세트는 PowerShell 스크립트로 실행:
 ###   powershell -ExecutionPolicy Bypass -File docs/scripts/run-interview.ps1 -Auto -AnswersFile docs/samples/answers-garbage.json
