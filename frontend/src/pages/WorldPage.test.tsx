@@ -8,7 +8,7 @@ import { COMPANY_TIERS } from '../api/types';
 import { REGIONS, companiesIn, companyHandlers } from '../test/companies';
 import { layoutOf } from '../test/regionLayouts';
 import { mockGames, townGames } from '../test/phaserMock';
-import { storeProfile } from '../test/profile';
+import { SAMPLE_PROFILE, storeProfile } from '../test/profile';
 import { server } from '../test/server';
 
 vi.mock('phaser', async () => (await import('../test/phaserMock')).phaserModule);
@@ -108,6 +108,24 @@ describe('WorldPage', () => {
     const card = screen.getByTestId('region-card');
     expect(card).toHaveTextContent('지금 지역');
     expect(within(card).getByRole('heading', { name: '강남·역삼' })).toBeInTheDocument();
+  });
+
+  it('worldHighlightsCurrentRegion', async () => {
+    // 상단 메뉴로 오면 ?from= 없이 마지막 지역이 지금 지역
+    storeProfile({ ...SAMPLE_PROFILE, lastRegionId: 'daedeok' });
+    const { user } = renderWorld('/world');
+    await screen.findByTestId('world-map');
+    expect(pin('대덕')).toHaveAttribute('data-current', 'true');
+    expect(screen.getByTestId('region-card')).toHaveTextContent('지금 지역');
+    // [현재 지역으로 돌아가기] → 그 마을
+    await user.click(screen.getByRole('button', { name: '현재 지역으로 돌아가기' }));
+    await waitFor(() => expect(location()).toBe('/town/daedeok'));
+  });
+
+  it('noReturnButtonWithoutCurrentRegion', async () => {
+    renderWorld('/world');
+    await screen.findByTestId('world-map');
+    expect(screen.queryByRole('button', { name: '현재 지역으로 돌아가기' })).not.toBeInTheDocument();
   });
 
   it('redirectsToCharacterWithoutProfile', async () => {

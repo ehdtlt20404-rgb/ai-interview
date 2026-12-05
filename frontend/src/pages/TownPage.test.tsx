@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AppRoutes } from '../App';
+import { App, AppRoutes } from '../App';
 import { EventBus, TOWN_EVENTS } from '../game/EventBus';
 import { REGISTRY_APPEARANCE, REGISTRY_COMPANIES, REGISTRY_LAYOUT, REGISTRY_SPAWN_FROM } from '../game/config/keys';
 import type { TownLayout } from '../game/maps/townLayout';
@@ -229,6 +229,31 @@ describe('TownPage', () => {
     renderTown('/town?from=si-mid');
     await waitFor(() => expect(location()).toBe('/town/guro?from=si-mid'));
     expect((await townGame()).registry.get(REGISTRY_SPAWN_FROM)).toBe('si-mid');
+  });
+
+  it('navAndHudLinkToWorld', async () => {
+    mockGames.length = 0;
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={[TOWN]}>
+        <App />
+        <LocationDisplay />
+      </MemoryRouter>,
+    );
+    await townGame();
+    // 상단 메뉴: 마을 다음 "지역 선택"
+    const nav = screen.getByRole('navigation', { name: '주 메뉴' });
+    expect(within(nav).getByRole('link', { name: '지역 선택' })).toHaveAttribute('href', '/world');
+    // 왼쪽 위 HUD: 지역명 옆 [지역 이동] → 월드맵에 지금 지역 표시
+    const panel = screen.getByRole('region', { name: '내 캐릭터' });
+    expect(panel).toHaveTextContent('판교');
+    await user.click(within(panel).getByRole('link', { name: '지역 이동' }));
+    await waitFor(() => expect(location()).toBe('/world?from=pangyo'));
+    expect(await screen.findByTestId('world-map')).toBeInTheDocument();
+    // 메뉴로 다시 와도(?from 없이) 마지막 지역이 지금 지역
+    await user.click(within(nav).getByRole('link', { name: '지역 선택' }));
+    await waitFor(() => expect(location()).toBe('/world'));
+    expect(await screen.findByRole('button', { name: '현재 지역으로 돌아가기' })).toBeInTheDocument();
   });
 
   it('busStopReturnsToWorld', async () => {

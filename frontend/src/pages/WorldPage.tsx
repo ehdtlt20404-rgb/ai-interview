@@ -18,13 +18,14 @@ export default function WorldPage() {
   if (!profile.exists) {
     return <Navigate to="/character" replace />;
   }
-  return <WorldMap />;
+  return <WorldMap lastRegionId={profile.profile.lastRegionId ?? null} />;
 }
 
-function WorldMap() {
+function WorldMap({ lastRegionId }: { lastRegionId: string | null }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const current = params.get('from');
+  // 지금 지역: 마을에서 왔으면 ?from=, 상단 메뉴로 왔으면 마지막으로 있던 지역
+  const current = params.get('from') ?? lastRegionId;
   const state = useRegions();
   const [hovered, setHovered] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -33,6 +34,7 @@ function WorldMap() {
   const regions = useMemo(() => state.regions ?? [], [state.regions]);
   const shownId = hovered ?? selected ?? (current && regions.some((r) => r.id === current) ? current : null);
   const shown = regions.find((r) => r.id === shownId) ?? null;
+  const currentRegion = regions.find((r) => r.id === current) ?? null;
 
   useEffect(() => {
     if (!hovered || logged.current === hovered) return;
@@ -61,6 +63,14 @@ function WorldMap() {
             다시 시도
           </button>
         </div>
+      )}
+      {state.status === 'ready' && currentRegion && (
+        <p className={styles.back}>
+          지금 지역: <strong>{currentRegion.name}</strong>{' '}
+          <button type="button" className={styles.backButton} onClick={() => go(currentRegion)}>
+            현재 지역으로 돌아가기
+          </button>
+        </p>
       )}
       {state.status === 'ready' && (
         <div className={styles.layout}>

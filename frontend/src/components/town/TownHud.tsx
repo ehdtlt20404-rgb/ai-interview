@@ -19,18 +19,27 @@ interface PlayerPanelProps {
   district: string | null;
   /** 지금 지역 이름 */
   region?: string;
+  /** 지금 지역 id: 있으면 [지역 이동] 버튼 (월드맵에 지금 지역 표시) */
+  regionId?: string;
 }
 
 /** 왼쪽 위: 내 캐릭터 이름·현재 지구·내 스택·조작법 */
-export function PlayerPanel({ name, skills, district, region }: PlayerPanelProps) {
+export function PlayerPanel({ name, skills, district, region, regionId }: PlayerPanelProps) {
   const shown = skills.slice(0, SKILL_CHIPS);
   const more = skills.length - shown.length;
   return (
     <section className={styles.player} aria-label="내 캐릭터">
       <div className={styles.playerName}>{name}</div>
       <div className={styles.playerPlace}>
-        📍 {region ? `${region} · ` : ''}
-        {district ?? '마을'}
+        <span>
+          📍 {region ? `${region} · ` : ''}
+          {district ?? '마을'}
+        </span>
+        {regionId && (
+          <Link className={styles.moveRegion} to={`/world?from=${encodeURIComponent(regionId)}`}>
+            지역 이동
+          </Link>
+        )}
       </div>
       {skills.length > 0 ? (
         <ul className={styles.skills} aria-label="내 스택">

@@ -204,6 +204,7 @@ function TownGame({ profile, region, companies, layout }: TownGameProps) {
           skills={profile.applicant.skills}
           district={district?.title ?? null}
           region={region.name}
+          regionId={region.id}
         />
         <DistrictBanner title={district?.title ?? null} seq={district?.seq ?? 0} />
         <Minimap layout={layout} position={position} nearId={near?.companyId ?? null} companies={companyById} />

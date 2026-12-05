@@ -27,8 +27,27 @@
 }
 
 .playerPlace {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
   margin-top: 2px;
   color: var(--c-cyan);
+}
+
+.moveRegion {
+  padding: 1px 8px;
+  font-size: 0.75rem;
+  color: var(--c-text);
+  text-decoration: none;
+  background: var(--c-violet);
+  border-radius: 4px;
+}
+
+.moveRegion:hover,
+.moveRegion:focus-visible {
+  background: var(--c-cyan);
+  outline: none;
 }
 
 .skills {

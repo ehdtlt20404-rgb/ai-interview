@@ -18,10 +18,10 @@ describe('App nav', () => {
     );
 
     const nav = screen.getByRole('navigation', { name: '주 메뉴' });
-    // 메뉴 순서: 마을 → 내 캐릭터 → 이력 → 통계 → 빠른 모드 (아이콘은 장식이라 이름에 안 들어간다)
+    // 메뉴 순서: 마을 → 지역 선택 → 내 캐릭터 → 이력 → 통계 → 빠른 모드 (아이콘은 장식이라 이름에 안 들어간다)
     const links = within(nav).getAllByRole('link');
-    expect(links.map((l) => l.textContent)).toEqual(['🏙마을', '🧑내 캐릭터', '📜이력', '📊통계', '⚡빠른 모드']);
-    expect(links.map((l) => within(l).getByText(/[🏙🧑📜📊⚡]/u))).toHaveLength(5);
+    expect(links.map((l) => l.textContent)).toEqual(['🏙마을', '🗺지역 선택', '🧑내 캐릭터', '📜이력', '📊통계', '⚡빠른 모드']);
+    expect(links.map((l) => within(l).getByText(/[🏙🗺🧑📜📊⚡]/u))).toHaveLength(6);
     expect(within(nav).getByRole('link', { name: '이력' })).toBeInTheDocument();
 
     // 현재 메뉴만 활성 (하단 픽셀 바·글로우는 active 클래스)

@@ -80,6 +80,7 @@ export function AppRoutes() {
 /** 상단 메뉴: 아이콘은 장식(aria-hidden), 이름은 글자 */
 const NAV_ITEMS = [
   { to: '/town', icon: '🏙', label: '마을', end: false },
+  { to: '/world', icon: '🗺', label: '지역 선택', end: false },
   { to: '/character', icon: '🧑', label: '내 캐릭터', end: false },
   { to: '/history', icon: '📜', label: '이력', end: false },
   { to: '/stats', icon: '📊', label: '통계', end: false },

@@ -731,3 +731,9 @@
   - 핀을 실제 위치대로 찍으면 판교·강남·여의도·구로가 한데 몰림 → 대략적 위치로 벌림(정밀 지도 아님)
   - useRegionTown 안에서 setState(loading) → lint(set-state-in-effect). 지역이 바뀌면 key로 새로 마운트하므로 다시 시도에서만 loading으로
 - 확인: 프론트 lint·test 177개·build 통과. gradle test 통과, bootRun(8091, dummy 키) 기동. 브라우저(가짜 API, 5174): 월드맵 호버 카드(판교 28, 기흥 22 = 마을 건물 수), 핀 클릭 → 출발 → /town/giheung `[TOWN] region=giheung size=128x78 blocks=10 buildings=22 npcs=24`, 정류장 E → /world?from=giheung "지금 지역"
+
+## STEP 5-1h: 도시형 맵 + 지역 영역 월드맵 + 지역 재선택
+### 1. 지역 재선택 UI
+- 한 일: 상단 메뉴 "🗺 지역 선택"(마을 다음), 마을 HUD 지역명 옆 [지역 이동](→ /world?from=지역), /world에 지금 지역(?from= 또는 마지막 지역) 표시 + [현재 지역으로 돌아가기]. 정류장 위치 이동은 새 광장(맵 파이프라인)에서
+- 테스트: navAndHudLinkToWorld, worldHighlightsCurrentRegion (+ 지금 지역 없으면 버튼 없음)
+- 확인: 백엔드 수정 없음. 프론트 lint·test 181개·build 통과
