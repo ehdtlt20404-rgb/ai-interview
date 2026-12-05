@@ -12,6 +12,20 @@ spring:
       ddl-auto: validate
     open-in-view: false
 
+# 관리자 세션 쿠키 (JSESSIONID): JS에서 못 읽게, 다른 사이트 POST에는 안 실리게
+server:
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+      timeout: 2h
+
+# 관리자 계정: 환경변수로만 (해시는 ./gradlew hashPassword 로 만든다). 없으면 관리자 로그인만 꺼진다
+admin:
+  username: ${ADMIN_USERNAME:}
+  password-hash: ${ADMIN_PASSWORD_HASH:}
+
 interview:
   # 합격 기준 총점 (total >= pass-score 이면 pass=true, 서버에서 재계산)
   pass-score: 70

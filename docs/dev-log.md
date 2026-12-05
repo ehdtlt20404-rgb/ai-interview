@@ -778,3 +778,23 @@
   - regions.json에 companyCount·center(경위도) 추가 → Region.Center, RegionResponse.center (월드맵 지역 영역용)
 - 테스트: catalogHasThirtyTwoToThirtySixPerRegion, legacyCompanyIdsPreserved(5-1g id 168개 목록 파일과 대조), 지역 API 수치 갱신
 - 확인: ./gradlew test 213개 통과, bootRun(8091, 더미 키) → /api/regions 7곳 합계 238, /api/companies 238. 프론트 test 187개 통과(새 마을 파이프라인)
+
+## STEP 6-A: 관리자 페이지 분리 (이력·통계 이동 + 관리자 로그인)
+### 1. 보안 설정
+- 한 일: spring-boot-starter-security(+spring-security-test), security 패키지
+  - SecurityConfig: 필터 체인 1개. POST /api/admin/login permitAll, /api/admin/** hasRole(ADMIN), 나머지 permitAll. formLogin·httpBasic·logout·requestCache 끔, HttpSessionSecurityContextRepository
+  - AdminProperties(admin.username = ADMIN_USERNAME, admin.password-hash = ADMIN_PASSWORD_HASH). 없거나 BCrypt 형식이 아니면 WARN `[ADMIN] disabled reason=no-credentials|invalid-hash`, 로그인은 항상 실패(없는 사용자), 기동은 정상
+  - AdminAuthController: POST /api/admin/login(JSON → AuthenticationManager, 성공 시 세션 id 교체 + 컨텍스트 세션 저장), POST /api/admin/logout(204, 세션 무효화 + JSESSIONID 삭제), GET /api/admin/me
+  - LoginAttemptService: IP당 5회 실패 → 5분 차단(429 TOO_MANY_ATTEMPTS + Retry-After), ConcurrentHashMap + Clock 주입, 마지막 실패 후 5분 지나면 잊음, 1만 개 넘으면 만료 항목 정리
+  - 401 UNAUTHORIZED / 403 FORBIDDEN은 AuthenticationEntryPoint·AccessDeniedHandler에서 ErrorResponse JSON. 실패는 INVALID_CREDENTIALS 401 하나(아이디·비밀번호 구분 없음)
+  - JSESSIONID: HttpOnly, SameSite=Lax(server.servlet.session.cookie), 세션 2시간
+  - ./gradlew hashPassword: 별도 source set(src/tools, 앱 jar에 안 들어감). System.console().readPassword로 화면에 안 보이게 입력, 두 번 입력·8자 이상, 해시만 출력. 인자로 비밀번호를 주면 거부. Gradle이 콘솔을 못 넘기는 환경(대부분의 데몬 실행)에서는 표준 입력으로 읽고 "입력이 보일 수 있음"을 알린다
+- 보안 설계
+  - 왜 세션 + CSRF인가: 관리자는 1명, 같은 출처 SPA라 서버 세션이 가장 단순하다. 토큰(JWT)을 localStorage에 두면 XSS 한 번에 탈취되지만 HttpOnly 세션 쿠키는 JS에서 읽을 수 없다. 대신 브라우저가 쿠키를 자동으로 싣기 때문에 다른 사이트에서 위조한 POST(CSRF)를 막아야 한다 → 세션 + CSRF 토큰(이중 제출 쿠키)
+  - 왜 관리자 경로에만 CSRF인가: CSRF는 "브라우저가 자동으로 싣는 인증 정보"를 악용하는 공격이다. 공개 게임 API(/api/interviews 등)는 쿠키 인증을 쓰지 않아 위조해도 얻는 권한이 없다. 여기에 CSRF를 걸면 게임 요청마다 토큰을 챙겨야 하고 기존 클라이언트가 깨진다 → requireCsrfProtectionMatcher = 기본 규칙(GET·HEAD·OPTIONS·TRACE 제외) AND /api/admin/** (로그인 포함: 로그인 CSRF 방지)
+  - CSRF 방식: Spring Security 7.2.0의 `csrf.spa()` 사용 (CookieCsrfTokenRepository.withHttpOnlyFalse + SpaCsrfTokenRequestHandler). 저장소는 쿠키 속성(SameSite=Lax, Path=/)을 주려고 같은 설정의 빈으로 넘김. spa() 요청 처리기가 매 요청 토큰을 읽어 XSRF-TOKEN 쿠키를 내려 주므로(로그인 전 /me 401 응답에도) 따로 쿠키 필터를 두지 않음. XSRF-TOKEN은 인증 정보가 아니라 공개 응답에도 실려도 무해
+  - 로그인 후 CSRF 토큰 교체는 하지 않음: 쿠키 저장소 토큰은 세션에 묶이지 않고, 다음 요청에 새 토큰이 필요 없게 하려고. 세션 id는 교체(세션 고정 방지)
+  - IP는 request.getRemoteAddr()만 쓴다 (X-Forwarded-For는 위조 가능, 프록시 뒤에 둘 때 다시 정할 것)
+  - 로그: `[ADMIN] login ok user= ip=`, `[ADMIN] login fail ip= count=`(실패 시 아이디도 안 남김: 비밀번호를 아이디 칸에 잘못 넣는 경우), `[ADMIN] blocked ip= until=`. 비밀번호·해시는 어떤 로그에도 없음. 단 Spring Security 자체 DEBUG 로그는 실패한 아이디를 찍으므로 운영에서 org.springframework.security를 DEBUG로 올리지 말 것
+- 테스트: adminEndpointsReturn401WithoutLogin, adminLoginSucceedsWithValidCredentials(실제 XSRF 쿠키 → 헤더 흐름 + 세션 id 교체 + 로그아웃), adminLoginFailsWithGenericMessage, blocksAfterFiveFailures, unblocksAfterFiveMinutes(MutableClock), adminPostWithoutCsrfReturns403, publicInterviewApisWorkWithoutCsrfOrLogin, adminDisabledWhenCredentialsMissing, passwordNeverLogged(우리 코드 TRACE, MockMvc 본문 출력 끔)
+- 확인: ./gradlew test 224개 통과. bootRun(8091, 더미 키) 자격 없이 → WARN + 앱 정상, 공개 API에 JSESSIONID 없음. 임시 계정으로 → CSRF 없는 POST 403, 로그인 200 + `JSESSIONID; HttpOnly; SameSite=Lax`, /me 200, 로그아웃 204 후 401, 6번째 실패 429, 로그에 비밀번호·해시 0건
