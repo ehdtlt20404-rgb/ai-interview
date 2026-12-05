@@ -7,7 +7,7 @@ import { useInterviewPolling } from '../hooks/useInterviewPolling';
 import styles from './Page.module.css';
 
 /**
- * 결과 상세 (/interviews/:id/result) · 이력 상세 (/history/:id) 공용 페이지.
+ * 결과 상세 (/interviews/:id/result). 이력 상세는 관리자(/admin/interviews/:id)로 옮겼다.
  * EVALUATING이면 폴링, FAILED·IN_PROGRESS면 안내, FINISHED면 InterviewResultView.
  */
 export function ResultPage({ title = '면접 결과' }: { title?: string }) {

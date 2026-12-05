@@ -243,15 +243,6 @@ describe('ResultPage / InterviewResultView', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('면접을 찾을 수 없습니다');
   });
 
-  it('historyDetail_reusesResultView', async () => {
-    server.use(api.detail(() => HttpResponse.json(finished())));
-    renderAt(`/history/${INTERVIEW_ID}`);
-
-    expect(await screen.findByRole('heading', { name: '면접 이력 상세' })).toBeInTheDocument();
-    expect(await screen.findByLabelText('총점')).toHaveTextContent('62');
-    expect(screen.getByTestId('question-card-q1-f')).toBeInTheDocument();
-  });
-
   it('retryWithSameSettings_fillsSetupAndNavigatesHome', async () => {
     server.use(api.detail(() => HttpResponse.json(finished())));
     window.localStorage.setItem(SETUP_STORAGE_KEY, JSON.stringify({ resume: '지난 이력' }));
@@ -266,15 +257,16 @@ describe('ResultPage / InterviewResultView', () => {
     expect(screen.getByLabelText(/이력 요약/)).toHaveValue('지난 이력');
   });
 
-  it('historyLink_navigatesToHistory', async () => {
-    server.use(
-      api.detail(() => HttpResponse.json(finished())),
-      api.list(() => HttpResponse.json({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 })),
-    );
-    const { user } = renderAt(resultPath);
+  it('resultPageHasNoHistoryButton', async () => {
+    server.use(api.detail(() => HttpResponse.json(finished())));
+    renderAt(resultPath);
 
-    await user.click(await screen.findByRole('link', { name: '이력으로' }));
-    expect(await screen.findByRole('heading', { name: '면접 이력' })).toBeInTheDocument();
+    expect(await screen.findByLabelText('총점')).toHaveTextContent('62');
+    // 이력은 관리자 화면으로 옮겼다: 플레이어 결과 화면에는 마을로 돌아가기만
+    expect(screen.queryByRole('link', { name: '이력으로' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /이력/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '마을로 돌아가기' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /admin|관리자/ })).not.toBeInTheDocument();
   });
 
   it('mapsLegacyServerFilterGap', async () => {

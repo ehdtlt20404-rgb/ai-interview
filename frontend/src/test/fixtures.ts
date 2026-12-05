@@ -74,14 +74,26 @@ export const api = {
   finish: (resolver: () => Response | Promise<Response>) => http.post('*/api/interviews/:id/finish', resolver),
   create: (resolver: (body: unknown) => Response | Promise<Response>) =>
     http.post('*/api/interviews', async ({ request }) => resolver(await request.json())),
+  // ===== 관리자 (/api/admin/**) =====
+  adminMe: (resolver: () => Response | Promise<Response>) => http.get('*/api/admin/me', resolver),
+  /** resolver는 요청 본문과 요청(헤더 확인용)을 받는다 */
+  adminLogin: (resolver: (body: unknown, request: Request) => Response | Promise<Response>) =>
+    http.post('*/api/admin/login', async ({ request }) => resolver(await request.json(), request)),
+  adminLogout: (resolver: (request: Request) => Response | Promise<Response>) =>
+    http.post('*/api/admin/logout', ({ request }) => resolver(request)),
   /** resolver는 요청 쿼리스트링을 받는다 */
-  list: (resolver: (query: URLSearchParams) => Response | Promise<Response>) =>
-    http.get('*/api/interviews', ({ request }) => resolver(new URL(request.url).searchParams)),
-  statsInterviews: (resolver: (query: URLSearchParams) => Response | Promise<Response>) =>
-    http.get('*/api/stats/interviews', ({ request }) => resolver(new URL(request.url).searchParams)),
-  statsLlm: (resolver: (query: URLSearchParams) => Response | Promise<Response>) =>
-    http.get('*/api/stats/llm', ({ request }) => resolver(new URL(request.url).searchParams)),
+  adminInterviews: (resolver: (query: URLSearchParams) => Response | Promise<Response>) =>
+    http.get('*/api/admin/interviews', ({ request }) => resolver(new URL(request.url).searchParams)),
+  adminStatsInterviews: (resolver: (query: URLSearchParams) => Response | Promise<Response>) =>
+    http.get('*/api/admin/stats/interviews', ({ request }) => resolver(new URL(request.url).searchParams)),
+  adminStatsLlm: (resolver: (query: URLSearchParams) => Response | Promise<Response>) =>
+    http.get('*/api/admin/stats/llm', ({ request }) => resolver(new URL(request.url).searchParams)),
 };
+
+/** 로그인된 관리자 (GET /api/admin/me 200) */
+export const loggedInAdmin = () => api.adminMe(() => HttpResponse.json({ authenticated: true, username: 'admin' }));
+/** 로그인 안 됨 (GET /api/admin/me 401) */
+export const loggedOutAdmin = () => api.adminMe(() => errorResponse(401, 'UNAUTHORIZED', '로그인이 필요합니다'));
 
 export function summary(s: Pick<InterviewSummary, 'id'> & Partial<InterviewSummary>): InterviewSummary {
   return {

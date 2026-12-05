@@ -62,8 +62,9 @@ function QuestionCard({ q, label }: { q: QuestionDetail; label: string }) {
   );
 }
 
-/** 결과 상세 (결과 화면·이력 상세 공용). FINISHED 면접을 받는다 */
-export function InterviewResultView({ interview }: { interview: InterviewDetail }) {
+/** 결과 상세 (결과 화면·관리자 면접 상세 공용). FINISHED 면접을 받는다 */
+/** actions=false: 관리자 상세처럼 게임 버튼(다시 보기·마을로)을 숨긴다 */
+export function InterviewResultView({ interview, actions = true }: { interview: InterviewDetail; actions?: boolean }) {
   const navigate = useNavigate();
   const { context: ctx, result } = interview;
   const groups = groupQuestions(interview.questions);
@@ -162,17 +163,16 @@ export function InterviewResultView({ interview }: { interview: InterviewDetail 
         ))}
       </section>
 
-      <footer className={styles.actions}>
-        <button type="button" className={styles.primary} onClick={retryWithSameSetup}>
-          같은 설정으로 다시 보기
-        </button>
-        <Link to={`/town?from=${encodeURIComponent(ctx.companyTier)}`} className={styles.secondary}>
-          마을로 돌아가기
-        </Link>
-        <Link to="/history" className={styles.secondary}>
-          이력으로
-        </Link>
-      </footer>
+      {actions && (
+        <footer className={styles.actions}>
+          <button type="button" className={styles.primary} onClick={retryWithSameSetup}>
+            같은 설정으로 다시 보기
+          </button>
+          <Link to={`/town?from=${encodeURIComponent(ctx.companyTier)}`} className={styles.secondary}>
+            마을로 돌아가기
+          </Link>
+        </footer>
+      )}
     </div>
   );
 }

@@ -809,3 +809,21 @@
 - 테스트: adminInterviewListFiltersAndPaginates(회사·날짜·페이지 기본 20), adminStatsGroupByRegionAndDomain, oldStatsAndListPathsReturn404(익명), adminEndpointsReturn401WithoutLogin에 새 경로 추가. InterviewQueryApiTest는 @WithMockUser(ADMIN)로 새 경로 호출
   - Boot 4에서는 MockMvc 보안 연동(@WithMockUser)이 spring-boot-security-test 모듈이라 테스트 의존성을 spring-boot-starter-security-test(spring-security-test 포함)로. @WebMvcTest 슬라이스는 실제 SecurityConfig를 @Import (없으면 기본 보안이 CSRF로 403)
 - 확인: ./gradlew test 227개 통과. bootRun(8091, 더미 키): 예전 경로 3개 404, 새 경로 3개 401, /api/regions 200
+
+### 3. 프론트 관리자 (src/admin/, React.lazy)
+- 상단 메뉴에서 이력·통계 제거 (관리자 링크도 노출하지 않음, /admin은 주소로만). /admin/*에서는 게임 상단 메뉴를 숨기고 관리자 레이아웃만
+- 구조: AdminApp(지연 로딩 청크, 약 17KB) → login / AdminLayout(사이드바: 대시보드·면접 이력·LLM 사용량, 위에 아이디 + 로그아웃) → 각 페이지
+  - 가드: AdminLayout이 들어올 때 GET /api/admin/me, 401이면 /admin/login?next=지금 주소. 이후 각 화면 API가 401이면(세션 만료) useAdminLoad가 같은 방식으로 로그인으로
+  - next는 /admin 경로만 받는다 (바깥 주소로 보내는 열린 리다이렉트 방지)
+  - 로그인 실패 문구는 401이면 "아이디 또는 비밀번호가 올바르지 않습니다", 429면 "잠시 후 다시 시도하세요". 실패하면 비밀번호 칸을 비움
+- CSRF: api/client.ts의 adminRequest만 XSRF-TOKEN 쿠키 값을 X-XSRF-TOKEN 헤더로 보낸다 (공개 API용 request는 그대로)
+  - 쿠키가 아직 없으면 POST 전에 GET /api/admin/me로 먼저 받는다 (서버의 csrf.spa()가 모든 응답에 쿠키를 심음)
+  - POST가 403 FORBIDDEN이면 쿠키를 새로 받고 한 번만 다시 시도 (오래된 토큰 대비)
+- 대시보드: 회사 규모·지역·분야별 면접 수(막대)·완료·평균 점수·합격률, 기간 ?days=(7/30/90/365)
+- 면접 이력: 규모·결과·지역·분야·회사·시작일~종료일 필터 + 페이지(20개), 모두 URL 쿼리가 기준. 지역·분야를 고르면 회사 목록이 그 조건의 회사로 좁혀지고, 맞지 않게 된 회사 필터는 풀린다
+  - 상세 /admin/interviews/:id: 공개 상세 API + InterviewResultView 재사용 (actions=false로 게임 버튼 숨김). 평가 전 면접은 상태만
+- LLM 사용량: op별 호출·평균 ms·토큰·실패·잘림 (기존 totalsByOp)
+- 예전 주소: /history → /admin/interviews(쿼리 유지), /history/:id → /admin/interviews/:id, /stats → /admin
+- 결과 화면: "이력으로" 제거, [마을로 돌아가기] 유지 ([같은 설정으로 다시 보기]도 기존대로 유지)
+- 테스트: mainNavHasNoHistoryOrStats, adminGuardRedirectsToLoginOn401, adminRequestsSendXsrfHeader, loginShowsGenericErrorAndRateLimitMessage, legacyHistoryRouteRedirectsToAdmin, resultPageHasNoHistoryButton 외 로그인 성공·로그아웃·세션 만료·필터·페이지·상세·대시보드·LLM. 예전 HistoryPage/StatsPage 테스트는 관리자 테스트로 옮김
+- 확인: npm run lint / test(211개) / build 통과. 백엔드 변경 없음

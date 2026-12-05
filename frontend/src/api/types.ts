@@ -152,7 +152,7 @@ export interface FinishResponse {
   items: ItemEvaluation[];
 }
 
-// ===== GET /api/interviews =====
+// ===== GET /api/admin/interviews =====
 
 /** InterviewSummary */
 export interface InterviewSummary {
@@ -167,6 +167,7 @@ export interface InterviewSummary {
   createdAt: string;
   companyId?: string | null;
   domain?: CompanyDomain | null;
+  regionId?: string | null;
 }
 
 /** PageResponse */
@@ -269,11 +270,24 @@ export interface TierStat {
   levelDistribution: Record<AnswerLevel, number>;
 }
 
-/** InterviewStats */
+/** InterviewStats.GroupStat: 지역·분야별 (카탈로그 회사로 본 면접만) */
+export interface GroupStat {
+  /** 지역 id 또는 분야 enum 이름 */
+  key: string;
+  label: string;
+  interviews: number;
+  finished: number;
+  avgTotal: number | null;
+  passRate: number | null;
+}
+
+/** InterviewStats (GET /api/admin/stats/interviews) */
 export interface InterviewStats {
   days: number;
   from: string;
   tiers: TierStat[];
+  regions: GroupStat[];
+  domains: GroupStat[];
 }
 
 // ===== 에러 =====
@@ -300,6 +314,11 @@ export type ErrorCode =
   | 'LLM_API_ERROR'
   | 'LLM_RATE_LIMITED'
   | 'INTERNAL_ERROR'
+  /** 관리자: 로그인 필요 / 권한·CSRF 거부 / 로그인 실패(아이디·비밀번호 구분 없음) / 실패 5회로 잠시 차단 */
+  | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
+  | 'INVALID_CREDENTIALS'
+  | 'TOO_MANY_ATTEMPTS'
   /** 클라이언트 전용: fetch 자체 실패 (오프라인, 개발 서버 꺼짐) */
   | 'NETWORK_ERROR'
   /** 클라이언트 전용: 502/503/504인데 ErrorResponse가 아님 (Vite 프록시가 백엔드에 연결 못 함) */

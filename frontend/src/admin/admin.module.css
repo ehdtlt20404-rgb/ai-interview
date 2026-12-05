@@ -1,0 +1,292 @@
+/* 관리자 영역: 게임 테마와 구분되는 깔끔한 다크 스타일. 같은 색 토큰, 픽셀 폰트 없음 (본문 글꼴만) */
+.shell,
+.layout {
+  min-height: 100vh;
+  font-family: var(--font-body);
+  font-size: 14px;
+  color: var(--c-text);
+  background: var(--c-bg-deep);
+}
+
+.shell {
+  display: grid;
+  place-items: center;
+}
+
+.centerNotice {
+  color: var(--c-text-muted);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+}
+
+@media (width <= 760px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sidebar {
+  padding: 20px 12px;
+  background: var(--c-panel);
+  border-right: 1px solid var(--c-border);
+}
+
+.brand {
+  margin: 0 8px 16px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--c-text);
+}
+
+.menuItem {
+  display: block;
+  padding: 8px 10px;
+  margin-bottom: 2px;
+  color: var(--c-text-muted);
+  text-decoration: none;
+  border-radius: 6px;
+}
+
+.menuItem:hover {
+  color: var(--c-text);
+  background: var(--c-panel-raised);
+}
+
+.menuActive {
+  color: var(--c-text);
+  background: var(--c-violet-soft);
+  box-shadow: inset 2px 0 0 var(--c-violet);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.topbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--c-border);
+}
+
+.user {
+  color: var(--c-text-muted);
+}
+
+.content {
+  padding: 24px;
+}
+
+.pageHead {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.pageTitle {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.muted {
+  margin: 0 0 12px;
+  color: var(--c-text-muted);
+}
+
+.errorText {
+  color: var(--c-danger);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 16px;
+}
+
+.card {
+  padding: 16px;
+  background: var(--c-panel);
+  border: 1px solid var(--c-border);
+  border-radius: 8px;
+}
+
+.cardTitle {
+  margin: 0 0 10px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  padding: 7px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--c-border);
+}
+
+.table th {
+  font-weight: 600;
+  color: var(--c-text-muted);
+}
+
+.clickRow {
+  cursor: pointer;
+}
+
+.clickRow:hover {
+  background: var(--c-panel-raised);
+}
+
+.table a {
+  color: var(--c-cyan);
+}
+
+.inlineBar {
+  position: relative;
+  min-width: 80px;
+  height: 18px;
+  background: var(--c-bg);
+  border-radius: 4px;
+}
+
+.barFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--c-violet-soft);
+  border-right: 2px solid var(--c-violet);
+  border-radius: 4px;
+}
+
+.barText {
+  position: relative;
+  padding-left: 6px;
+  line-height: 18px;
+}
+
+.pass {
+  color: var(--c-success);
+}
+
+.fail {
+  color: var(--c-danger);
+}
+
+.warn {
+  color: var(--c-warning);
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: flex-end;
+  margin-bottom: 16px;
+}
+
+.inlineField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--c-text-muted);
+}
+
+.inlineField select,
+.inlineField input,
+.field input {
+  min-width: 120px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--c-text);
+  background: var(--c-bg);
+  border: 1px solid var(--c-border-strong);
+  border-radius: 6px;
+}
+
+.pager {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.primaryButton,
+.ghostButton {
+  padding: 7px 14px;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.primaryButton {
+  color: var(--c-text-on-accent);
+  background: var(--c-violet);
+  border: 1px solid var(--c-violet);
+}
+
+.ghostButton {
+  color: var(--c-text);
+  background: transparent;
+  border: 1px solid var(--c-border-strong);
+}
+
+.primaryButton:disabled,
+.ghostButton:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.loginCard {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(360px, 90vw);
+  padding: 28px;
+  background: var(--c-panel);
+  border: 1px solid var(--c-border);
+  border-radius: 10px;
+}
+
+.loginTitle {
+  margin: 0 0 4px;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--c-text-muted);
+}
+
+.formError {
+  margin: 0;
+  color: var(--c-danger);
+}
+
+.resultWrap {
+  max-width: 960px;
+}

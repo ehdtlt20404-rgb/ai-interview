@@ -60,15 +60,18 @@ export async function request<T>(
   path: string,
   body?: unknown,
   signal?: AbortSignal,
+  extraHeaders: Record<string, string> = {},
 ): Promise<T> {
   let res: Response;
   try {
     res = await fetch(toUrl(path), {
       method,
-      headers:
-        body === undefined
+      headers: {
+        ...(body === undefined
           ? { Accept: 'application/json' }
-          : { 'Content-Type': 'application/json', Accept: 'application/json' },
+          : { 'Content-Type': 'application/json', Accept: 'application/json' }),
+        ...extraHeaders,
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal,
     });
@@ -95,4 +98,59 @@ export async function request<T>(
     throw toApiError(res.status, parsed);
   }
   return parsed as T;
+}
+
+// ===== 관리자 API (세션 쿠키 + CSRF) =====
+
+/** 서버(Spring Security csrf.spa())가 내려 주는 CSRF 쿠키와, 그 값을 돌려보낼 헤더 */
+export const XSRF_COOKIE = 'XSRF-TOKEN';
+export const XSRF_HEADER = 'X-XSRF-TOKEN';
+const ADMIN_ME_PATH = '/api/admin/me';
+
+export function readCookie(name: string): string | null {
+  for (const part of document.cookie.split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) {
+      return decodeURIComponent(v.join('='));
+    }
+  }
+  return null;
+}
+
+function xsrfHeaders(): Record<string, string> {
+  const token = readCookie(XSRF_COOKIE);
+  return token ? { [XSRF_HEADER]: token } : {};
+}
+
+/** CSRF 쿠키 받기: 관리자 GET은 로그인 전(401)에도 XSRF-TOKEN 쿠키를 내려 준다. 결과는 쓰지 않는다 */
+async function refreshXsrfCookie(signal?: AbortSignal): Promise<void> {
+  try {
+    await request('GET', ADMIN_ME_PATH, undefined, signal);
+  } catch {
+    // 401이 정상. 연결 오류면 본 요청이 같은 오류를 낸다
+  }
+}
+
+/**
+ * 관리자 전용 요청: XSRF-TOKEN 쿠키 값을 X-XSRF-TOKEN 헤더로 보낸다 (세션 쿠키는 같은 출처라 브라우저가 싣는다).
+ * 쿠키가 아직 없으면(첫 방문) 먼저 받아 오고, POST가 CSRF로 403이면 쿠키를 새로 받아 한 번만 다시 보낸다
+ */
+export async function adminRequest<T>(
+  method: 'GET' | 'POST',
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  if (method !== 'GET' && readCookie(XSRF_COOKIE) === null) {
+    await refreshXsrfCookie(signal);
+  }
+  try {
+    return await request<T>(method, path, body, signal, xsrfHeaders());
+  } catch (e) {
+    if (method !== 'GET' && isApiError(e) && e.status === 403 && e.code === 'FORBIDDEN') {
+      await refreshXsrfCookie(signal);
+      return request<T>(method, path, body, signal, xsrfHeaders());
+    }
+    throw e;
+  }
 }
