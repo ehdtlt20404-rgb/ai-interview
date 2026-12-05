@@ -42,7 +42,8 @@ class CompanyCatalogTest {
             "si-nuri", "si-hangyeol");
 
     private static Region region(String id, int count) {
-        return new Region(id, "지역" + id, "설명", List.of(CompanyDomain.GAME), count, 1L, new Region.Pin(50, 50));
+        return new Region(id, "지역" + id, "설명", List.of(CompanyDomain.GAME), count, 1L, new Region.Pin(50, 50),
+                new Region.Center(127, 37));
     }
 
     private static Company in(String regionId, String id, String name) {
@@ -52,15 +53,20 @@ class CompanyCatalogTest {
     }
 
     @Test
-    void catalogLoadsSevenRegionsAnd168Companies() {
+    void catalogHasThirtyTwoToThirtySixPerRegion() {
         assertThat(catalog.regions()).extracting(Region::id)
                 .containsExactly("pangyo", "gangnam", "guro", "yeouido", "giheung", "daedeok", "busan");
-        assertThat(catalog.size()).isEqualTo(168);
-        Map<String, Integer> expected = Map.of("pangyo", 28, "gangnam", 26, "guro", 26, "yeouido", 22,
-                "giheung", 22, "daedeok", 22, "busan", 22);
+        assertThat(catalog.size()).isEqualTo(238);
+        Map<String, Integer> expected = Map.of("pangyo", 36, "gangnam", 35, "guro", 35, "yeouido", 33,
+                "giheung", 33, "daedeok", 32, "busan", 34);
         for (Region r : catalog.regions()) {
             List<Company> here = catalog.find(r.id(), null, null);
             assertThat(here).as(r.id()).hasSize(expected.get(r.id()));
+            // 도시형 마을: 지역당 32~36곳
+            assertThat(here.size()).as(r.id()).isBetween(32, 36);
+            // 월드맵 지역 영역의 대표 좌표는 대한민국 안
+            assertThat(r.center().lon()).as(r.id()).isBetween(124.5, 130.0);
+            assertThat(r.center().lat()).as(r.id()).isBetween(33.0, 38.7);
             assertThat(r.companyCount()).isEqualTo(here.size());
             long small = here.stream().filter(c -> c.tier() == CompanyTier.STARTUP || c.tier() == CompanyTier.SME).count();
             long middle = here.stream().filter(c -> c.tier() == CompanyTier.SI || c.tier() == CompanyTier.MID).count();
@@ -79,8 +85,8 @@ class CompanyCatalogTest {
             }
             assertThat(here).allMatch(c -> c.regionId().equals(r.id()));
         }
-        assertThat(catalog.find("giheung", CompanyDomain.EMBEDDED, null)).hasSize(11);
-        assertThat(catalog.find("pangyo", CompanyDomain.GAME, null)).hasSize(9);
+        assertThat(catalog.find("giheung", CompanyDomain.EMBEDDED, null)).hasSize(16);
+        assertThat(catalog.find("pangyo", CompanyDomain.GAME, null)).hasSize(11);
     }
 
     @Test
@@ -107,9 +113,22 @@ class CompanyCatalogTest {
     }
 
     @Test
-    void legacyCompanyIdsPreserved() {
+    void legacyCompanyIdsPreserved() throws IOException {
         for (String id : LEGACY_IDS) {
             assertThat(catalog.findById(id)).as(id).isPresent();
+        }
+        // 5-1g 카탈로그 168개 id가 확장(238개) 뒤에도 모두 그대로 (지역도 같다)
+        List<String> previous;
+        try (InputStream in = new ClassPathResource("catalog/legacy-company-ids-5-1g.txt").getInputStream()) {
+            previous = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).lines()
+                    .filter(line -> !line.isBlank() && !line.startsWith("#")).toList();
+        }
+        assertThat(previous).hasSize(168);
+        for (String id : previous) {
+            assertThat(catalog.findById(id)).as(id).isPresent();
+            if (!LEGACY_IDS.contains(id)) {
+                assertThat(id).as(id).startsWith(catalog.regionOf(id) + "-");
+            }
         }
         assertThat(catalog.get("embedded-sme").name()).isEqualTo("칩앤보드");
         assertThat(catalog.get("embedded-sme").requiredSkills()).contains("C", "C++");
@@ -182,7 +201,7 @@ class CompanyCatalogTest {
         assertThatThrownBy(() -> catalog.get("nope")).isInstanceOf(CompanyNotFoundException.class);
         assertThat(catalog.domainOf(null)).isNull();
         assertThat(catalog.idsOf("guro", CompanyDomain.EMBEDDED)).contains("embedded-sme", "embedded-mid", "embedded-large");
-        assertThat(catalog.idsOf(null, CompanyDomain.EMBEDDED)).hasSize(8 + 11 + 6);
+        assertThat(catalog.idsOf(null, CompanyDomain.EMBEDDED)).hasSize(11 + 16 + 9);
         assertThat(catalog.regionOf("nope")).isNull();
     }
 

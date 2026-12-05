@@ -8,11 +8,15 @@
       "WEB_BACKEND",
       "DATA_AI"
     ],
-    "companyCount": 28,
+    "companyCount": 36,
     "mapSeed": 20261205,
     "pin": {
       "x": 47,
       "y": 34
+    },
+    "center": {
+      "lon": 127.111,
+      "lat": 37.401
     }
   },
   {
@@ -23,11 +27,15 @@
       "WEB_FRONTEND",
       "MOBILE"
     ],
-    "companyCount": 26,
+    "companyCount": 35,
     "mapSeed": 20269124,
     "pin": {
       "x": 45,
       "y": 22
+    },
+    "center": {
+      "lon": 127.036,
+      "lat": 37.5
     }
   },
   {
@@ -38,11 +46,15 @@
       "WEB_BACKEND",
       "EMBEDDED"
     ],
-    "companyCount": 26,
+    "companyCount": 35,
     "mapSeed": 20277043,
     "pin": {
       "x": 26,
       "y": 31
+    },
+    "center": {
+      "lon": 126.887,
+      "lat": 37.482
     }
   },
   {
@@ -53,11 +65,15 @@
       "WEB_BACKEND",
       "INFRA"
     ],
-    "companyCount": 22,
+    "companyCount": 33,
     "mapSeed": 20284962,
     "pin": {
       "x": 32,
       "y": 21
+    },
+    "center": {
+      "lon": 126.925,
+      "lat": 37.526
     }
   },
   {
@@ -68,11 +84,15 @@
       "EMBEDDED",
       "INFRA"
     ],
-    "companyCount": 22,
+    "companyCount": 33,
     "mapSeed": 20292881,
     "pin": {
       "x": 37,
       "y": 43
+    },
+    "center": {
+      "lon": 127.09,
+      "lat": 37.22
     }
   },
   {
@@ -83,11 +103,15 @@
       "DATA_AI",
       "EMBEDDED"
     ],
-    "companyCount": 22,
+    "companyCount": 32,
     "mapSeed": 20300800,
     "pin": {
       "x": 45,
       "y": 58
+    },
+    "center": {
+      "lon": 127.36,
+      "lat": 36.375
     }
   },
   {
@@ -98,11 +122,15 @@
       "GAME",
       "MOBILE"
     ],
-    "companyCount": 22,
+    "companyCount": 34,
     "mapSeed": 20308719,
     "pin": {
       "x": 75,
       "y": 80
+    },
+    "center": {
+      "lon": 129.13,
+      "lat": 35.172
     }
   }
 ]

@@ -98,6 +98,55 @@
     "regionId": "giheung"
   },
   {
+    "id": "giheung-data-ai-sme-4",
+    "name": "시음마인드",
+    "domain": "DATA_AI",
+    "tier": "SME",
+    "role": "데이터 분석가",
+    "requiredSkills": [
+      "Python",
+      "SQL",
+      "pandas"
+    ],
+    "requirements": [
+      "pandas로 데이터를 정제하고 분석해 본 경험",
+      "서비스 하나를 처음부터 끝까지 직접 개발·운영해 본 경험",
+      "분석 결과를 문서로 정리해 공유한 경험"
+    ],
+    "preferred": [
+      "클라우드 데이터 웨어하우스 사용 경험",
+      "모델 서빙·모니터링 경험",
+      "생산 설비·검사 장비와 연동해 본 경험"
+    ],
+    "description": "기흥·동탄에서 수요 예측 모델을 만드는 중소기업입니다.",
+    "regionId": "giheung"
+  },
+  {
+    "id": "giheung-data-ai-sme-5",
+    "name": "나울데이터",
+    "domain": "DATA_AI",
+    "tier": "SME",
+    "role": "데이터 엔지니어",
+    "requiredSkills": [
+      "Python",
+      "SQL",
+      "Airflow",
+      "Spark"
+    ],
+    "requirements": [
+      "Airflow로 배치 파이프라인을 운영해 본 경험",
+      "서비스 하나를 처음부터 끝까지 직접 개발·운영해 본 경험",
+      "분석 결과를 문서로 정리해 공유한 경험"
+    ],
+    "preferred": [
+      "A/B 테스트 설계 경험",
+      "클라우드 데이터 웨어하우스 사용 경험",
+      "반도체·전자 공정 데이터에 대한 이해"
+    ],
+    "description": "데이터 파이프라인을 직접 개발하고 운영하는 기흥·동탄의 중소기업입니다.",
+    "regionId": "giheung"
+  },
+  {
     "id": "giheung-data-ai-mid-1",
     "name": "보봄랩스",
     "domain": "DATA_AI",
@@ -119,6 +168,56 @@
       "반도체·전자 공정 데이터에 대한 이해"
     ],
     "description": "기흥·동탄에 자리한 중견기업으로, 데이터 파이프라인 개발이 주력입니다.",
+    "regionId": "giheung"
+  },
+  {
+    "id": "giheung-data-ai-large-1",
+    "name": "달원애널리틱스",
+    "domain": "DATA_AI",
+    "tier": "LARGE",
+    "role": "LLM 애플리케이션 개발자",
+    "requiredSkills": [
+      "Python",
+      "FastAPI",
+      "LLM API"
+    ],
+    "requirements": [
+      "FastAPI로 추론 API를 제공해 본 경험",
+      "대규모 트래픽·데이터 환경에서 성능 문제를 다뤄 본 경험",
+      "Git으로 분석·학습 코드를 관리해 본 경험"
+    ],
+    "preferred": [
+      "Kaggle 등 대회 참여 경험",
+      "모델 서빙·모니터링 경험",
+      "생산 설비·검사 장비와 연동해 본 경험"
+    ],
+    "description": "기흥·동탄에 자리한 대기업으로, 문서 요약 AI 개발이 주력입니다.",
+    "regionId": "giheung"
+  },
+  {
+    "id": "giheung-embedded-startup-1",
+    "name": "다터디바이스",
+    "domain": "EMBEDDED",
+    "tier": "STARTUP",
+    "role": "임베디드 리눅스 개발자",
+    "requiredSkills": [
+      "C",
+      "C++",
+      "Linux",
+      "Device Driver"
+    ],
+    "requirements": [
+      "임베디드 리눅스 보드에서 애플리케이션을 개발한 경험",
+      "기획·디자인·개발을 넘나들며 일해 본 경험",
+      "C 포인터와 메모리 구조에 대한 이해",
+      "Git으로 펌웨어 소스를 관리해 본 경험"
+    ],
+    "preferred": [
+      "저전력 설계 경험",
+      "Yocto·Buildroot 빌드 경험",
+      "반도체·전자 공정 데이터에 대한 이해"
+    ],
+    "description": "차량용 전장 소프트웨어를 직접 개발하고 운영하는 기흥·동탄의 스타트업입니다.",
     "regionId": "giheung"
   },
   {
@@ -197,6 +296,30 @@
     "regionId": "giheung"
   },
   {
+    "id": "giheung-embedded-sme-4",
+    "name": "새람칩스",
+    "domain": "EMBEDDED",
+    "tier": "SME",
+    "role": "모터 제어 소프트웨어 개발자",
+    "requiredSkills": [
+      "C",
+      "C++",
+      "RTOS"
+    ],
+    "requirements": [
+      "오실로스코프로 신호를 확인하며 디버깅한 경험",
+      "서비스 하나를 처음부터 끝까지 직접 개발·운영해 본 경험",
+      "Git으로 펌웨어 소스를 관리해 본 경험",
+      "하드웨어 담당자와 함께 문제를 디버깅한 경험"
+    ],
+    "preferred": [
+      "저전력 설계 경험",
+      "생산 설비·검사 장비와 연동해 본 경험"
+    ],
+    "description": "로봇 제어기를 직접 개발하고 운영하는 기흥·동탄의 중소기업입니다.",
+    "regionId": "giheung"
+  },
+  {
     "id": "giheung-embedded-si-1",
     "name": "새울정보기술",
     "domain": "EMBEDDED",
@@ -240,6 +363,29 @@
     "preferred": [
       "기능 안전 규격 이해",
       "생산 설비·검사 장비와 연동해 본 경험"
+    ],
+    "description": "기흥·동탄에서 센서 모듈을 만드는 SI/SM 회사입니다.",
+    "regionId": "giheung"
+  },
+  {
+    "id": "giheung-embedded-si-3",
+    "name": "윤온정보통신",
+    "domain": "EMBEDDED",
+    "tier": "SI",
+    "role": "모터 제어 소프트웨어 개발자",
+    "requiredSkills": [
+      "C",
+      "C++",
+      "RTOS"
+    ],
+    "requirements": [
+      "오실로스코프로 신호를 확인하며 디버깅한 경험",
+      "요구사항 정의서·설계서를 보고 개발해 본 경험",
+      "Git으로 펌웨어 소스를 관리해 본 경험"
+    ],
+    "preferred": [
+      "저전력 설계 경험",
+      "반도체·전자 공정 데이터에 대한 이해"
     ],
     "description": "기흥·동탄에서 센서 모듈을 만드는 SI/SM 회사입니다.",
     "regionId": "giheung"
@@ -318,6 +464,31 @@
     "regionId": "giheung"
   },
   {
+    "id": "giheung-embedded-mid-4",
+    "name": "서로디바이스",
+    "domain": "EMBEDDED",
+    "tier": "MID",
+    "role": "임베디드 펌웨어 개발자",
+    "requiredSkills": [
+      "C",
+      "RTOS",
+      "MCU"
+    ],
+    "requirements": [
+      "MCU 펌웨어를 C로 개발해 본 경험",
+      "레거시 코드를 단계적으로 개선해 본 경험",
+      "회로도와 데이터시트를 읽을 수 있는 능력",
+      "Git으로 펌웨어 소스를 관리해 본 경험"
+    ],
+    "preferred": [
+      "오실로스코프·로직 분석기 사용 경험",
+      "저전력 설계 경험",
+      "생산 설비·검사 장비와 연동해 본 경험"
+    ],
+    "description": "기흥·동탄에서 산업용 컨트롤러를 만드는 중견기업입니다.",
+    "regionId": "giheung"
+  },
+  {
     "id": "giheung-embedded-large-1",
     "name": "호솔디바이스",
     "domain": "EMBEDDED",
@@ -392,6 +563,32 @@
     "regionId": "giheung"
   },
   {
+    "id": "giheung-embedded-large-4",
+    "name": "청나시스템즈",
+    "domain": "EMBEDDED",
+    "tier": "LARGE",
+    "role": "시스템 소프트웨어 엔지니어",
+    "requiredSkills": [
+      "C",
+      "C++",
+      "Linux",
+      "Linux Kernel"
+    ],
+    "requirements": [
+      "메모리·성능 프로파일링 도구를 사용해 본 경험",
+      "여러 팀과 인터페이스를 협의하며 개발한 경험",
+      "C 포인터와 메모리 구조에 대한 이해",
+      "UART·SPI·I2C 통신을 다뤄 본 경험"
+    ],
+    "preferred": [
+      "기능 안전 규격 이해",
+      "양산 제품 펌웨어 개발 경험",
+      "생산 설비·검사 장비와 연동해 본 경험"
+    ],
+    "description": "차량용 전장 소프트웨어를 직접 개발하고 운영하는 기흥·동탄의 대기업입니다.",
+    "regionId": "giheung"
+  },
+  {
     "id": "giheung-infra-startup-1",
     "name": "담울메이트",
     "domain": "INFRA",
@@ -414,6 +611,32 @@
       "생산 설비·검사 장비와 연동해 본 경험"
     ],
     "description": "클라우드 플랫폼을 직접 개발하고 운영하는 기흥·동탄의 스타트업입니다.",
+    "regionId": "giheung"
+  },
+  {
+    "id": "giheung-infra-startup-2",
+    "name": "루별네트웍스",
+    "domain": "INFRA",
+    "tier": "STARTUP",
+    "role": "DevOps 엔지니어",
+    "requiredSkills": [
+      "Linux",
+      "Kubernetes",
+      "Docker",
+      "Terraform"
+    ],
+    "requirements": [
+      "Kubernetes에 서비스를 배포하고 운영해 본 경험",
+      "요구사항이 자주 바뀌는 환경에서 빠르게 기능을 만들어 본 경험",
+      "TCP/IP·DNS·로드밸런서에 대한 이해",
+      "장애 상황에서 로그를 분석해 본 경험"
+    ],
+    "preferred": [
+      "서비스 메시 사용 경험",
+      "카오스 엔지니어링 경험",
+      "생산 설비·검사 장비와 연동해 본 경험"
+    ],
+    "description": "기흥·동탄에 자리한 스타트업으로, 모니터링 시스템 개발이 주력입니다.",
     "regionId": "giheung"
   },
   {
@@ -491,6 +714,30 @@
     "regionId": "giheung"
   },
   {
+    "id": "giheung-infra-sme-4",
+    "name": "도솔네트웍스",
+    "domain": "INFRA",
+    "tier": "SME",
+    "role": "사이트 신뢰성 엔지니어 (SRE)",
+    "requiredSkills": [
+      "Linux",
+      "Go",
+      "Kubernetes",
+      "Prometheus"
+    ],
+    "requirements": [
+      "장애 대응 후 재발 방지책을 정리해 본 경험",
+      "서비스 하나를 처음부터 끝까지 직접 개발·운영해 본 경험",
+      "장애 상황에서 로그를 분석해 본 경험"
+    ],
+    "preferred": [
+      "보안 그룹·IAM 정책 설계 경험",
+      "생산 설비·검사 장비와 연동해 본 경험"
+    ],
+    "description": "기흥·동탄에 자리한 중소기업으로, 사내 쿠버네티스 클러스터 개발이 주력입니다.",
+    "regionId": "giheung"
+  },
+  {
     "id": "giheung-infra-mid-1",
     "name": "온든클라우드",
     "domain": "INFRA",
@@ -512,6 +759,31 @@
       "반도체·전자 공정 데이터에 대한 이해"
     ],
     "description": "기흥·동탄에 자리한 중견기업으로, 클라우드 플랫폼 개발이 주력입니다.",
+    "regionId": "giheung"
+  },
+  {
+    "id": "giheung-infra-mid-2",
+    "name": "다온네트웍스",
+    "domain": "INFRA",
+    "tier": "MID",
+    "role": "클라우드 운영 엔지니어",
+    "requiredSkills": [
+      "Linux",
+      "AWS",
+      "Docker"
+    ],
+    "requirements": [
+      "Docker 이미지로 서비스를 배포해 본 경험",
+      "설계 근거를 문서로 남기고 리뷰받아 본 경험",
+      "장애 상황에서 로그를 분석해 본 경험",
+      "Git으로 설정 파일을 관리해 본 경험"
+    ],
+    "preferred": [
+      "보안 그룹·IAM 정책 설계 경험",
+      "카오스 엔지니어링 경험",
+      "생산 설비·검사 장비와 연동해 본 경험"
+    ],
+    "description": "데이터센터 운영을 직접 개발하고 운영하는 기흥·동탄의 중견기업입니다.",
     "regionId": "giheung"
   },
   {

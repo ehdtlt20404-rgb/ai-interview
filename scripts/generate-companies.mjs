@@ -33,6 +33,10 @@ const REGIONS = [
     pin: { x: 47, y: 34 },
     domains: { GAME: 9, WEB_BACKEND: 7, DATA_AI: 6, WEB_FRONTEND: 3, INFRA: 3 },
     tiers: { STARTUP: 5, SME: 9, SI: 2, MID: 6, LARGE: 6 },
+    /** 5-1h 추가분 (도시형 맵: 지역당 32~36곳) */
+    extra: { domains: { GAME: 2, WEB_BACKEND: 2, DATA_AI: 2, WEB_FRONTEND: 1, INFRA: 1 }, tiers: { STARTUP: 2, SME: 2, SI: 1, MID: 2, LARGE: 1 } },
+    /** 월드맵 지역 영역의 대표 좌표 */
+    center: { lon: 127.111, lat: 37.401 },
     legacy: ['WEB_BACKEND', 'WEB_FRONTEND', 'DATA_AI', 'GAME', 'INFRA'],
   },
   {
@@ -43,6 +47,10 @@ const REGIONS = [
     pin: { x: 45, y: 22 },
     domains: { WEB_FRONTEND: 9, MOBILE: 8, WEB_BACKEND: 6, DATA_AI: 3 },
     tiers: { STARTUP: 9, SME: 4, SI: 2, MID: 6, LARGE: 5 },
+    /** 5-1h 추가분 (도시형 맵: 지역당 32~36곳) */
+    extra: { domains: { WEB_FRONTEND: 3, MOBILE: 3, WEB_BACKEND: 2, DATA_AI: 1 }, tiers: { STARTUP: 3, SME: 2, SI: 1, MID: 2, LARGE: 1 } },
+    /** 월드맵 지역 영역의 대표 좌표 */
+    center: { lon: 127.036, lat: 37.5 },
     legacy: ['STARTUP', 'MOBILE'],
   },
   {
@@ -53,6 +61,10 @@ const REGIONS = [
     pin: { x: 26, y: 31 },
     domains: { WEB_BACKEND: 12, EMBEDDED: 8, INFRA: 3, WEB_FRONTEND: 3 },
     tiers: { STARTUP: 2, SME: 9, SI: 9, MID: 1, LARGE: 5 },
+    /** 5-1h 추가분 (도시형 맵: 지역당 32~36곳) */
+    extra: { domains: { WEB_BACKEND: 4, EMBEDDED: 3, INFRA: 1, WEB_FRONTEND: 1 }, tiers: { STARTUP: 1, SME: 3, SI: 3, MID: 1, LARGE: 1 } },
+    /** 월드맵 지역 영역의 대표 좌표 */
+    center: { lon: 126.887, lat: 37.482 },
     legacy: ['SI', 'EMBEDDED'],
   },
   {
@@ -63,6 +75,10 @@ const REGIONS = [
     pin: { x: 32, y: 21 },
     domains: { WEB_BACKEND: 9, INFRA: 6, DATA_AI: 4, MOBILE: 3 },
     tiers: { STARTUP: 3, SME: 8, SI: 3, MID: 4, LARGE: 4 },
+    /** 5-1h 추가분 (도시형 맵: 지역당 32~36곳) */
+    extra: { domains: { WEB_BACKEND: 4, INFRA: 3, DATA_AI: 2, MOBILE: 2 }, tiers: { STARTUP: 2, SME: 3, SI: 2, MID: 2, LARGE: 2 } },
+    /** 월드맵 지역 영역의 대표 좌표 */
+    center: { lon: 126.925, lat: 37.526 },
     legacy: [],
   },
   {
@@ -73,6 +89,10 @@ const REGIONS = [
     pin: { x: 37, y: 43 },
     domains: { EMBEDDED: 11, INFRA: 6, DATA_AI: 5 },
     tiers: { STARTUP: 2, SME: 9, SI: 2, MID: 5, LARGE: 4 },
+    /** 5-1h 추가분 (도시형 맵: 지역당 32~36곳) */
+    extra: { domains: { EMBEDDED: 5, INFRA: 3, DATA_AI: 3 }, tiers: { STARTUP: 2, SME: 4, SI: 1, MID: 2, LARGE: 2 } },
+    /** 월드맵 지역 영역의 대표 좌표 */
+    center: { lon: 127.09, lat: 37.22 },
     legacy: [],
   },
   {
@@ -83,6 +103,10 @@ const REGIONS = [
     pin: { x: 45, y: 58 },
     domains: { DATA_AI: 9, EMBEDDED: 6, WEB_BACKEND: 4, INFRA: 3 },
     tiers: { STARTUP: 4, SME: 7, SI: 1, MID: 6, LARGE: 4 },
+    /** 5-1h 추가분 (도시형 맵: 지역당 32~36곳) */
+    extra: { domains: { DATA_AI: 4, EMBEDDED: 3, WEB_BACKEND: 2, INFRA: 1 }, tiers: { STARTUP: 2, SME: 3, SI: 1, MID: 2, LARGE: 2 } },
+    /** 월드맵 지역 영역의 대표 좌표 */
+    center: { lon: 127.36, lat: 36.375 },
     legacy: [],
   },
   {
@@ -93,6 +117,10 @@ const REGIONS = [
     pin: { x: 75, y: 80 },
     domains: { GAME: 8, MOBILE: 7, WEB_BACKEND: 7 },
     tiers: { STARTUP: 4, SME: 7, SI: 2, MID: 5, LARGE: 4 },
+    /** 5-1h 추가분 (도시형 맵: 지역당 32~36곳) */
+    extra: { domains: { GAME: 4, MOBILE: 4, WEB_BACKEND: 4 }, tiers: { STARTUP: 3, SME: 3, SI: 2, MID: 2, LARGE: 2 } },
+    /** 월드맵 지역 영역의 대표 좌표 */
+    center: { lon: 129.13, lat: 35.172 },
     legacy: [],
   },
 ];
@@ -114,7 +142,8 @@ function mulberry32(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const rand = mulberry32(SEED);
+/** 5-1g 회사(1차)는 SEED 흐름 그대로, 5-1h 추가분(2차)은 별도 흐름 → 기존 168곳은 바이트 단위로 같다 */
+let rand = mulberry32(SEED);
 const pick = (list) => list[Math.floor(rand() * list.length)];
 function sample(list, n) {
   const pool = [...list];
@@ -140,6 +169,7 @@ const BAD_STEMS = new Set([
   '해물', '무리', '모사', '사보', '도수', '바보', '사기', '미안', '지린', '주리', '서리', '나비', '오리', '하리', '소음', '재해',
   '이연', '태음', '도우', '주인', '우울', '유린', '비린', '누린', '서운', '보온', '나라', '우리', '하나', '아해', '미로', '이리',
   '가해', '지진', '지연', '서울', '이로', '가음', '보음', '유리', '해안', '도비', '진리', '초음', '도로', '재원', '시원', '유원', '세원', '초원', '청원', '진원', '주원', '모음', '라인', '지인',
+  '별로', '가온', '지원', '은인', '이길',
 ]);
 
 const SUFFIX = {
@@ -343,11 +373,13 @@ for (const c of legacy) {
   byRegion.get(id).push({ ...c, regionId: id });
 }
 
-for (const region of REGIONS) {
+const countersOf = new Map(REGIONS.map((r) => [r.id, {}]));
+/** quota(분야·규모 수)만큼 회사를 만든다. legacyList(이미 배정된 기존 회사)만큼 빼고 */
+function generate(region, quota, legacyList) {
   const list = byRegion.get(region.id);
-  const domainLeft = { ...region.domains };
-  const tierLeft = { ...region.tiers };
-  for (const c of list) {
+  const domainLeft = { ...quota.domains };
+  const tierLeft = { ...quota.tiers };
+  for (const c of legacyList) {
     domainLeft[c.domain]--;
     tierLeft[c.tier]--;
   }
@@ -356,7 +388,7 @@ for (const region of REGIONS) {
   }
   // 규모 칸마다 남은 분야 중 가장 많이 남은 곳 (SI는 게임 제외) → 분야·규모가 고르게 섞인다
   const order = ['SI', 'LARGE', 'MID', 'STARTUP', 'SME'];
-  const counters = {};
+  const counters = countersOf.get(region.id);
   for (const tier of order) {
     for (let k = 0; k < tierLeft[tier]; k++) {
       const candidates = DOMAIN_ORDER.filter((d) => (domainLeft[d] ?? 0) > 0 && (tier !== 'SI' || SI_DOMAINS.has(d)));
@@ -377,9 +409,18 @@ for (const region of REGIONS) {
       });
     }
   }
-  const total = list.length;
-  const expected = Object.values(region.domains).reduce((a, b) => a + b, 0);
-  if (total !== expected) throw new Error(`${region.id}: ${total} != ${expected}`);
+}
+const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+for (const region of REGIONS) generate(region, region, [...byRegion.get(region.id)]);
+// 2차: 추가분 (별도 난수 흐름)
+rand = mulberry32(SEED + 1);
+for (const region of REGIONS) {
+  if (sum(region.extra.domains) !== sum(region.extra.tiers)) throw new Error(`${region.id}: extra mismatch`);
+  generate(region, region.extra, []);
+}
+for (const region of REGIONS) {
+  const expected = sum(region.domains) + sum(region.extra.domains);
+  if (byRegion.get(region.id).length !== expected) throw new Error(`${region.id}: ${byRegion.get(region.id).length} != ${expected}`);
 }
 
 // ===== 검증 + 쓰기 =====
@@ -406,9 +447,10 @@ const regions = REGIONS.map((r, i) => ({
   name: r.name,
   description: r.description,
   specialty: r.specialty,
-  companyCount: Object.values(r.domains).reduce((a, b) => a + b, 0),
+  companyCount: sum(r.domains) + sum(r.extra.domains),
   mapSeed: SEED + i * 7919,
   pin: r.pin,
+  center: r.center,
 }));
 fs.writeFileSync(path.join(RES, 'regions.json'), `${JSON.stringify(regions, null, 2)}\n`);
 console.log(`[GENERATE] regions=${regions.length} companies=${all.length} legacy=${legacy.length} blocked=${blocked.length}`);

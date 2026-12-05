@@ -751,3 +751,8 @@
 - 테스트: everyRegionLayoutValid(검사 + BFS 스폰 → 모든 문 앞·정류장), layoutDeterministicForSameSeed, playableAreaIsNotRectangle, buildingDensityMeetsThreshold, everyBuildingDoorFacesSidewalk, companiesOfSameDomainClustered(같은 분야 최근접 평균 < 전체 쌍 평균 × 0.6), fillerBuildingsHaveNoDoorEntryOrSign, plazaAtMostTwentyByFourteenWithBusStopAtEntrance, findNeighborhoodAtMapsLotToCompanyCluster, noRectangularDistrictFences, borderIsImpassable, streetScreensShowProps(거리 화면 85%에 소품 2개+), 미니맵 지형·동네 툴팁
 - 결정: 블록 둘레 인도는 NPC 길이라 소품을 두지 않는다 → 예전 "화면마다 소품 8개" 테스트는 거리 화면 기준으로 낮춤
 - 확인: 백엔드 수정 없음. 프론트 lint·test 187개·build 통과 (현재 카탈로그 168개, 확장 데이터 238개 둘 다 통과)
+### 5. 회사 확장 (168 → 238개)
+- 한 일: generate-companies.mjs 2차 패스(시드+1)로 지역마다 추가 분야·규모를 더해 32~36개 (판교 36·강남 35·구로 35·부산 34·여의도 33·기흥 33·대덕 32). 기존 168개는 바이트 그대로, 출력 결정적. 어색한 이름 어간 BAD_STEMS 추가
+  - regions.json에 companyCount·center(경위도) 추가 → Region.Center, RegionResponse.center (월드맵 지역 영역용)
+- 테스트: catalogHasThirtyTwoToThirtySixPerRegion, legacyCompanyIdsPreserved(5-1g id 168개 목록 파일과 대조), 지역 API 수치 갱신
+- 확인: ./gradlew test 213개 통과, bootRun(8091, 더미 키) → /api/regions 7곳 합계 238, /api/companies 238. 프론트 test 187개 통과(새 마을 파이프라인)

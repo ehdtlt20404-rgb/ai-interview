@@ -21,6 +21,7 @@ public record RegionResponse(
         List<String> specialtyLabels,
         long mapSeed,
         Region.Pin pin,
+        Region.Center center,
         int companyCount,
         List<TierCount> tierCounts,
         List<DomainCount> domainCounts
@@ -41,7 +42,7 @@ public record RegionResponse(
                 .sorted(Comparator.comparingInt(DomainCount::count).reversed())
                 .toList();
         return new RegionResponse(r.id(), r.name(), r.description(), r.specialty(),
-                r.specialty().stream().map(CompanyDomain::label).toList(), r.mapSeed(), r.pin(), companies.size(),
+                r.specialty().stream().map(CompanyDomain::label).toList(), r.mapSeed(), r.pin(), r.center(), companies.size(),
                 tiers, domains);
     }
 }
