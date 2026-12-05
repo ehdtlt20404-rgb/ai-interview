@@ -98,8 +98,8 @@ describe('getSpawnPoint', () => {
       expect(getSpawnPoint(from, LAYOUT)).toEqual({ x: DEFAULT_SPAWN.x, y: DEFAULT_SPAWN.y, from: null });
     }
     // 기본 스폰은 광장 분수 아래
-    const plaza = LAYOUT.districts.find((d) => d.kind === 'plaza')!;
-    expect(DEFAULT_SPAWN.x).toBe((plaza.rect.tileX + plaza.rect.widthTiles / 2) * TILE);
+    const plaza = LAYOUT.plaza;
+    expect(DEFAULT_SPAWN.x).toBe((plaza.tileX + plaza.widthTiles / 2) * TILE);
   });
 });
 
@@ -126,8 +126,7 @@ describe('layout', () => {
 
 describe('roads', () => {
   it('roadsDoNotRunUnderBuildings', async () => {
-    const { ROADS } = await import('../config/world');
-    for (const r of ROADS) {
+    for (const r of LAYOUT.roads) {
       const road = { x: r.tileX * TILE, y: r.tileY * TILE, width: r.widthTiles * TILE, height: r.heightTiles * TILE };
       for (const b of BUILDINGS) {
         const a = buildingRect(b);

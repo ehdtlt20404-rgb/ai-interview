@@ -137,9 +137,9 @@ describe('collision (지역 마을 7곳)', () => {
   it('decorHasNoCollisionBox', () => {
     const crosswalkTiles = new Set<number>([...Object.values(CROSSWALK.onHorizontalRoad), ...Object.values(CROSSWALK.onVerticalRoad)]);
     for (const { id, map, objects, collision } of CASES) {
-      const decor = objects.filter((o) => o.kind === 'decor');
-      expect(decor.length, id).toBeGreaterThan(0);
-      for (const o of decor) {
+      // 장식(머리 위 전깃줄)은 충돌 박스가 없다 (도시형 마을에는 기본으로 없어서 직접 하나 넣어 본다)
+      expect(collisionBoxFor('decor', { tileX: 3, tileY: 3, widthTiles: 1, heightTiles: 1 })).toBeNull();
+      for (const o of objects.filter((x) => x.kind === 'decor')) {
         expect(collisionBoxFor(o.kind, o.footprint), o.label).toBeNull();
         // 장식(입구 전깃줄)은 머리 위(above)에 그려지고 그 칸 objects는 비어 있다 → 밑으로 지나간다
         expect(map.layers.above[o.footprint.tileY]![o.footprint.tileX], o.label).not.toBe(EMPTY);
@@ -205,11 +205,12 @@ describe('collision (지역 마을 7곳)', () => {
     expect(merged).toContainEqual({ x: 20, y: 5, w: 1, h: 1, kind: 'fence' });
     // 실제 마을: 바디 수가 크게 줄고, 덮는 넓이는 같다
     const area = (list: readonly Box[]) => list.reduce((s, b) => s + b.w * b.h, 0);
+    // 실제 마을: 지형(물·숲·언덕) 띠도 합쳐진다 (행 띠 → 세로로 이어 붙임)
     const { objects, collision } = CASES[0]!;
-    const fenceObjects = objects.filter((o) => o.kind === 'fence').map((o) => collisionBoxFor(o.kind, o.footprint)!);
-    const fenceMerged = collision.boxes.filter((b) => b.kind === 'fence');
-    expect(fenceMerged.length).toBeLessThan(fenceObjects.length / 4);
-    expect(area(fenceMerged)).toBe(area(fenceObjects));
+    const terrainObjects = objects.filter((o) => o.kind === 'terrain').map((o) => collisionBoxFor(o.kind, o.footprint)!);
+    const terrainMerged = collision.boxes.filter((b) => b.kind === 'terrain');
+    expect(terrainMerged.length).toBeLessThan(terrainObjects.length);
+    expect(area(terrainMerged)).toBe(area(terrainObjects));
     expect(collision.raw).toBeGreaterThan(collision.boxes.length);
   });
 

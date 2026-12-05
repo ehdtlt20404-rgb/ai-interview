@@ -1,20 +1,12 @@
-/** 마을 수치 (5-1c: Kenney 16px 타일 × 3, 5-1g: 지역 마을 128×78 타일, 4×3 구역 — 모든 지역이 같은 격자) */
+/** 마을 수치 (5-1c: Kenney 16px 타일 × 3, 마을 128×78 타일) */
 export const SOURCE_TILE = 16;
 export const TILE_SCALE = 3;
 /** 화면상 타일 크기 */
 export const TILE = SOURCE_TILE * TILE_SCALE; // 48
 
-/** 구역 1칸 크기(타일)와 구역 사이 대로 폭(4차선) */
-export const DISTRICT_W = 28;
-export const DISTRICT_H = 22;
-export const AVENUE = 4;
-/** 맵 가장자리: 울타리 1칸 + 바깥 인도 1칸 */
-export const MAP_MARGIN = 2;
-export const DISTRICT_COLS = 4;
-export const DISTRICT_ROWS = 3;
-
-export const MAP_TILES_W = MAP_MARGIN * 2 + DISTRICT_COLS * DISTRICT_W + (DISTRICT_COLS - 1) * AVENUE; // 128
-export const MAP_TILES_H = MAP_MARGIN * 2 + DISTRICT_ROWS * DISTRICT_H + (DISTRICT_ROWS - 1) * AVENUE; // 78
+/** 마을 크기(타일). 5-1h: 도시형 — 지형·도로망은 지역 프리셋으로 만든다 (city/) */
+export const MAP_TILES_W = 128;
+export const MAP_TILES_H = 78;
 export const MAP_WIDTH = TILE * MAP_TILES_W; // 6144
 export const MAP_HEIGHT = TILE * MAP_TILES_H; // 3744
 
@@ -36,24 +28,3 @@ export interface TileRect {
   widthTiles: number;
   heightTiles: number;
 }
-
-/** 구역 (col, row)의 왼쪽 위 타일 */
-export function districtOrigin(col: number, row: number): { x: number; y: number } {
-  return { x: MAP_MARGIN + col * (DISTRICT_W + AVENUE), y: MAP_MARGIN + row * (DISTRICT_H + AVENUE) };
-}
-
-/** 4차선 대로: 구역 사이 세로 2줄 + 가로 2줄. 울타리 안쪽 끝에서 끝까지 */
-export const ROADS: readonly TileRect[] = [
-  ...Array.from({ length: DISTRICT_COLS - 1 }, (_, i) => ({
-    tileX: districtOrigin(i, 0).x + DISTRICT_W,
-    tileY: 1,
-    widthTiles: AVENUE,
-    heightTiles: MAP_TILES_H - 2,
-  })),
-  ...Array.from({ length: DISTRICT_ROWS - 1 }, (_, i) => ({
-    tileX: 1,
-    tileY: districtOrigin(0, i).y + DISTRICT_H,
-    widthTiles: MAP_TILES_W - 2,
-    heightTiles: AVENUE,
-  })),
-];

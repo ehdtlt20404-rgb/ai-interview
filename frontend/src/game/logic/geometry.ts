@@ -1,6 +1,6 @@
 import type { CompanyTier } from '../../api/types';
 import type { BuildingConfig } from '../config/buildings';
-import { TILE } from '../config/world';
+import { TILE, type TileRect } from '../config/world';
 
 export interface Point {
   x: number;
@@ -25,7 +25,7 @@ export function buildingRect(b: BuildingConfig): Rect {
 }
 
 /** 문 타일 좌표: 맨 아랫줄, 가로 가운데 (짝수 폭이면 가운데 오른쪽 칸 — 타일맵 칸에 맞춘다) */
-export function doorTile(b: BuildingConfig): { tileX: number; tileY: number } {
+export function doorTile(b: TileRect): { tileX: number; tileY: number } {
   return { tileX: b.tileX + Math.floor(b.widthTiles / 2), tileY: b.tileY + b.heightTiles - 1 };
 }
 

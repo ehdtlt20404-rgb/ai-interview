@@ -4,11 +4,10 @@ import { MAP_HEIGHT, MAP_WIDTH, TILE } from '../config/world';
 import { companiesIn } from '../../test/companies';
 import { layoutOf } from '../../test/regionLayouts';
 import { BLOCK_HOLD_MS, BLOCK_REPEAT_MS, blockingKind, initialBlockState, pressedDirs, stepBlocked } from './blockedFeedback';
-import { districtSummary, minimapHoverAt, minimapToWorld } from './minimap';
+import { minimapHoverAt, minimapToWorld, terrainRuns } from './minimap';
 
 const SIZE = { width: 256, height: 156 }; // 128×78 타일 × 2px
 const LAYOUT = layoutOf('pangyo');
-const block = (label: string) => LAYOUT.districts.find((d) => d.label === label)!;
 
 describe('minimap', () => {
   it('minimapToWorldMapsCorners', () => {
@@ -24,25 +23,35 @@ describe('minimap', () => {
     expect(minimapToWorld(2, 2, SIZE)).toEqual({ x: TILE, y: TILE });
   });
 
-  it('summarizesDistrictCompaniesByTier', () => {
-    // 블록마다: 블록 이름 · 분야 · 규모별 수 (건물 = 그 지역 회사)
+  it('summarizesNeighborhoodCompaniesByTier', () => {
+    // 회사 건물 바로 앞(문 앞 인도)에 마우스 → 그 회사 동네: 이름 · 분야 · 규모별 수
     const companies = companiesIn('pangyo');
-    for (const d of LAYOUT.districts.filter((x) => x.kind === 'company')) {
-      const s = districtSummary(d, LAYOUT.buildings);
-      const ids = LAYOUT.buildings.filter((b) => b.district === d.key).map((b) => b.companyId);
-      expect(s.title).toBe(d.label);
-      expect(s.field).toBe(companies.find((c) => c.id === ids[0])!.domainLabel);
-      expect(s.total).toBe(ids.length);
-      expect(s.countText).toMatch(/^(스타트업|중소|SI|중견|대기업) \d/);
+    for (const n of LAYOUT.neighborhoods) {
+      const b = LAYOUT.buildings.find((x) => x.companyId === n.companyIds[0])!;
+      const px = (b.tileX + 0.5) * 2;
+      const py = (b.tileY + b.heightTiles + 0.5) * 2;
+      const hover = minimapHoverAt(px, py, SIZE, LAYOUT);
+      expect(hover.kind, n.label).toBe('neighborhood');
+      if (hover.kind !== 'neighborhood') continue;
+      expect(hover.summary.title).toBe(n.label);
+      expect(hover.summary.field).toBe(companies.find((c) => c.id === n.companyIds[0])!.domainLabel);
+      expect(hover.summary.total).toBe(n.companyIds.length);
+      expect(hover.summary.countText).toMatch(/^(스타트업|중소|SI|중견|대기업) \d/);
     }
-    expect(districtSummary(block('게임 1지구'), LAYOUT.buildings).field).toBe('게임');
-    const plaza = LAYOUT.districts.find((d) => d.kind === 'plaza')!;
-    const park = LAYOUT.districts.find((d) => d.kind === 'park')!;
-    expect(districtSummary(plaza, LAYOUT.buildings)).toMatchObject({ field: '광장', total: 0, countText: '회사 없음' });
-    expect(districtSummary(park, LAYOUT.buildings)).toMatchObject({ field: '공원', total: 0 });
-    // 대로 위
-    const road = LAYOUT.roads[0]!;
-    expect(minimapHoverAt((road.tileX + 1) * 2 + 1, (road.tileY + 5) * 2 + 1, SIZE, LAYOUT).kind).toBe('road');
+    // 광장
+    const p = LAYOUT.plaza;
+    const plaza = minimapHoverAt((p.tileX + 1) * 2, (p.tileY + 1) * 2, SIZE, LAYOUT);
+    expect(plaza).toMatchObject({ kind: 'neighborhood', summary: { title: '중앙 광장', field: '광장', total: 0, countText: '회사 없음' } });
+    // 회사에서 먼 곳(숲)은 길
+    expect(minimapHoverAt(1, 1, SIZE, LAYOUT).kind).toBe('road');
+  });
+
+  it('terrainRunsCoverEveryNonLandTile', () => {
+    const runs = terrainRuns(LAYOUT.terrain);
+    const covered = runs.reduce((acc, r) => acc + r.width, 0);
+    const blocked = LAYOUT.terrain.join('').replace(/\./g, '').length;
+    expect(covered).toBe(blocked);
+    expect(runs.every((r) => LAYOUT.terrain[r.y]!.slice(r.x, r.x + r.width) === r.code.repeat(r.width))).toBe(true);
   });
 
   it('firesBlockedFeedbackAfterHoldingIntoWall', () => {

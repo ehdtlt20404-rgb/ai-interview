@@ -1,4 +1,5 @@
 import { MAP_TILES_H, MAP_TILES_W, TILE, type TileRect } from '../config/world';
+import { isBlockingTerrain } from './city/terrain';
 import { OBJECT_KINDS, type ObjectKind, type TownLayout } from './townLayout';
 
 /**
@@ -39,6 +40,8 @@ export function collisionBoxFor(kind: ObjectKind, footprint: TileRect): Box | nu
   const f = footprint;
   switch (kind) {
     case 'building':
+    case 'filler_building':
+    case 'terrain':
     case 'fence':
     case 'car':
       return { x: f.tileX, y: f.tileY, w: f.widthTiles, h: f.heightTiles };
@@ -61,11 +64,36 @@ export function collisionBoxFor(kind: ObjectKind, footprint: TileRect): Box | nu
   }
 }
 
-/** 레이아웃의 모든 배치 물체 (건물·소품·분수·맵 테두리 울타리 + 입구 위 전깃줄은 decor) */
+/** 막히는 지형(물·숲·언덕)을 행마다 이어진 띠로 (다리 아래 물은 빼고) */
+function terrainRuns(layout: TownLayout): PlacedObject[] {
+  const onRoad = (x: number, y: number) =>
+    layout.roads.some((r) => x >= r.tileX && x < r.tileX + r.widthTiles && y >= r.tileY && y < r.tileY + r.heightTiles);
+  const out: PlacedObject[] = [];
+  layout.terrain.forEach((row, y) => {
+    let start = -1;
+    for (let x = 0; x <= row.length; x++) {
+      const blocking = x < row.length && isBlockingTerrain(row[x]) && !onRoad(x, y);
+      if (blocking && start < 0) start = x;
+      if (!blocking && start >= 0) {
+        out.push({ kind: 'terrain', label: `terrain@${start},${y}`, footprint: { tileX: start, tileY: y, widthTiles: x - start, heightTiles: 1 } });
+        start = -1;
+      }
+    }
+  });
+  return out;
+}
+
+/** 레이아웃의 모든 배치 물체 (회사·일반 건물·지형·소품·분수·맵 테두리 울타리 + 전깃줄은 decor) */
 export function placedObjects(layout: TownLayout): PlacedObject[] {
   const W = layout.width;
   const H = layout.height;
   return [
+    ...layout.fillers.map((f) => ({
+      kind: 'filler_building' as const,
+      label: `filler-${f.kind}@${f.tileX},${f.tileY}`,
+      footprint: { tileX: f.tileX, tileY: f.tileY, widthTiles: f.widthTiles, heightTiles: f.heightTiles },
+    })),
+    ...terrainRuns(layout),
     ...layout.buildings.map((b) => ({
       kind: 'building' as const,
       label: b.companyId,
@@ -76,7 +104,7 @@ export function placedObjects(layout: TownLayout): PlacedObject[] {
       label: `${p.name}@${p.x},${p.y}`,
       footprint: { tileX: p.x, tileY: p.y - (p.tiles.length - 1), widthTiles: 1, heightTiles: p.tiles.length },
     })),
-    // 지구 입구 아치 위 전깃줄: 머리 위 장식이라 충돌 없음
+    // 머리 위 전깃줄: 장식이라 충돌 없음
     ...layout.wires.map(([x, y]) => ({
       kind: 'decor' as const,
       label: `wire@${x},${y}`,
@@ -91,7 +119,7 @@ export function placedObjects(layout: TownLayout): PlacedObject[] {
   ];
 }
 
-const MERGEABLE: ReadonlySet<ObjectKind> = new Set(['fence']);
+const MERGEABLE: ReadonlySet<ObjectKind> = new Set(['fence', 'terrain']);
 
 /**
  * 붙어 있는 박스를 합친다 (같은 종류만): 먼저 같은 줄·같은 높이로 가로 이음, 다음 같은 열·같은 폭으로 세로 이음.

@@ -164,8 +164,35 @@
   fill: var(--c-bg-deep);
 }
 
-.mapDistrict {
-  opacity: 0.35;
+/* 미니맵 지형: 물·숲·언덕·해변 */
+.mapTerrain[data-terrain='~'] {
+  fill: #3b82c4;
+}
+
+.mapTerrain[data-terrain='T'] {
+  fill: #2f6b3a;
+}
+
+.mapTerrain[data-terrain='^'] {
+  fill: #7a8a4e;
+}
+
+.mapTerrain[data-terrain='s'] {
+  fill: #e8d49a;
+}
+
+.mapRoad {
+  fill: #4b5563;
+}
+
+.mapPlaza {
+  fill: #e7d3a8;
+}
+
+/* 일반 건물: 회색 점 */
+.mapFiller {
+  fill: #9ca3af;
+  opacity: 0.75;
 }
 
 .mapBuilding {

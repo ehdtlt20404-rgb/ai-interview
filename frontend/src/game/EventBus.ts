@@ -1,7 +1,6 @@
 import * as Phaser from 'phaser';
 
 import type { CompanyTier } from '../api/types';
-import type { DistrictKey } from './maps/districts';
 
 /** React ↔ Phaser 이벤트. 마을 씬은 상태를 emit만 하고, React는 HUD를 그리며 pause만 보낸다 */
 export const TOWN_EVENTS = {
@@ -43,7 +42,8 @@ export interface NearPayload {
 }
 
 export interface DistrictPayload {
-  key: DistrictKey;
+  /** 동네 id ('plaza' = 광장) */
+  key: string;
   title: string;
 }
 

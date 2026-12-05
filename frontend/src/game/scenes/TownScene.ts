@@ -50,7 +50,8 @@ import { CameraFollow, minimapIgnoreList } from '../logic/townCamera';
 import { townZoomFor, worldToScreen } from '../logic/viewport';
 import { buildTownTilemap } from '../maps/buildTownTilemap';
 import { FOOT, FOOT_OFFSET, boxToPixels, buildCollision, footRectAt, type TownCollision } from '../maps/collision';
-import { districtTitle, findDistrictAt, type DistrictKey } from '../maps/districts';
+import { findNeighborhoodAt, hitKey, hitLabel } from '../maps/city/neighborhoods';
+import { layoutStats } from '../maps/regionLayout';
 import { validateLayout, type MapLabel, type PlacedBuilding, type TownLayout } from '../maps/townLayout';
 import { PEOPLE } from '../maps/urbanTiles';
 import { Npc } from '../town/Npc';
@@ -88,7 +89,7 @@ export class TownScene extends Phaser.Scene {
   private npcs: Npc[] = [];
   private facing: Facing = 'up';
   private nearId: string | null = null;
-  private district: DistrictKey | null = null;
+  private district: string | null = null;
   /** 충돌 디버그 오버레이 (개발 모드: F3 또는 ?debugCollision=1) */
   private debugGraphics: Phaser.GameObjects.Graphics | null = null;
   /** 진입 반경 안 문의 노란 외곽 글로우 (town:near에 연동) */
@@ -204,10 +205,11 @@ export class TownScene extends Phaser.Scene {
       }
     }
     devLog(`[TOWN] npc spawned=${this.npcs.length} count=${this.npcs.length}`);
-    const blocks = this.layout.districts.filter((d) => d.kind === 'company').length;
+    const stats = layoutStats(this.layout);
     devLog(
-      `[TOWN] region=${this.layout.regionId} size=${MAP_TILES_W}x${MAP_TILES_H} blocks=${blocks} buildings=${this.buildings.length} npcs=${this.npcs.length}`,
+      `[TOWN] region=${this.layout.regionId} roads=${stats.roads} blocks=${stats.blocks} lots=${stats.lots} companies=${stats.companies} fillers=${stats.fillers} density=${stats.density.toFixed(2)}`,
     );
+    devLog(`[TOWN] size=${MAP_TILES_W}x${MAP_TILES_H} npcs=${this.npcs.length} neighborhoods=${this.layout.neighborhoods.length}`);
 
     // 카메라: 플레이어 추적(lerp 0.1), 맵 경계에서 멈춤. 캔버스는 창 크기를 따른다 (Scale.RESIZE)
     // 미니맵은 React SVG라 미니맵 카메라가 없고, main 카메라에는 ignore를 걸지 않는다
@@ -528,16 +530,16 @@ export class TownScene extends Phaser.Scene {
     EventBus.emit(TOWN_EVENTS.busNear, payload);
   }
 
-  /** 지구 경계를 넘으면 배너용 이벤트 (대로 위에서는 직전 지구 유지) */
+  /** 동네(같은 분야 회사 무리)·광장에 들어서면 배너용 이벤트 (어디에도 안 속한 길 위에서는 직전 동네 유지) */
   private updateDistrict(): void {
-    const d = findDistrictAt(this.layout.districts, this.player.x, this.player.y);
-    if (!d || d.key === this.district) {
+    const hit = findNeighborhoodAt(this.layout, this.player.x, this.player.y);
+    if (!hit || hitKey(hit) === this.district) {
       return;
     }
-    this.district = d.key;
-    const title = districtTitle(d);
+    this.district = hitKey(hit);
+    const title = hitLabel(hit);
     devLog(`[TOWN] district enter name=${title}`);
-    const payload: DistrictPayload = { key: d.key, title };
+    const payload: DistrictPayload = { key: this.district, title };
     EventBus.emit(TOWN_EVENTS.district, payload);
   }
 }

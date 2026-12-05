@@ -7,7 +7,7 @@ import { Minimap } from './TownHud';
 
 const LAYOUT = layoutOf('pangyo');
 const BUILDINGS = LAYOUT.buildings;
-const blockOf = (companyId: string) => LAYOUT.districts.find((d) => d.key === BUILDINGS.find((b) => b.companyId === companyId)!.district)!;
+const hoodOf = (companyId: string) => LAYOUT.neighborhoods.find((n) => n.companyIds.includes(companyId))!;
 
 // 미니맵 실제 크기: 128×78 타일을 2px씩 (jsdom은 레이아웃이 없어 크기를 정해 준다)
 const PX = 2;
@@ -32,23 +32,22 @@ function renderMinimap() {
 }
 
 describe('Minimap', () => {
-  it('minimapTooltipShowsDistrictAndCounts', () => {
+  it('minimapTooltipShowsNeighborhoodAndCounts', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const svg = renderMinimap();
     expect(screen.queryByTestId('minimap-tooltip')).not.toBeInTheDocument();
 
-    // 지구 빈 자리: 지구명 · 분야 · 규모별 회사 수
-    const d = blockOf('data-ai-mid');
-    const n = BUILDINGS.filter((b) => b.district === d.key).length;
-    fireEvent.mouseMove(svg, at(d.rect.tileX, d.rect.tileY)); // 둘레 인도 (건물 없음)
+    // 회사 문 앞 인도: 동네 이름 · 분야 · 규모별 회사 수
+    const hood = hoodOf('data-ai-mid');
+    const mid = BUILDINGS.find((x) => x.companyId === 'data-ai-mid')!;
+    fireEvent.mouseMove(svg, at(mid.tileX, mid.tileY + mid.heightTiles));
     const tip = screen.getByTestId('minimap-tooltip');
-    expect(tip).toHaveTextContent(d.label);
+    expect(tip).toHaveTextContent(hood.label);
     expect(tip).toHaveTextContent('데이터·AI');
-    expect(log).toHaveBeenCalledWith(`[MINIMAP] hover district=${d.label} companies=${n}`);
+    expect(log).toHaveBeenCalledWith(`[MINIMAP] hover district=${hood.label} companies=${hood.companyIds.length}`);
 
     // 광장
-    const plaza = LAYOUT.districts.find((x) => x.kind === 'plaza')!;
-    fireEvent.mouseMove(svg, at(plaza.rect.tileX, plaza.rect.tileY));
+    fireEvent.mouseMove(svg, at(LAYOUT.plaza.tileX, LAYOUT.plaza.tileY));
     expect(screen.getByTestId('minimap-tooltip')).toHaveTextContent('회사 없음');
 
     // 건물 점: 회사명 + 규모 배지
@@ -70,5 +69,14 @@ describe('Minimap', () => {
     fireEvent.mouseLeave(svg);
     expect(screen.queryByTestId('minimap-tooltip')).not.toBeInTheDocument();
     log.mockRestore();
+  });
+
+  it('minimapDrawsTerrainRoadsAndBuildings', () => {
+    renderMinimap();
+    const svg = screen.getByTestId('minimap-svg');
+    // 실제 지형(물·숲·언덕) 띠, 도로, 일반 건물 점이 그려진다
+    expect(svg.querySelectorAll('[data-terrain]').length).toBeGreaterThan(50);
+    expect(screen.getAllByTestId('minimap-road')).toHaveLength(LAYOUT.roads.length);
+    expect(svg.querySelectorAll('[data-tier]').length).toBe(BUILDINGS.length);
   });
 });

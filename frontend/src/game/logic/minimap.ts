@@ -1,7 +1,8 @@
 import { COMPANY_DOMAIN_LABEL, COMPANY_TIERS, type CompanyTier } from '../../api/types';
 import { TIER_SHORT } from '../config/buildings';
 import { MAP_HEIGHT, MAP_WIDTH, TILE } from '../config/world';
-import { districtTitle, findDistrictAt, type District } from '../maps/districts';
+import { findNeighborhoodAt, PLAZA_LABEL } from '../maps/city/neighborhoods';
+import type { TerrainCode } from '../maps/city/terrain';
 import type { PlacedBuilding, TownLayout } from '../maps/townLayout';
 
 export interface MinimapSize {
@@ -10,7 +11,7 @@ export interface MinimapSize {
 }
 
 /** 미니맵에 필요한 레이아웃 부분 */
-export type MinimapLayout = Pick<TownLayout, 'districts' | 'buildings'>;
+export type MinimapLayout = Pick<TownLayout, 'buildings' | 'fillers' | 'neighborhoods' | 'lots' | 'plaza' | 'terrain' | 'roads'>;
 
 /** 미니맵 위 픽셀(왼쪽 위 기준) → 월드 px. 미니맵 밖은 맵 가장자리로 붙인다 */
 export function minimapToWorld(px: number, py: number, size: MinimapSize): { x: number; y: number } {
@@ -21,10 +22,34 @@ export function minimapToWorld(px: number, py: number, size: MinimapSize): { x: 
   };
 }
 
-export interface DistrictSummary {
-  key: District['key'];
+/** 지형 한 줄 띠 (미니맵 그리기용, 땅 '.'은 빼고) */
+export interface TerrainRun {
+  x: number;
+  y: number;
+  width: number;
+  code: Exclude<TerrainCode, '.'>;
+}
+
+/** 지형 마스크 → 행마다 같은 지형이 이어진 띠 (미니맵이 칸마다 사각형을 그리지 않게) */
+export function terrainRuns(terrain: TownLayout['terrain']): TerrainRun[] {
+  const out: TerrainRun[] = [];
+  terrain.forEach((row, y) => {
+    let x = 0;
+    while (x < row.length) {
+      const code = row[x] as TerrainCode;
+      let end = x + 1;
+      while (end < row.length && row[end] === code) end++;
+      if (code !== '.') out.push({ x, y, width: end - x, code });
+      x = end;
+    }
+  });
+  return out;
+}
+
+export interface NeighborhoodSummary {
+  key: string;
   title: string;
-  /** 분야: 회사 블록은 분야명, 광장·공원은 그 이름 */
+  /** 분야 (광장은 "광장") */
   field: string;
   /** 규모별 회사 수 (있는 규모만, 작은 회사부터) */
   counts: Array<{ tier: CompanyTier; label: string; n: number }>;
@@ -33,17 +58,13 @@ export interface DistrictSummary {
   countText: string;
 }
 
-const FIELD_OF_KIND: Record<Exclude<District['kind'], 'company'>, string> = { plaza: '광장', park: '공원' };
-
-export function districtSummary(district: District, buildings: readonly PlacedBuilding[]): DistrictSummary {
-  const here = buildings.filter((b) => b.district === district.key);
+function summarize(key: string, title: string, field: string, here: readonly PlacedBuilding[]): NeighborhoodSummary {
   const counts = COMPANY_TIERS.map((tier) => ({ tier, label: TIER_SHORT[tier], n: here.filter((b) => b.tier === tier).length })).filter(
     (c) => c.n > 0,
   );
-  const field = district.domain ? COMPANY_DOMAIN_LABEL[district.domain] : FIELD_OF_KIND[district.kind as 'plaza' | 'park'];
   return {
-    key: district.key,
-    title: districtTitle(district),
+    key,
+    title,
     field,
     counts,
     total: here.length,
@@ -53,10 +74,10 @@ export function districtSummary(district: District, buildings: readonly PlacedBu
 
 export type MinimapHover =
   | { kind: 'building'; building: PlacedBuilding }
-  | { kind: 'district'; summary: DistrictSummary }
+  | { kind: 'neighborhood'; summary: NeighborhoodSummary }
   | { kind: 'road' };
 
-/** 미니맵 위 마우스 자리 → 건물 / 지구 / 대로 (구역 판정은 findDistrictAt) */
+/** 미니맵 위 마우스 자리 → 회사 건물 / 동네(findNeighborhoodAt) / 길 */
 export function minimapHoverAt(px: number, py: number, size: MinimapSize, layout: MinimapLayout): MinimapHover {
   const world = minimapToWorld(px, py, size);
   const tx = Math.floor(world.x / TILE);
@@ -65,6 +86,10 @@ export function minimapHoverAt(px: number, py: number, size: MinimapSize, layout
     (b) => tx >= b.tileX && tx < b.tileX + b.widthTiles && ty >= b.tileY && ty < b.tileY + b.heightTiles,
   );
   if (building) return { kind: 'building', building };
-  const district = findDistrictAt(layout.districts, world.x, world.y);
-  return district ? { kind: 'district', summary: districtSummary(district, layout.buildings) } : { kind: 'road' };
+  const hit = findNeighborhoodAt(layout, world.x, world.y);
+  if (!hit) return { kind: 'road' };
+  if (hit.kind === 'plaza') return { kind: 'neighborhood', summary: summarize('plaza', PLAZA_LABEL, '광장', []) };
+  const n = hit.neighborhood;
+  const here = layout.buildings.filter((b) => n.companyIds.includes(b.companyId));
+  return { kind: 'neighborhood', summary: summarize(n.id, n.label, COMPANY_DOMAIN_LABEL[n.domain], here) };
 }

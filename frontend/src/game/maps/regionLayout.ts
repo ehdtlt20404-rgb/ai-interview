@@ -1,13 +1,15 @@
-import { COMPANY_DOMAIN_LABEL, type CompanyDomain, type CompanyTier } from '../../api/types';
-import { BUILDING_SIZE } from '../config/buildings';
-import { DISTRICT_COLS, DISTRICT_H, DISTRICT_ROWS, DISTRICT_W, MAP_TILES_H, MAP_TILES_W, ROADS, districtOrigin } from '../config/world';
-import { DOMAIN_THEME, PARK_COLOR, PLAZA_COLOR, type District, type Side } from './districts';
-import { blockRowFits, buildDistrict, carsOn, curbSlots, type DistrictCompany, type DistrictParts, type TownLayout } from './townLayout';
-
-/**
- * 지역 마을 (5-1g): 4×3 구역 = 중앙 광장 1 + 공원 1 + 회사 블록 10 (블록당 2~3채).
- * 같은 지역·회사·seed면 항상 같은 배치 (Math.random 없음).
- */
+import type { CompanyDomain, CompanyTier } from '../../api/types';
+import { MAP_TILES_H, MAP_TILES_W } from '../config/world';
+import { buildingDensity } from './city/density';
+import { buildBlocks, assignCompaniesToLots, fillRemainingLots, subdivideLots, type Lot, type TallRows } from './city/lots';
+import { clusterNeighborhoods } from './city/neighborhoods';
+import { presetFor } from './city/presets';
+import { choosePlazaBlock, placeProps, plazaRect, plazaSideStrips } from './city/props';
+import { mulberry32, pick } from './city/random';
+import { buildRoadNetwork } from './city/roads';
+import { buildTerrainMask } from './city/terrain';
+import { DOMAIN_THEME } from './themes';
+import { FILLER_STYLES, styleFor, validateLayout, type FillerBuilding, type FillerKind, type PlacedBuilding, type TownLayout } from './townLayout';
 
 /** 레이아웃에 필요한 지역 정보 (GET /api/regions 일부) */
 export interface RegionInfo {
@@ -22,197 +24,123 @@ export interface RegionCompany {
   tier: CompanyTier;
 }
 
-export const COMPANY_BLOCKS = DISTRICT_COLS * DISTRICT_ROWS - 2; // 10
-export const MIN_PER_BLOCK = 2;
-export const MAX_PER_BLOCK = 3;
+const FILLER_KINDS: readonly FillerKind[] = ['cafe', 'store', 'apartment', 'bank', 'restaurant'];
 
-/** 결정적 난수 [0, 1) */
-export function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+/** 일반 건물 종류: 키 큰 건물은 아파트, 공장 지역은 공장이 많다 */
+function fillerKind(rand: () => number, height: number, industrial: boolean): FillerKind {
+  if (industrial && rand() < 0.5) return 'factory';
+  if (height >= 6) return 'apartment';
+  return pick(rand, FILLER_KINDS);
 }
 
-export interface CompanyBlock {
-  domain: CompanyDomain;
-  companies: RegionCompany[];
+export interface LayoutStats {
+  roads: number;
+  blocks: number;
+  lots: number;
+  companies: number;
+  fillers: number;
+  density: number;
 }
 
 /**
- * 회사 → 블록 10개. 분야마다 블록 수를 정하고(블록당 2~3곳, 합 10), 넓은 건물부터 폭이 가장 덜 찬 블록에 넣어
- * 대기업이 한 블록에 몰리지 않게 한다. 분야는 회사 수가 많은 순(특화 분야가 먼저)
- */
-export function groupIntoBlocks(companies: readonly RegionCompany[]): CompanyBlock[] {
-  const byDomain = new Map<CompanyDomain, RegionCompany[]>();
-  // 받은 순서와 무관하게 같은 마을이 되도록 id 순으로
-  for (const c of [...companies].sort((a, b) => a.id.localeCompare(b.id))) {
-    byDomain.set(c.domain, [...(byDomain.get(c.domain) ?? []), c]);
-  }
-  const domains = [...byDomain.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
-  for (const [domain, list] of domains) {
-    if (list.length < MIN_PER_BLOCK) {
-      throw new Error(`domain ${domain} has ${list.length} companies (need ${MIN_PER_BLOCK}+)`);
-    }
-  }
-  const blocks = new Map(domains.map(([d, list]) => [d, Math.ceil(list.length / MAX_PER_BLOCK)]));
-  const total = () => [...blocks.values()].reduce((a, b) => a + b, 0);
-  while (total() < COMPANY_BLOCKS) {
-    // 블록당 회사가 가장 많은 분야를 한 블록 더 나눈다 (2곳 아래로는 안 나눔)
-    const candidates = domains.filter(([d, list]) => (blocks.get(d)! + 1) * MIN_PER_BLOCK <= list.length);
-    if (candidates.length === 0) break;
-    const [d] = candidates.reduce((best, cur) =>
-      cur[1].length / blocks.get(cur[0])! > best[1].length / blocks.get(best[0])! ? cur : best,
-    );
-    blocks.set(d, blocks.get(d)! + 1);
-  }
-  if (total() !== COMPANY_BLOCKS) {
-    throw new Error(`cannot split ${companies.length} companies into ${COMPANY_BLOCKS} blocks`);
-  }
-  const out: CompanyBlock[] = [];
-  for (const [domain, list] of domains) {
-    const n = blocks.get(domain)!;
-    const groups: RegionCompany[][] = Array.from({ length: n }, () => []);
-    const capacity = groups.map((_, i) => Math.floor(list.length / n) + (i < list.length % n ? 1 : 0));
-    const width = (g: RegionCompany[]) => g.reduce((acc, c) => acc + BUILDING_SIZE[c.tier].w, 0);
-    const sorted = [...list].sort((a, b) => BUILDING_SIZE[b.tier].w - BUILDING_SIZE[a.tier].w || a.id.localeCompare(b.id));
-    for (const c of sorted) {
-      const open = groups.map((g, i) => ({ g, i })).filter(({ g, i }) => g.length < capacity[i]!);
-      const target = open.reduce((best, cur) => (width(cur.g) < width(best.g) ? cur : best));
-      target.g.push(c);
-    }
-    for (const g of groups) {
-      // 블록 안 순서는 카탈로그 순서
-      g.sort((a, b) => list.indexOf(a) - list.indexOf(b));
-      out.push({ domain, companies: g });
-    }
-  }
-  return out;
-}
-
-/** 블록 칸 → 정문 방향 (같은 줄이면 옆, 아니면 위·아래로 광장을 향한다) */
-function entranceToward(col: number, row: number, plaza: { col: number; row: number }): Side {
-  if (row === plaza.row) return col < plaza.col ? 'right' : 'left';
-  return row < plaza.row ? 'bottom' : 'top';
-}
-
-const cellRect = (col: number, row: number) => {
-  const o = districtOrigin(col, row);
-  return { tileX: o.x, tileY: o.y, widthTiles: DISTRICT_W, heightTiles: DISTRICT_H };
-};
-
-/** 광장·공원·블록 자리 (seed로 정함). 블록은 광장에 가까운 칸부터, 회사가 많은 분야 블록부터 */
-export function arrangeDistricts(blocks: readonly CompanyBlock[], seed: number): District[] {
-  const rand = mulberry32(seed);
-  const plaza = { col: 1 + Math.floor(rand() * 2), row: 1 };
-  const cells: Array<{ col: number; row: number; tie: number }> = [];
-  for (let row = 0; row < DISTRICT_ROWS; row++) {
-    for (let col = 0; col < DISTRICT_COLS; col++) {
-      if (col === plaza.col && row === plaza.row) continue;
-      cells.push({ col, row, tie: rand() });
-    }
-  }
-  const dist = (c: { col: number; row: number }) => Math.abs(c.col - plaza.col) + Math.abs(c.row - plaza.row);
-  // 공원: 광장에서 2칸 이상 떨어진 칸 중 하나
-  const far = cells.filter((c) => dist(c) >= 2);
-  const park = far[Math.floor(rand() * far.length)]!;
-  const blockCells = cells
-    .filter((c) => c !== park)
-    .sort((a, b) => dist(a) - dist(b) || a.tie - b.tie);
-
-  const sameDomain = new Map<CompanyDomain, number>();
-  for (const b of blocks) sameDomain.set(b.domain, (sameDomain.get(b.domain) ?? 0) + 1);
-  const seen = new Map<CompanyDomain, number>();
-  const districts: District[] = [
-    {
-      key: 'plaza',
-      kind: 'plaza',
-      domain: null,
-      label: '중앙 광장',
-      col: plaza.col,
-      row: plaza.row,
-      theme: 'plaza',
-      entrance: null,
-      color: PLAZA_COLOR,
-      rect: cellRect(plaza.col, plaza.row),
-    },
-    {
-      key: 'park',
-      kind: 'park',
-      domain: null,
-      label: '호수 공원',
-      col: park.col,
-      row: park.row,
-      theme: 'park',
-      entrance: null,
-      color: PARK_COLOR,
-      rect: cellRect(park.col, park.row),
-    },
-  ];
-  blocks.forEach((b, i) => {
-    const cell = blockCells[i]!;
-    const n = (seen.get(b.domain) ?? 0) + 1;
-    seen.set(b.domain, n);
-    const label = sameDomain.get(b.domain)! > 1 ? `${COMPANY_DOMAIN_LABEL[b.domain]} ${n}지구` : `${COMPANY_DOMAIN_LABEL[b.domain]} 지구`;
-    districts.push({
-      key: `b${i}`,
-      kind: 'company',
-      domain: b.domain,
-      label,
-      col: cell.col,
-      row: cell.row,
-      theme: DOMAIN_THEME[b.domain].theme,
-      entrance: entranceToward(cell.col, cell.row, plaza),
-      color: DOMAIN_THEME[b.domain].color,
-      rect: cellRect(cell.col, cell.row),
-    });
-  });
-  return districts.sort((a, b) => a.row - b.row || a.col - b.col);
-}
-
-/**
- * 지역 마을 레이아웃. 회사는 카탈로그 순서 그대로 받아도 되고(같은 입력 → 같은 배치), 블록당 2~3채.
- * 5-1f 규칙(울타리·출입구·주차 칸)은 buildDistrict가 그대로 적용하고, 검사는 validateLayout.
+ * 지역 마을 (도시형): 지형 마스크 → 도로망 → 블록·필지 → 회사(분야별로 이웃 필지에) → 남은 필지(일반 건물·소공원·주차장) →
+ * 소품 → validateLayout. 모든 단계가 순수 함수이고 seed로 결정적 (같은 입력 → 같은 마을, 회사 목록 순서와 무관)
  */
 export function buildRegionLayout(region: RegionInfo, companies: readonly RegionCompany[], seed: number): TownLayout {
-  const blocks = groupIntoBlocks(companies);
-  for (const b of blocks) {
-    if (!blockRowFits(b.companies.map((c) => c.tier), DISTRICT_W)) {
-      throw new Error(`block too wide: ${b.companies.map((c) => c.id).join(',')}`);
-    }
-  }
-  const districts = arrangeDistricts(blocks, seed);
-  const companiesOf = (d: District): DistrictCompany[] => {
-    if (d.kind !== 'company') return [];
-    const block = blocks[Number(d.key.slice(1))]!;
-    return block.companies.map((c) => ({ companyId: c.id, tier: c.tier }));
+  const W = MAP_TILES_W;
+  const H = MAP_TILES_H;
+  const preset = presetFor(region.id);
+  const terrain = buildTerrainMask(preset, seed, W, H);
+  const network = buildRoadNetwork(terrain, preset, seed);
+  const blocks = buildBlocks(network, terrain.mask);
+  const plazaBlock = choosePlazaBlock(blocks, W, H);
+  const plaza = plazaRect(plazaBlock);
+  const sorted = [...companies].sort((a, b) => a.id.localeCompare(b.id));
+  // 길가 8칸 줄은 한 블록 건너 (화면에 줄이 더 많이 보인다). 대기업·중견이 다 못 들어가면 모든 블록에
+  const plan = (tall: TallRows) => {
+    const rows = subdivideLots(blocks, new Set([plazaBlock.id]), tall);
+    return { rows, placed: assignCompaniesToLots(sorted, rows, blocks, plazaBlock.id, seed) };
   };
-  const context = { districts, townName: region.name };
-  const parts: DistrictParts[] = districts.map((d) => buildDistrict(d, companiesOf(d), context));
-  const plaza = parts.find((p) => p.spawn && p.busStop)!;
-  const lots = parts.flatMap((p) => p.parkingSlots);
-  const curbs = curbSlots(ROADS);
-  return {
+  let planned: ReturnType<typeof plan>;
+  try {
+    planned = plan('alternate');
+  } catch {
+    planned = plan('all');
+  }
+  const { rows, placed } = planned;
+  // 광장 옆 띠: 작은 블록처럼 필지 줄로 나눠 일반 건물로 채운다
+  const builtStrips = plazaSideStrips(plazaBlock, plaza);
+  const stripRows = subdivideLots(builtStrips.map((inner) => ({ ...plazaBlock, inner })));
+  const fillLots = fillRemainingLots([...rows, ...stripRows], placed.cursor, preset, seed);
+  const lots: Lot[] = [...placed.lots, ...fillLots];
+
+  const byId = new Map(sorted.map((c) => [c.id, c]));
+  const companyLots = placed.lots.filter((l) => l.building && l.companyId);
+  const neighborhoods = clusterNeighborhoods(
+    companyLots.map((l) => ({ companyId: l.companyId!, domain: byId.get(l.companyId!)!.domain, rect: l.building! })),
+  );
+  const hoodOf = new Map(neighborhoods.flatMap((n) => n.companyIds.map((id) => [id, n.id] as const)));
+  const buildings: PlacedBuilding[] = companyLots.map((l) => {
+    const c = byId.get(l.companyId!)!;
+    return { ...l.building!, companyId: c.id, tier: c.tier, domain: c.domain, neighborhood: hoodOf.get(c.id)!, style: styleFor(DOMAIN_THEME[c.domain].theme, c.tier) };
+  });
+  const rand = mulberry32(seed ^ 0xb111d);
+  const fillers: FillerBuilding[] = lots
+    .filter((l) => l.kind === 'filler' && l.building)
+    .map((l) => {
+      const kind = fillerKind(rand, l.building!.heightTiles, preset.industrial ?? false);
+      return { ...l.building!, kind, style: FILLER_STYLES[kind] };
+    });
+
+  const extras = placeProps({
+    townName: region.name,
+    blocks,
+    plazaBlock,
+    plaza,
+    builtStrips,
+    lots,
+    rows: [...rows, ...stripRows],
+    roads: network.roads,
+    lines: network.lines,
+    neighborhoods,
+    seed,
+  });
+
+  const layout: TownLayout = {
     regionId: region.id,
     name: region.name,
-    width: MAP_TILES_W,
-    height: MAP_TILES_H,
-    spawn: plaza.spawn!,
-    busStop: plaza.busStop!,
-    roads: ROADS,
-    gates: parts.flatMap((p) => p.gates),
-    parkingSlots: [...curbs, ...lots],
-    districts,
-    floors: parts.flatMap((p) => p.floors),
-    fountains: parts.flatMap((p) => p.fountains),
-    buildings: parts.flatMap((p) => p.buildings),
-    props: [...parts.flatMap((p) => p.props), ...carsOn(curbs), ...carsOn(lots)],
-    wires: parts.flatMap((p) => p.wires),
-    npcRoutes: parts.flatMap((p) => p.routes),
-    labels: parts.flatMap((p) => p.labels),
+    width: W,
+    height: H,
+    spawn: extras.spawn,
+    busStop: extras.busStop,
+    terrain: terrain.mask,
+    roads: network.roads,
+    blocks: blocks.map((b) => b.rect),
+    lots: lots.map((l) => ({ kind: l.kind, rect: l.rect, block: l.block, street: l.street, companyId: l.companyId })),
+    plaza,
+    parkingSlots: extras.parkingSlots,
+    floors: extras.floors,
+    fountains: extras.fountains,
+    buildings,
+    fillers,
+    props: extras.props,
+    wires: [],
+    npcRoutes: extras.npcRoutes,
+    labels: extras.labels,
+    neighborhoods,
+  };
+  validateLayout(layout);
+  return layout;
+}
+
+/** 로그·테스트용 수치: [TOWN] region= roads= blocks= lots= companies= fillers= density= */
+export function layoutStats(layout: TownLayout): LayoutStats {
+  return {
+    roads: layout.roads.length,
+    blocks: layout.blocks.length,
+    lots: layout.lots.length,
+    companies: layout.buildings.length,
+    fillers: layout.fillers.length,
+    density: buildingDensity(layout).ratio,
   };
 }

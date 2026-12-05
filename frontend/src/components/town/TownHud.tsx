@@ -1,10 +1,10 @@
 import type React from 'react';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import type { Company } from '../../api/types';
 import { MAP_TILES_H, MAP_TILES_W, TILE } from '../../game/config/world';
-import { minimapHoverAt, type MinimapHover, type MinimapLayout } from '../../game/logic/minimap';
+import { minimapHoverAt, terrainRuns, type MinimapHover, type MinimapLayout } from '../../game/logic/minimap';
 import { NOT_READY_LABEL } from '../../game/town/companyMap';
 import { devLog } from '../../lib/devLog';
 import { matchRequiredSkills } from '../../lib/skillMatch';
@@ -80,7 +80,6 @@ interface HoverState {
   y: number;
 }
 
-const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 
 /**
  * 오른쪽 아래: 지구(구역 색)·건물(규모 색)·내 위치.
@@ -88,6 +87,7 @@ const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
  */
 export function Minimap({ layout, position, nearId, companies }: MinimapProps) {
   const [hover, setHover] = useState<HoverState | null>(null);
+  const runs = useMemo(() => terrainRuns(layout.terrain), [layout.terrain]);
   const lastLogged = useRef<string | null>(null);
 
   const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
@@ -96,7 +96,7 @@ export function Minimap({ layout, position, nearId, companies }: MinimapProps) {
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     const next = minimapHoverAt(x, y, rect, layout);
-    if (next.kind === 'district' && lastLogged.current !== next.summary.key) {
+    if (next.kind === 'neighborhood' && lastLogged.current !== next.summary.key) {
       lastLogged.current = next.summary.key;
       devLog(`[MINIMAP] hover district=${next.summary.title} companies=${next.summary.total}`);
     }
@@ -117,15 +117,35 @@ export function Minimap({ layout, position, nearId, companies }: MinimapProps) {
         }}
       >
         <rect className={styles.mapGround} x={0} y={0} width={MAP_TILES_W} height={MAP_TILES_H} />
-        {layout.districts.map((d) => (
+        {runs.map((r) => (
+          <rect key={`${r.x},${r.y}`} x={r.x} y={r.y} width={r.width} height={1} className={styles.mapTerrain} data-terrain={r.code} />
+        ))}
+        {layout.roads.map((r) => (
           <rect
-            key={d.key}
-            x={d.rect.tileX}
-            y={d.rect.tileY}
-            width={d.rect.widthTiles}
-            height={d.rect.heightTiles}
-            fill={hex(d.color)}
-            className={styles.mapDistrict}
+            key={`road-${r.tileX},${r.tileY}`}
+            x={r.tileX}
+            y={r.tileY}
+            width={r.widthTiles}
+            height={r.heightTiles}
+            className={styles.mapRoad}
+            data-testid="minimap-road"
+          />
+        ))}
+        <rect
+          x={layout.plaza.tileX}
+          y={layout.plaza.tileY}
+          width={layout.plaza.widthTiles}
+          height={layout.plaza.heightTiles}
+          className={styles.mapPlaza}
+        />
+        {layout.fillers.map((f) => (
+          <rect
+            key={`filler-${f.tileX},${f.tileY}`}
+            x={f.tileX}
+            y={f.tileY}
+            width={f.widthTiles}
+            height={f.heightTiles}
+            className={styles.mapFiller}
           />
         ))}
         {layout.buildings.map((b) => (
@@ -166,7 +186,7 @@ function MinimapTooltip({ state, companies }: { state: HoverState; companies?: R
         <TierBadge tier={hover.building.tier} />
       </div>
     );
-  } else if (hover.kind === 'district') {
+  } else if (hover.kind === 'neighborhood') {
     const s = hover.summary;
     body = (
       <>

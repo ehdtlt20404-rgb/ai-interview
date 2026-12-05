@@ -737,3 +737,17 @@
 - 한 일: 상단 메뉴 "🗺 지역 선택"(마을 다음), 마을 HUD 지역명 옆 [지역 이동](→ /world?from=지역), /world에 지금 지역(?from= 또는 마지막 지역) 표시 + [현재 지역으로 돌아가기]. 정류장 위치 이동은 새 광장(맵 파이프라인)에서
 - 테스트: navAndHudLinkToWorld, worldHighlightsCurrentRegion (+ 지금 지역 없으면 버튼 없음)
 - 확인: 백엔드 수정 없음. 프론트 lint·test 181개·build 통과
+### 2. 맵 파이프라인 + 밀도 (4×3 구역 → 도시형)
+- 한 일: buildRegionLayout을 순수·시드 고정 파이프라인으로 교체 (frontend/src/game/maps/city/)
+  - buildTerrainMask(지형: 숲·언덕·물·해변, 가장자리 노이즈, 맨 바깥 테두리는 막힘) → buildRoadNetwork(간선 4차선 + 2차선 8~16칸 불규칙 간격, 칸 합치기로 L자·큰 블록) → buildBlocks/subdivideLots(블록 둘레 인도 + 필지 줄, 줄 사이 골목 2칸) → assignCompaniesToLots(MID·LARGE 먼저 높은 줄, 나머지는 분야 무리 근처 길가부터 + 회사 사이 가게) → fillRemainingLots(일반 건물 카페·편의점·아파트·은행·식당, 소공원, 주차장) → placeProps(광장 16×11·분수·정류장, 건물 틈·골목 소품, 대로 주차) → validateLayout
+  - 광장: 최대 20×14, 버스 정류장은 광장 입구(아래 가운데) + "🚌 버스 정류장 (E)" 이름표, 광장 옆·위 띠도 건물로 채움
+  - 동네: 같은 분야 회사 무리(단일 연결 20칸) → "게임 골목/거리/단지", 이름표는 무리 가운데. 지구 울타리·출입구 없음
+  - findNeighborhoodAt(필지 → 회사 분야 → 무리, 광장 → 중앙 광장)가 findDistrictAt 대체. districts.ts 삭제 → themes.ts(분야 테마)
+  - 일반 건물: kind filler_building, 충돌은 회사 건물과 같고 문 매트·진입·간판 없음. 지형은 kind terrain(행 띠, 합침, 다리 밑 제외)
+  - 미니맵: 실제 지형(물·숲·언덕·해변 띠)·도로·광장·일반 건물 점 + 회사 건물, 동네 툴팁 유지
+  - 로그 `[TOWN] region= roads= blocks= lots= companies= fillers= density=`
+- 밀도 기준: 도로 + 도로에 맞닿은 인도 표본 200곳(시드 고정)에서 화면 20×12칸에 건물 4채 이상인 비율 ≥ 90%. 화면의 1/4 이상이 숲·물인 외곽 길은 표본에서 뺀다
+  - 맞추려고: 일반 건물은 벽을 붙여 짓고(상가 줄), 줄 높이를 거의 채우고, 골목 줄은 위에 붙여 등을 블록 둘레에 대고, 8칸 높은 줄은 한 블록 건너, 가로 간선은 기본 프리셋에서 뺌(4차선 가로 간선 양쪽 인도는 화면에 한 줄밖에 안 보인다)
+- 테스트: everyRegionLayoutValid(검사 + BFS 스폰 → 모든 문 앞·정류장), layoutDeterministicForSameSeed, playableAreaIsNotRectangle, buildingDensityMeetsThreshold, everyBuildingDoorFacesSidewalk, companiesOfSameDomainClustered(같은 분야 최근접 평균 < 전체 쌍 평균 × 0.6), fillerBuildingsHaveNoDoorEntryOrSign, plazaAtMostTwentyByFourteenWithBusStopAtEntrance, findNeighborhoodAtMapsLotToCompanyCluster, noRectangularDistrictFences, borderIsImpassable, streetScreensShowProps(거리 화면 85%에 소품 2개+), 미니맵 지형·동네 툴팁
+- 결정: 블록 둘레 인도는 NPC 길이라 소품을 두지 않는다 → 예전 "화면마다 소품 8개" 테스트는 거리 화면 기준으로 낮춤
+- 확인: 백엔드 수정 없음. 프론트 lint·test 187개·build 통과 (현재 카탈로그 168개, 확장 데이터 238개 둘 다 통과)
