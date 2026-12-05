@@ -1,4 +1,4 @@
-/* 지역 선택: 왼쪽 한반도 지도 + 핀, 오른쪽 지역 카드 */
+/* 지역 선택: 왼쪽 대한민국 지도 + 지역 영역(수도권 확대), 오른쪽 지역 카드 */
 .page {
   min-height: calc(100vh - var(--nav-height));
   padding: var(--space-5);
@@ -30,7 +30,7 @@
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(280px, 520px) minmax(260px, 360px);
+  grid-template-columns: minmax(320px, 640px) minmax(260px, 360px);
   gap: var(--space-5);
   justify-content: center;
   align-items: start;
@@ -45,82 +45,11 @@
 .map {
   position: relative;
   width: 100%;
-  aspect-ratio: 100 / 104;
-  background: radial-gradient(circle at 50% 40%, var(--c-panel-raised), var(--c-bg-deep));
+  aspect-ratio: 640 / 540;
+  overflow: hidden;
+  background: var(--c-bg-deep);
   border: 1px solid var(--c-border);
   border-radius: 12px;
-}
-
-.land {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.peninsula {
-  fill: var(--c-panel);
-  stroke: var(--c-border-strong);
-  stroke-width: 0.6;
-}
-
-.border {
-  stroke: var(--c-text-dim);
-  stroke-width: 0.4;
-  stroke-dasharray: 1.5 1.2;
-}
-
-.pin {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 0;
-  color: var(--c-text);
-  cursor: pointer;
-  background: none;
-  border: 0;
-  transform: translate(-50%, -8px);
-}
-
-.dot {
-  width: 16px;
-  height: 16px;
-  background: var(--c-violet);
-  border: 2px solid var(--c-text);
-  border-radius: 50%;
-  box-shadow: 0 0 0 4px var(--c-violet-soft);
-  transition: transform 0.15s ease;
-}
-
-.pinLabel {
-  padding: 1px 6px;
-  font-family: var(--font-pixel);
-  font-size: 0.75rem;
-  white-space: nowrap;
-  background: var(--c-nav);
-  border-radius: 4px;
-}
-
-.pin:hover .dot,
-.pin:focus-visible .dot {
-  transform: scale(1.25);
-}
-
-.pin:focus-visible {
-  outline: 2px solid var(--c-cyan);
-  outline-offset: 2px;
-}
-
-.pin[data-selected='true'] .dot {
-  background: var(--c-cyan);
-  box-shadow: 0 0 0 6px var(--c-glow-cyan);
-}
-
-.pin[data-current='true'] .dot {
-  border-color: var(--c-warning);
-  box-shadow: 0 0 0 6px var(--c-warning-soft);
 }
 
 .card {

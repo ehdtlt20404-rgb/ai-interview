@@ -25,6 +25,7 @@ interface RawRegion {
   companyCount: number;
   mapSeed: number;
   pin: { x: number; y: number };
+  center: { lon: number; lat: number };
 }
 
 const files = import.meta.glob<string>('../../../src/main/resources/companies/IT/*.json', {
@@ -57,6 +58,7 @@ export const REGIONS: Region[] = rawRegions.map((r) => {
     specialtyLabels: r.specialty.map((d) => COMPANY_DOMAIN_LABEL[d]),
     mapSeed: r.mapSeed,
     pin: r.pin,
+    center: r.center,
     companyCount: here.length,
     tierCounts: COMPANY_TIERS.map((tier) => ({ tier, label: COMPANY_TIER_LABEL[tier], count: here.filter((c) => c.tier === tier).length })),
     domainCounts: COMPANY_DOMAINS.map((domain) => ({

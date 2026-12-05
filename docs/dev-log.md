@@ -762,6 +762,17 @@
   - 길가 필지 회사 비율 기준 > 50% → ≥ 40% (큰 블록 지역은 골목 줄이 많다)
 - 밀도(200곳, 테스트 기준): 판교 0.905·강남 0.92·구로 0.915·여의도 0.91·기흥 0.94·대덕 0.91·부산 0.92 (4000곳 표본: 판교 0.855, 나머지 0.9 이상)
 - 확인: 백엔드 수정 없음. 프론트 lint·test 195개·build 통과
+### 4. 지역 영역 월드맵
+- 한 일: 손으로 그린 한반도 윤곽 + 핀 → world-atlas countries-50m 대한민국(ISO 410) 윤곽, geoMercator().fitExtent, 그라데이션 바다
+  - components/world/worldGeo.ts(순수 도형 계산) + KoreaMap.tsx. 의존성: world-atlas 2.0.2, topojson-client 3.1.0, d3-geo 3.1.2, d3-delaunay 6.0.6 (+@types), 버전 고정
+  - 수도권 5곳(여의도·구로·강남·판교·기흥): 지역 중심 경위도로 d3-delaunay 보로노이 → 수도권 다각형 상수로 clipPath, 오른쪽 위 확대 지도 + 한강 선. 본 지도에는 수도권 묶음 하나 + "확대 ↗" 표시와 점선
+  - 대덕·부산: 중심 둘레 원, 대한민국 윤곽으로 clipPath. 지역 색 7개 + 밝은 2px 테두리, Galmuri 이름표
+  - 잠긴 지역(강원·광주·호남·대구·경북·제주): 짙은 회색 + 자물쇠, 마우스를 올리면 "준비 중" 툴팁, 누를 수 없음
+  - 호버: 밝게 + 1.03배, 오른쪽 카드. 클릭: 고정 + [이 지역으로 출발]. 키보드(Tab·Enter·Space)도 같음
+  - 지도 데이터(757kB)는 따로 나뉜 청크로 월드맵에서만 읽는다. Region 타입에 center 추가(백엔드는 5번에서 이미 보냄)
+  - 로그 `[WORLD] projection ok regions=7 inset=5`
+- 테스트: worldMapRendersSevenRegionShapes, capitalInsetContainsFiveRegions, lockedAreaShowsComingSoon + 기존 6개(핀 → 지역 도형, testid data-current·region-card·region-total·tier-* 그대로)
+- 확인: 백엔드 수정 없음. 프론트 lint·test 198개·build 통과, 헤드리스 Chrome에서 지도·확대 지도·호버 확인
 ### 5. 회사 확장 (168 → 238개)
 - 한 일: generate-companies.mjs 2차 패스(시드+1)로 지역마다 추가 분야·규모를 더해 32~36개 (판교 36·강남 35·구로 35·부산 34·여의도 33·기흥 33·대덕 32). 기존 168개는 바이트 그대로, 출력 결정적. 어색한 이름 어간 BAD_STEMS 추가
   - regions.json에 companyCount·center(경위도) 추가 → Region.Center, RegionResponse.center (월드맵 지역 영역용)

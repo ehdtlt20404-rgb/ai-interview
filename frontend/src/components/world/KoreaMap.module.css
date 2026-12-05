@@ -1,0 +1,153 @@
+/* 월드맵: 대한민국 지도 + 지역 영역 + 수도권 확대 */
+.wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.fallback {
+  margin: 0;
+  padding: var(--space-5);
+  color: var(--c-text-muted);
+}
+
+.land {
+  fill: #2c3a35;
+  stroke: #5e7a6c;
+  stroke-width: 0.8;
+}
+
+/* 지역 영역: 밝은 2px 테두리, 호버·포커스면 밝게 + 1.03배 */
+.region {
+  cursor: pointer;
+  outline: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 120ms ease-out,
+    filter 120ms ease-out;
+}
+
+.fill {
+  stroke: #eef6ff;
+  stroke-width: 2;
+  opacity: 0.88;
+}
+
+.region:hover,
+.region:focus-visible,
+.region[data-hovered='true'] {
+  filter: brightness(1.25);
+  transform: scale(1.03);
+}
+
+.region[data-selected='true'] .fill {
+  opacity: 1;
+  stroke: #fff6c2;
+  stroke-width: 3;
+}
+
+.region[data-current='true'] .fill {
+  stroke-dasharray: 5 3;
+}
+
+.label,
+.insetLabel,
+.insetTitle,
+.zoomMark {
+  font-family: var(--font-pixel);
+  text-anchor: middle;
+  fill: #f4f8ff;
+  paint-order: stroke;
+  stroke: #0b1622;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.label {
+  font-size: 14px;
+}
+
+.insetLabel {
+  font-size: 10px;
+}
+
+.insetTitle {
+  font-size: 11px;
+  text-anchor: start;
+  fill: var(--c-text-muted, #b6c2d1);
+}
+
+.zoomMark {
+  font-size: 11px;
+  fill: #ffe08a;
+  text-anchor: start;
+}
+
+.capitalGroup path {
+  fill: #6f8bff;
+  opacity: 0.75;
+  stroke: #eef6ff;
+  stroke-width: 2;
+}
+
+.leader {
+  stroke: #ffe08a;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.8;
+}
+
+.insetFrame {
+  fill: #0d2238;
+  stroke: #9fb3c8;
+  stroke-width: 1.5;
+}
+
+.river {
+  fill: none;
+  stroke: #5fb4ff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+/* 잠긴 지역 */
+.locked circle {
+  fill: #2a2d33;
+  stroke: #555b66;
+  stroke-width: 1.5;
+}
+
+.locked {
+  cursor: not-allowed;
+}
+
+.lockIcon {
+  font-size: 14px;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.tooltip {
+  position: absolute;
+  transform: translate(-50%, -110%);
+  padding: 4px 8px;
+  font-family: var(--font-pixel);
+  font-size: 0.8rem;
+  color: var(--c-text);
+  white-space: nowrap;
+  background: var(--c-panel-raised);
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  pointer-events: none;
+}

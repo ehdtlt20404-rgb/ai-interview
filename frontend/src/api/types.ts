@@ -347,6 +347,8 @@ export interface Region {
   mapSeed: number;
   /** 월드맵 핀 위치 (%) */
   pin: { x: number; y: number };
+  /** 지역 중심 경위도 (월드맵 지역 영역) */
+  center: { lon: number; lat: number };
   companyCount: number;
   /** 규모 5개 모두 (0 포함, 작은 회사부터) */
   tierCounts: Array<{ tier: CompanyTier; label: string; count: number }>;
