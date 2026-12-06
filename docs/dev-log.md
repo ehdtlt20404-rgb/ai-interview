@@ -841,3 +841,11 @@
   - 서버 로그에 비밀번호·해시 문자열 0건
 - 환경변수 없이 bootRun: `[ADMIN] disabled reason=no-credentials` WARN, 기동 정상, 로그인 401 INVALID_CREDENTIALS
 - 확인: ./gradlew test 227개, npm run lint / test(211개) / build 통과
+
+## 6-B. 캐릭터를 LimeZu Modern Interiors 에셋으로 교체 (중단·재개 모드, 진행 기록: docs/progress/6-B.md)
+- 조사: LimeZu 캐릭터 생성기 시트(16×32 프레임, 행 0 정지 / 1 idle / 2 walk, 방향 오른쪽·위·왼쪽·아래, 앉기는 옆모습만) → docs/assets-limezu.md
+- 부품: scripts/copy-limezu-parts.mjs가 assets-src/(커밋 안 함)에서 81개를 384×96으로 잘라 frontend/public/assets/limezu/에 복사하고 manifest.json(라벨·태그·대표색) 생성. 약 208KB
+- 합성: buildLimezuCharacterTexture가 몸→눈→의상→헤어→액세서리 순으로 캔버스 텍스처 1장(72프레임)을 만들고 같은 외형은 재사용. 실패하면 createCharacterRig가 코드 생성 캐릭터로 폴백
+- 외형 v2(부품 id) + v1 저장값 자동 변환(피부 가까운 몸, 머리 모양, 옷 색, 넥타이·후드·안경 반영)
+- 적용: 마을 플레이어·NPC(지역 시드, 최대 20명), 캐릭터 만들기 화면(PartPicker 썸네일), 면접관 패널, 크레딧 페이지
+- 확인: ./gradlew test 227개, npm run lint / test(228개) / build 통과. 백엔드 변경 없음
