@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { SAMPLE_PROFILE, readStoredProfile, storeProfile } from '../../test/profile';
-import { DEFAULT_APPEARANCE } from '../character/CharacterAppearance';
+import { DEFAULT_APPEARANCE_V2 } from '../character/limezu/appearanceV2';
 import { DEFAULT_APPLICANT, validateApplicant, type ApplicantProfile } from './ApplicantProfile';
 import { DEFAULT_PROFILE, PROFILE_STORAGE_KEY, loadProfile, saveLastRegion, saveProfile, type StoredProfile } from './profileStorage';
 
@@ -86,7 +86,7 @@ describe('profileStorage', () => {
     window.localStorage.setItem(
       PROFILE_STORAGE_KEY,
       JSON.stringify({
-        appearance: { ...SAMPLE_PROFILE.appearance, hairStyle: 'mohawk', name: '가'.repeat(11) },
+        appearance: { ...SAMPLE_PROFILE.appearance, hair: 'mohawk', name: '가'.repeat(11) },
         applicant: {
           ...SAMPLE_PROFILE.applicant,
           count: 99,
@@ -98,11 +98,11 @@ describe('profileStorage', () => {
     );
     const partial = loadProfile();
     expect(partial.ok).toBe(false);
-    expect(partial.reason).toBe('fields:name,hairStyle,skills,role,level,count');
+    expect(partial.reason).toBe('fields:name,hair,skills,role,level,count');
     expect(partial.profile.appearance).toEqual({
       ...SAMPLE_PROFILE.appearance,
-      hairStyle: DEFAULT_APPEARANCE.hairStyle,
-      name: DEFAULT_APPEARANCE.name,
+      hair: DEFAULT_APPEARANCE_V2.hair,
+      name: DEFAULT_APPEARANCE_V2.name,
     });
     expect(partial.profile.applicant).toEqual({
       ...SAMPLE_PROFILE.applicant,

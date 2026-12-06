@@ -7,6 +7,7 @@ import { App, AppRoutes } from '../App';
 import { EventBus, TOWN_EVENTS } from '../game/EventBus';
 import { REGISTRY_APPEARANCE, REGISTRY_COMPANIES, REGISTRY_LAYOUT, REGISTRY_SPAWN_FROM } from '../game/config/keys';
 import type { TownLayout } from '../game/maps/townLayout';
+import { toProceduralLook } from '../game/character/limezu/proceduralLook';
 import { loadProfile } from '../game/profile/profileStorage';
 import { http, HttpResponse } from 'msw';
 
@@ -183,7 +184,8 @@ describe('TownPage', () => {
   it('passesFromQueryAndAppearanceToGame', async () => {
     const view = renderTown(`${TOWN}?from=game-mid`);
     expect((await townGame()).registry.get(REGISTRY_SPAWN_FROM)).toBe('game-mid');
-    expect(mockGames[0]!.registry.get(REGISTRY_APPEARANCE)).toEqual(SAMPLE_PROFILE.appearance);
+    // 6-B(4) 임시: 마을은 아직 코드 생성 캐릭터 → v2를 코드 생성 외형으로 바꿔 넘긴다 (5에서 v2 그대로)
+    expect(mockGames[0]!.registry.get(REGISTRY_APPEARANCE)).toEqual(toProceduralLook(SAMPLE_PROFILE.appearance));
     view.unmount();
 
     renderTown(TOWN);

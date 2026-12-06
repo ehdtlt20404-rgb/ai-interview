@@ -8,6 +8,7 @@ import { LIMITS, type CompanyTier } from '../api/types';
 import { Toast } from '../components/Toast';
 import { tierInfo } from '../game/config/buildings';
 import { INTERVIEWER_PANELS, ROLE_LABEL, type PanelMember } from '../game/character/interviewerPanels';
+import { toProceduralLook } from '../game/character/limezu/proceduralLook';
 import { validateApplicant } from '../game/profile/ApplicantProfile';
 import { loadProfile, type StoredProfile } from '../game/profile/profileStorage';
 import { assignAll, type Assignment } from '../game/room/assignInterviewer';
@@ -171,7 +172,8 @@ function RoomStage({ tier, companyId, isNew, interviewId, session, profile }: St
     if (!container) {
       return undefined;
     }
-    const game = new Phaser.Game(createRoomGameConfig(container, { tier, panel, appearance }));
+    // 6-B(4) 임시: 면접실은 아직 코드 생성 캐릭터 (7에서 LimeZu로)
+    const game = new Phaser.Game(createRoomGameConfig(container, { tier, panel, appearance: toProceduralLook(appearance) }));
     return () => game.destroy(true);
   }, [tier, panel, appearance]);
 

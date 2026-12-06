@@ -11,12 +11,23 @@ import {
   validateName,
   type CharacterAppearance,
 } from '../character/CharacterAppearance';
+import {
+  DEFAULT_APPEARANCE_V2,
+  describeAppearance,
+  isValidAppearanceV2,
+  logMigration,
+  looksLikeV1,
+  migrateV1ToV2,
+  type CharacterAppearanceV2,
+} from '../character/limezu/appearanceV2';
+import { isLzId } from '../character/limezu/manifest';
 import { DEFAULT_APPLICANT, validateApplicant, type ApplicantErrors, type ApplicantProfile } from './ApplicantProfile';
 
 export const PROFILE_STORAGE_KEY = 'ai-interview.profile.v1';
 
 export interface StoredProfile {
-  appearance: CharacterAppearance;
+  /** v2 (LimeZu 부품 id). 예전 v1(색 팔레트) 저장값은 읽을 때 v2로 바꾼다 */
+  appearance: CharacterAppearanceV2;
   applicant: ApplicantProfile;
   /** 마지막으로 들어간 지역 (없으면 /town → /world) */
   lastRegionId?: string | null;
@@ -27,7 +38,7 @@ const REGION_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const isRegionId = (v: unknown): v is string => typeof v === 'string' && v.length <= 30 && REGION_ID.test(v);
 
 export const DEFAULT_PROFILE: StoredProfile = {
-  appearance: { ...DEFAULT_APPEARANCE },
+  appearance: { ...DEFAULT_APPEARANCE_V2 },
   applicant: { ...DEFAULT_APPLICANT, skills: [] },
 };
 
@@ -38,6 +49,8 @@ export interface ProfileLoadResult {
   ok: boolean;
   /** ok가 아닐 때 사유: missing | parse | shape | fields:a,b */
   reason: string;
+  /** v1 외형을 v2로 바꿔 다시 저장했는지 */
+  migrated?: boolean;
   profile: StoredProfile;
 }
 
@@ -51,7 +64,8 @@ function cloneDefault(): StoredProfile {
   return { appearance: { ...DEFAULT_PROFILE.appearance }, applicant: { ...DEFAULT_PROFILE.applicant, skills: [] } };
 }
 
-function sanitizeAppearance(raw: unknown, invalid: string[]): CharacterAppearance {
+/** v1(색 팔레트) 외형 다듬기 — 마이그레이션 입력용 */
+function sanitizeAppearanceV1(raw: unknown, invalid: string[]): CharacterAppearance {
   const r = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
   if (r !== raw) {
     invalid.push('appearance');
@@ -77,6 +91,31 @@ function sanitizeAppearance(raw: unknown, invalid: string[]): CharacterAppearanc
     outfit: field('outfit', OUTFIT_COLORS, d.outfit),
     accessory: field('accessory', ACCESSORIES, d.accessory),
   };
+}
+
+/** v2 외형 다듬기: 부품마다 manifest id가 아니면 기본값 */
+function sanitizeAppearanceV2(raw: unknown, invalid: string[]): CharacterAppearanceV2 {
+  const r = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+  if (r !== raw) {
+    invalid.push('appearance');
+  }
+  const d = DEFAULT_APPEARANCE_V2;
+  const part = (key: 'body' | 'eyes' | 'outfit' | 'hair'): string => {
+    const value = r[key];
+    if (isLzId(key, value)) return value;
+    invalid.push(key);
+    return d[key];
+  };
+  const name = typeof r.name === 'string' && validateName(r.name) === null ? r.name.trim() : null;
+  if (name === null) {
+    invalid.push('name');
+  }
+  let accessory: string | null = null;
+  if (r.accessory !== null && r.accessory !== undefined) {
+    if (isLzId('accessory', r.accessory)) accessory = r.accessory;
+    else invalid.push('accessory');
+  }
+  return { version: 2, name: name ?? d.name, body: part('body'), eyes: part('eyes'), outfit: part('outfit'), hair: part('hair'), accessory };
 }
 
 function sanitizeApplicant(raw: unknown, invalid: string[]): ApplicantProfile {
@@ -169,8 +208,10 @@ export function loadProfile(): ProfileLoadResult {
   }
   const r = raw as Record<string, unknown>;
   const invalid: string[] = [];
+  const migrating = looksLikeV1(r.appearance);
+  const appearance = migrating ? migrateV1ToV2(sanitizeAppearanceV1(r.appearance, invalid)) : sanitizeAppearanceV2(r.appearance, invalid);
   const profile: StoredProfile = {
-    appearance: sanitizeAppearance(r.appearance, invalid),
+    appearance,
     applicant: sanitizeApplicant(r.applicant, invalid),
     lastRegionId: isRegionId(r.lastRegionId) ? r.lastRegionId : null,
   };
@@ -179,7 +220,17 @@ export function loadProfile(): ProfileLoadResult {
     invalid.push('lastRegionId');
   }
   const ok = invalid.length === 0;
-  return finish({ exists: true, ok, reason: ok ? '-' : `fields:${invalid.join(',')}`, profile });
+  if (migrating) {
+    // 한 번만 바꾸도록 바로 다시 저장 (지원자 정보·마지막 지역은 그대로)
+    let saved = true;
+    try {
+      window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
+    } catch {
+      saved = false;
+    }
+    logMigration(saved, `name=${appearance.name} look=${describeAppearance(appearance)}`);
+  }
+  return finish({ exists: true, ok, reason: ok ? '-' : `fields:${invalid.join(',')}`, profile, migrated: migrating });
 }
 
 /** 저장 전 검증 (백엔드와 같은 제한 + 이름 1~10자 + 옵션 허용 목록) */
@@ -189,14 +240,8 @@ export function validateProfile(p: StoredProfile): ProfileErrors {
   if (nameError) {
     errors.name = nameError;
   }
-  const a = p.appearance;
-  const optionsOk =
-    isOneOf(a.skin, SKIN_TONES) &&
-    isOneOf(a.hairStyle, HAIR_STYLES) &&
-    isOneOf(a.hairColor, HAIR_COLORS) &&
-    isOneOf(a.outfit, OUTFIT_COLORS) &&
-    isOneOf(a.accessory, ACCESSORIES);
-  if (!optionsOk) {
+  // 이름 오류는 위에서 따로 알리므로 부품만 본다
+  if (!isValidAppearanceV2({ ...p.appearance, name: DEFAULT_APPEARANCE_V2.name })) {
     errors.appearance = '허용되지 않은 외형 옵션입니다';
   }
   return errors;
@@ -226,7 +271,7 @@ export function saveProfile(p: StoredProfile): SaveProfileResult {
     return { ok: false, errors: { applicant: {}, appearance: '브라우저 저장소에 저장하지 못했습니다' } };
   }
   devLog(
-    `[CHAR] save name=${profile.appearance.name} hair=${profile.appearance.hairStyle} acc=${profile.appearance.accessory}`,
+    `[CHAR] save name=${profile.appearance.name} hair=${profile.appearance.hair} outfit=${profile.appearance.outfit} acc=${profile.appearance.accessory ?? 'none'}`,
   );
   return { ok: true, profile };
 }

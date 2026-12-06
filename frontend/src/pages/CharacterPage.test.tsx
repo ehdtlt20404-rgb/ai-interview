@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { SetupForm } from '../components/SetupForm';
 import { REGISTRY_APPEARANCE, REGISTRY_PREVIEW_MODE } from '../game/config/keys';
+import { migrateV1ToV2 } from '../game/character/limezu/appearanceV2';
 import { mockGames, previewGames, townGames } from '../test/phaserMock';
 import { companyHandlers } from '../test/companies';
 import { SAMPLE_PROFILE, readStoredProfile, storeProfile } from '../test/profile';
@@ -70,7 +71,8 @@ describe('CharacterPage', () => {
     // 처음 만든 캐릭터는 지역 선택(월드맵)으로
     await waitFor(() => expect(location()).toBe('/world'), { timeout: 4000 });
     expect(readStoredProfile()).toEqual({
-      appearance: { name: '동이', skin: '#FAD9B8', hairStyle: 'bob', hairColor: '#2B2118', outfit: '#10B981', accessory: 'glasses' },
+      // 6-B(4) 임시: 편집은 v1 색 팔레트, 저장은 v2
+      appearance: migrateV1ToV2({ name: '동이', skin: '#FAD9B8', hairStyle: 'bob', hairColor: '#2B2118', outfit: '#10B981', accessory: 'glasses' }),
       applicant: {
         career: 'Y3_5',
         skills: ['Java'],

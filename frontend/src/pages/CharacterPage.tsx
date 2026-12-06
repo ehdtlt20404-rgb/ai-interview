@@ -19,6 +19,8 @@ import {
   type CharacterAppearance,
 } from '../game/character/CharacterAppearance';
 import { validateApplicant, type ApplicantProfile } from '../game/profile/ApplicantProfile';
+import { migrateV1ToV2 } from '../game/character/limezu/appearanceV2';
+import { toProceduralLook } from '../game/character/limezu/proceduralLook';
 import { loadProfile, saveProfile } from '../game/profile/profileStorage';
 import { PREVIEW_MODES, type PreviewMode } from '../game/scenes/PreviewScene';
 import styles from './CharacterPage.module.css';
@@ -96,7 +98,8 @@ export default function CharacterPage() {
   const navigate = useNavigate();
   const ids = useId();
   const [initial] = useState(loadProfile);
-  const [appearance, setAppearance] = useState<CharacterAppearance>(initial.profile.appearance);
+  // 6-B(4) 임시: 편집 화면은 아직 v1 색 팔레트 (6에서 LimeZu 부품 화면으로). 저장할 때 v2로 바꾼다
+  const [appearance, setAppearance] = useState<CharacterAppearance>(() => toProceduralLook(initial.profile.appearance));
   const [applicant, setApplicant] = useState<ApplicantProfile>(initial.profile.applicant);
   const [tab, setTab] = useState<Tab>('look');
   const [mode, setMode] = useState<PreviewMode>('rotate');
@@ -110,7 +113,7 @@ export default function CharacterPage() {
   const onApplicantChange: ApplicantChange = (key, value) => setApplicant((prev) => ({ ...prev, [key]: value }));
 
   const onSave = () => {
-    const result = saveProfile({ appearance, applicant });
+    const result = saveProfile({ appearance: migrateV1ToV2(appearance), applicant });
     if (result.ok) {
       // 처음 만들었거나 고른 지역이 없으면 지역 선택, 아니면 마지막 지역 마을로
       const last = result.profile.lastRegionId;

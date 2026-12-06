@@ -18,6 +18,7 @@ import { createTownGameConfig } from '../game/config/gameConfig';
 import { townZoomFor } from '../game/logic/viewport';
 import { buildRegionLayout } from '../game/maps/regionLayout';
 import type { TownLayout } from '../game/maps/townLayout';
+import { toProceduralLook } from '../game/character/limezu/proceduralLook';
 import { loadProfile, saveLastRegion, type StoredProfile } from '../game/profile/profileStorage';
 import { devLog } from '../lib/devLog';
 import { loadGameFont } from '../lib/gameFont';
@@ -148,7 +149,8 @@ function TownGame({ profile, region, companies, layout }: TownGameProps) {
       return undefined;
     }
     const game = new Phaser.Game(
-      createTownGameConfig(container, { spawnFrom: from, appearance, companies, layout, debugTiles, debugCollision }),
+      // 6-B(4) 임시: 마을은 아직 코드 생성 캐릭터 (5에서 LimeZu로)
+      createTownGameConfig(container, { spawnFrom: from, appearance: toProceduralLook(appearance), companies, layout, debugTiles, debugCollision }),
     );
     const byId = new Map(companies.map((c) => [c.id, c]));
     const onInteract = ({ companyId }: InteractPayload) => {
