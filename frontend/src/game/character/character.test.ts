@@ -16,6 +16,8 @@ import {
 import { outlinePixels } from './drawCharacter';
 import { ANIM, DIRECTIONS, FRAME, FRAME_COUNT, FRAME_H, FRAME_W, SHEET_H, SHEET_W, frameOrigin, textureKeyOf } from './frames';
 import { INTERVIEWER_PRESETS } from './interviewerPresets';
+import { isValidAppearanceV2, limezuTextureKey } from './limezu/appearanceV2';
+import { lzPart } from './limezu/manifest';
 
 describe('CharacterAppearance', () => {
   it('randomAppearanceUsesOnlyAllowedOptions', () => {
@@ -140,19 +142,11 @@ describe('interviewerPresets', () => {
       const preset = INTERVIEWER_PRESETS[tier];
       expect(preset, tier).toBeDefined();
       expect(preset.tier).toBe(tier);
-      expect(isValidAppearance(preset.appearance), tier).toBe(true);
+      expect(isValidAppearanceV2(preset.appearance), tier).toBe(true);
     }
-    const look = (tier: (typeof COMPANY_TIERS)[number]) => {
-      const a = INTERVIEWER_PRESETS[tier].appearance;
-      return [a.name, a.accessory, a.hairStyle];
-    };
-    expect(look('STARTUP')).toEqual(['박대표', 'hood', 'short']);
-    expect(look('SME')).toEqual(['김팀장', 'none', 'bob']);
-    expect(look('SI')).toEqual(['이부장', 'tie', 'buzz']);
-    expect(look('MID')).toEqual(['최실장', 'glasses', 'short']);
-    expect(look('LARGE')).toEqual(['정상무', 'tie', 'long']);
-    expect(INTERVIEWER_PRESETS.LARGE.appearance.outfit).toBe('#1F2937');
+    expect(COMPANY_TIERS.map((t) => INTERVIEWER_PRESETS[t].appearance.name)).toEqual(['박대표', '김팀장', '이부장', '최실장', '정상무']);
+    expect(lzPart(INTERVIEWER_PRESETS.LARGE.appearance.outfit)!.tags).toEqual(expect.arrayContaining(['suit', 'tie']));
     // 면접관끼리 외형이 겹치지 않는다
-    expect(new Set(COMPANY_TIERS.map((t) => textureKeyOf(INTERVIEWER_PRESETS[t].appearance))).size).toBe(5);
+    expect(new Set(COMPANY_TIERS.map((t) => limezuTextureKey(INTERVIEWER_PRESETS[t].appearance))).size).toBe(5);
   });
 });

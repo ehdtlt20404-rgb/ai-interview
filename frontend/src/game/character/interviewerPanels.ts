@@ -1,5 +1,5 @@
 import type { CompanyTier } from '../../api/types';
-import type { CharacterAppearance } from './CharacterAppearance';
+import type { CharacterAppearanceV2 } from './limezu/appearanceV2';
 
 /** 면접관 역할 */
 export const INTERVIEWER_ROLES = ['TECH', 'MANAGER', 'LEAD_EXEC', 'HR'] as const;
@@ -10,12 +10,13 @@ export interface PanelMember {
   id: string;
   role: InterviewerRole;
   /** 이름은 appearance.name (이름표) */
-  appearance: CharacterAppearance;
+  appearance: CharacterAppearanceV2;
 }
 
 /**
  * 회사 규모별 면접관 패널 (5-2 면접실용). 큰 회사일수록 인원이 많다.
- * 명세에 없는 피부색·헤어색·옷색은 같은 패널 안에서 겹치지 않게 정했다.
+ * LimeZu 부품 (6-B): LEAD_EXEC 정장+넥타이, TECH 셔츠 또는 후드(안경은 TECH의 절반), MANAGER 셔츠, HR 단정한 캐주얼.
+ * 같은 패널 안에서는 의상이 겹치지 않는다.
  */
 type MemberSpec = Omit<PanelMember, 'id'>;
 
@@ -25,27 +26,27 @@ function panel(tier: CompanyTier, members: MemberSpec[]): readonly PanelMember[]
 
 export const INTERVIEWER_PANELS: Record<CompanyTier, readonly PanelMember[]> = {
   STARTUP: panel('STARTUP', [
-    { role: 'LEAD_EXEC', appearance: { name: '박대표', skin: '#EFC093', hairStyle: 'short', hairColor: '#2B2118', outfit: '#F59E0B', accessory: 'hood' } },
-    { role: 'TECH', appearance: { name: '한리드', skin: '#FAD9B8', hairStyle: 'short', hairColor: '#5A3A22', outfit: '#8B5CF6', accessory: 'glasses' } },
+    { role: 'LEAD_EXEC', appearance: { version: 2, name: '박대표', body: 'body-03', eyes: 'eyes-01', outfit: 'outfit-06-01', hair: 'hair-01-04', accessory: null } },
+    { role: 'TECH', appearance: { version: 2, name: '한리드', body: 'body-02', eyes: 'eyes-02', outfit: 'outfit-21-01', hair: 'hair-19-03', accessory: 'glasses-01' } },
   ]),
   SME: panel('SME', [
-    { role: 'MANAGER', appearance: { name: '김팀장', skin: '#FAD9B8', hairStyle: 'bob', hairColor: '#5A3A22', outfit: '#10B981', accessory: 'none' } },
-    { role: 'TECH', appearance: { name: '오대리', skin: '#C98E5A', hairStyle: 'short', hairColor: '#2B2118', outfit: '#3B82F6', accessory: 'none' } },
+    { role: 'MANAGER', appearance: { version: 2, name: '김팀장', body: 'body-02', eyes: 'eyes-03', outfit: 'outfit-17-01', hair: 'hair-18-04', accessory: null } },
+    { role: 'TECH', appearance: { version: 2, name: '오대리', body: 'body-04', eyes: 'eyes-01', outfit: 'outfit-20-01', hair: 'hair-02-03', accessory: null } },
   ]),
   SI: panel('SI', [
-    { role: 'MANAGER', appearance: { name: '이PM', skin: '#EFC093', hairStyle: 'short', hairColor: '#8C8C8C', outfit: '#3B82F6', accessory: 'tie' } },
-    { role: 'TECH', appearance: { name: '서팀장', skin: '#C98E5A', hairStyle: 'buzz', hairColor: '#2B2118', outfit: '#F3F4F6', accessory: 'none' } },
+    { role: 'MANAGER', appearance: { version: 2, name: '이PM', body: 'body-03', eyes: 'eyes-04', outfit: 'outfit-28-01', hair: 'hair-20-05', accessory: null } },
+    { role: 'TECH', appearance: { version: 2, name: '서팀장', body: 'body-04', eyes: 'eyes-02', outfit: 'outfit-12-01', hair: 'hair-20-04', accessory: null } },
   ]),
   MID: panel('MID', [
-    { role: 'TECH', appearance: { name: '최책임', skin: '#FAD9B8', hairStyle: 'short', hairColor: '#8C8C8C', outfit: '#8B5CF6', accessory: 'glasses' } },
-    { role: 'MANAGER', appearance: { name: '윤팀장', skin: '#EFC093', hairStyle: 'bob', hairColor: '#A0522D', outfit: '#10B981', accessory: 'none' } },
-    { role: 'HR', appearance: { name: '장매니저', skin: '#FAD9B8', hairStyle: 'long', hairColor: '#D6B370', outfit: '#EC4899', accessory: 'none' } },
+    { role: 'TECH', appearance: { version: 2, name: '최책임', body: 'body-02', eyes: 'eyes-05', outfit: 'outfit-17-01', hair: 'hair-25-04', accessory: 'glasses-02' } },
+    { role: 'MANAGER', appearance: { version: 2, name: '윤팀장', body: 'body-03', eyes: 'eyes-03', outfit: 'outfit-12-01', hair: 'hair-04-02', accessory: null } },
+    { role: 'HR', appearance: { version: 2, name: '장매니저', body: 'body-02', eyes: 'eyes-06', outfit: 'outfit-14-01', hair: 'hair-15-03', accessory: null } },
   ]),
   LARGE: panel('LARGE', [
-    { role: 'TECH', appearance: { name: '정책임', skin: '#C98E5A', hairStyle: 'short', hairColor: '#2B2118', outfit: '#3B82F6', accessory: 'glasses' } },
-    { role: 'TECH', appearance: { name: '강선임', skin: '#FAD9B8', hairStyle: 'short', hairColor: '#5A3A22', outfit: '#F3F4F6', accessory: 'none' } },
-    { role: 'LEAD_EXEC', appearance: { name: '문상무', skin: '#EFC093', hairStyle: 'short', hairColor: '#8C8C8C', outfit: '#1F2937', accessory: 'tie' } },
-    { role: 'HR', appearance: { name: '배매니저', skin: '#FAD9B8', hairStyle: 'long', hairColor: '#2B2118', outfit: '#EF4444', accessory: 'none' } },
+    { role: 'TECH', appearance: { version: 2, name: '정책임', body: 'body-04', eyes: 'eyes-01', outfit: 'outfit-12-01', hair: 'hair-12-07', accessory: 'glasses-03' } },
+    { role: 'TECH', appearance: { version: 2, name: '강선임', body: 'body-02', eyes: 'eyes-02', outfit: 'outfit-21-02', hair: 'hair-17-04', accessory: null } },
+    { role: 'LEAD_EXEC', appearance: { version: 2, name: '문상무', body: 'body-03', eyes: 'eyes-04', outfit: 'outfit-06-02', hair: 'hair-26-06', accessory: null } },
+    { role: 'HR', appearance: { version: 2, name: '배매니저', body: 'body-02', eyes: 'eyes-05', outfit: 'outfit-07-01', hair: 'hair-09-04', accessory: null } },
   ]),
 };
 

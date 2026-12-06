@@ -2,14 +2,11 @@ import * as Phaser from 'phaser';
 
 import type { CompanyTier } from '../../api/types';
 import { tierInfo } from '../config/buildings';
-import type { CharacterAppearance } from '../character/CharacterAppearance';
-import {
-  LABEL_OFFSET_Y,
-  applyCharacterAnimations,
-  buildCharacterTextures,
-  createNameLabel,
-} from '../character/buildCharacterTextures';
-import { ANIM, FRAME, FRAME_H, HEAD_TOP_Y, SIT_DY } from '../character/frames';
+import { createNameLabel } from '../character/buildCharacterTextures';
+import { attachRig, createCharacterRig, playReaction, type CharacterRig } from '../character/characterRig';
+import { ANIM, SIT_DY } from '../character/frames';
+import { layerIds, type CharacterAppearanceV2 } from '../character/limezu/appearanceV2';
+import { queueLimezuParts } from '../character/limezu/loadLimezuParts';
 import { ROLE_LABEL, type PanelMember } from '../character/interviewerPanels';
 import { shade } from '../logic/color';
 import { PLAYER_SPEAKER_ID, roomBus, type RoomEventMap } from './roomEvents';
@@ -38,12 +35,13 @@ import {
 export interface RoomSceneData {
   tier: CompanyTier;
   panel: readonly PanelMember[];
-  appearance: CharacterAppearance;
+  appearance: CharacterAppearanceV2;
 }
 
 interface Seat {
   sprite: Phaser.GameObjects.Sprite;
   baseY: number;
+  rig: CharacterRig;
 }
 
 const TAG_COLOR: Record<string, string> = {
@@ -205,6 +203,12 @@ export class RoomScene extends Phaser.Scene {
     this.speakerId = null;
   }
 
+  /** 면접관·플레이어 LimeZu 부품 (실패하면 그 사람만 코드 생성 캐릭터로) */
+  preload(): void {
+    const looks = [...this.room.panel.map((m) => m.appearance), this.room.appearance];
+    queueLimezuParts(this, looks.flatMap((a) => layerIds(a)));
+  }
+
   create(): void {
     this.drawRoom();
     this.placeInterviewers();
@@ -279,12 +283,12 @@ export class RoomScene extends Phaser.Scene {
     const deskLeft = ROOM_WIDTH / 2 - deskWidth / 2;
 
     panel.forEach((member, i) => {
-      const key = buildCharacterTextures(this, member.appearance);
+      const rig = createCharacterRig(this, member.appearance);
       const x = interviewerX(i, panel.length);
-      const sprite = this.add.sprite(x, INTERVIEWER_Y, key, FRAME.sitFront).setScale(CHARACTER_SCALE).setDepth(2);
-      applyCharacterAnimations(sprite, key);
+      const sprite = this.add.sprite(x, INTERVIEWER_Y, rig.key).setScale(CHARACTER_SCALE).setDepth(2);
+      attachRig(sprite, rig, rig.sitFrontFrame);
       sprite.anims.play(ANIM.sitFront);
-      this.seats.set(member.id, { sprite, baseY: INTERVIEWER_Y });
+      this.seats.set(member.id, { sprite, baseY: INTERVIEWER_Y, rig });
     });
 
     // 책상 (면접관 하체를 가린다)
@@ -317,20 +321,21 @@ export class RoomScene extends Phaser.Scene {
     chair.fillStyle(0x4b5563).fillRoundedRect(PLAYER_X - 40, PLAYER_Y + 20, 80, 16, 4);
     chair.fillStyle(0x374151).fillRect(PLAYER_X - 34, PLAYER_Y + 36, 6, 26).fillRect(PLAYER_X + 28, PLAYER_Y + 36, 6, 26);
 
-    const key = buildCharacterTextures(this, appearance);
-    const sprite = this.add.sprite(PLAYER_X, PLAYER_Y, key, FRAME.sitBack).setScale(CHARACTER_SCALE).setDepth(6);
-    applyCharacterAnimations(sprite, key);
+    const rig = createCharacterRig(this, appearance);
+    const sprite = this.add.sprite(PLAYER_X, PLAYER_Y, rig.key).setScale(CHARACTER_SCALE).setDepth(6);
+    attachRig(sprite, rig, rig.sitBackFrame);
     sprite.anims.play(ANIM.sitBack);
-    this.seats.set(PLAYER_SPEAKER_ID, { sprite, baseY: PLAYER_Y });
+    this.seats.set(PLAYER_SPEAKER_ID, { sprite, baseY: PLAYER_Y, rig });
     createNameLabel(this, appearance.name)
       .setScale(1.2)
-      .setPosition(PLAYER_X, PLAYER_Y - LABEL_OFFSET_Y * CHARACTER_SCALE - 2)
+      .setPosition(PLAYER_X, PLAYER_Y - rig.labelOffsetY * CHARACTER_SCALE - 2)
       .setDepth(7);
   }
 
-  /** 머리 꼭대기 y (앉은 자세 기준) */
+  /** 머리 꼭대기 y (앉은 자세 기준; 코드 생성 캐릭터는 앉으면 1px 내려간다) */
   private headTop(seat: Seat): number {
-    return seat.baseY - (FRAME_H / 2 - HEAD_TOP_Y - SIT_DY) * CHARACTER_SCALE;
+    const sitDy = seat.rig.kind === 'procedural' ? SIT_DY : 0;
+    return seat.baseY - (seat.rig.labelOffsetY - 1 - sitDy) * CHARACTER_SCALE;
   }
 
   // ===== 이벤트 =====
@@ -396,7 +401,7 @@ export class RoomScene extends Phaser.Scene {
       this.hideThink();
     }
     if (kind === 'nod' || kind === 'tilt') {
-      seat.sprite.anims.play(kind === 'nod' ? ANIM.nod : ANIM.tilt);
+      playReaction(this, seat.sprite, seat.rig, kind, CHARACTER_SCALE);
       seat.sprite.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => seat.sprite.anims.play(ANIM.sitFront));
     } else if (kind === 'memo') {
       this.memo(seat);
