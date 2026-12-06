@@ -17,8 +17,9 @@ class PromptTemplatesTest {
     @Test
     void promptFiles_existForEveryJobFamily() throws IOException {
         assertThat(PromptTemplates.requiredFiles())
-                .hasSize(CompanyTier.values().length + 4)
+                .hasSize(CompanyTier.values().length + com.aiJob.ai_interview.dto.CompanyDomain.values().length + 4)
                 .contains("tier/STARTUP.md", "tier/SME.md", "tier/SI.md", "tier/MID.md", "tier/LARGE.md",
+                        "domains/SECURITY.md", "domains/QA.md", "domains/DATA_ENG.md", "domains/WEB_BACKEND.md",
                         "career.md", "ai-questions.md", "rubric.md", "answer-level.md");
         for (JobFamily family : JobFamily.values()) {
             for (String file : PromptTemplates.requiredFiles()) {

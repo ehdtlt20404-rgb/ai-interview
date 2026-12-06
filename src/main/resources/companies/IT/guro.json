@@ -1177,5 +1177,205 @@
     ],
     "description": "구로·가산에서 데이터센터 운영을 만드는 대기업입니다.",
     "regionId": "guro"
+  },
+  {
+    "id": "guro-security-startup-1",
+    "name": "재윤가드",
+    "domain": "SECURITY",
+    "tier": "STARTUP",
+    "role": "보안 관제 분석가",
+    "requiredSkills": [
+      "로그 분석",
+      "SIEM",
+      "네트워크 보안",
+      "Python"
+    ],
+    "requirements": [
+      "SIEM에서 탐지 규칙을 만들고 이벤트를 분석해 본 경험",
+      "기획·디자인·개발을 넘나들며 일해 본 경험",
+      "보안 로그를 보고 이상 징후를 찾아본 경험",
+      "TCP/IP와 TLS 동작 원리에 대한 이해"
+    ],
+    "preferred": [
+      "보안 인증(ISMS 등) 대응 경험",
+      "보안 자동화 스크립트 작성 경험",
+      "모의해킹·버그바운티 참여 경험"
+    ],
+    "description": "구로·가산에 자리한 스타트업으로, 웹 취약점 진단 서비스 개발이 주력입니다.",
+    "regionId": "guro"
+  },
+  {
+    "id": "guro-security-sme-1",
+    "name": "은누보안",
+    "domain": "SECURITY",
+    "tier": "SME",
+    "role": "클라우드 보안 엔지니어",
+    "requiredSkills": [
+      "AWS",
+      "IAM",
+      "암호",
+      "로그 분석"
+    ],
+    "requirements": [
+      "IAM 최소 권한 정책을 설계해 본 경험",
+      "고객 요청을 받아 기능을 개선해 본 경험",
+      "TCP/IP와 TLS 동작 원리에 대한 이해",
+      "대칭·비대칭 암호와 해시의 차이에 대한 이해"
+    ],
+    "preferred": [
+      "보안 자동화 스크립트 작성 경험",
+      "보안 인증(ISMS 등) 대응 경험",
+      "모의해킹·버그바운티 참여 경험"
+    ],
+    "description": "구로·가산에서 웹 취약점 진단 서비스를 만드는 중소기업입니다.",
+    "regionId": "guro"
+  },
+  {
+    "id": "guro-security-si-1",
+    "name": "우람솔루션",
+    "domain": "SECURITY",
+    "tier": "SI",
+    "role": "웹 애플리케이션 보안 담당자",
+    "requiredSkills": [
+      "OWASP Top 10",
+      "웹 취약점 진단",
+      "HTTP",
+      "Burp Suite"
+    ],
+    "requirements": [
+      "개발팀에 시큐어 코딩 가이드를 전달해 본 경험",
+      "요구사항 정의서·설계서를 보고 개발해 본 경험",
+      "OWASP Top 10 웹 취약점에 대한 이해",
+      "TCP/IP와 TLS 동작 원리에 대한 이해"
+    ],
+    "preferred": [
+      "악성코드 분석 경험",
+      "보안 인증(ISMS 등) 대응 경험",
+      "CTF 대회 참여 경험"
+    ],
+    "description": "구로·가산에서 보안 관제 서비스를 만드는 SI/SM 회사입니다.",
+    "regionId": "guro"
+  },
+  {
+    "id": "guro-qa-sme-1",
+    "name": "나안테스트웍스",
+    "domain": "QA",
+    "tier": "SME",
+    "role": "게임·앱 QA 테스터",
+    "requiredSkills": [
+      "테스트 설계",
+      "버그 리포팅",
+      "Jira"
+    ],
+    "requirements": [
+      "다양한 기기에서 호환성 테스트를 수행해 본 경험",
+      "서비스 하나를 처음부터 끝까지 직접 개발·운영해 본 경험",
+      "테스트 결과를 정리해 공유해 본 경험"
+    ],
+    "preferred": [
+      "성능·부하 테스트 경험",
+      "모바일 기기 테스트 자동화 경험",
+      "테스트 관리 도구 도입 경험"
+    ],
+    "description": "게임 QA 서비스를 직접 개발하고 운영하는 구로·가산의 중소기업입니다.",
+    "regionId": "guro"
+  },
+  {
+    "id": "guro-qa-si-1",
+    "name": "린토정보통신",
+    "domain": "QA",
+    "tier": "SI",
+    "role": "테스트 자동화 엔지니어",
+    "requiredSkills": [
+      "Playwright",
+      "TypeScript",
+      "CI",
+      "테스트 설계"
+    ],
+    "requirements": [
+      "Playwright로 E2E 테스트를 작성·운영해 본 경험",
+      "요구사항 정의서·설계서를 보고 개발해 본 경험",
+      "경계값 분석·동등 분할 등 테스트 설계 기법에 대한 이해"
+    ],
+    "preferred": [
+      "성능·부하 테스트 경험",
+      "ISTQB 등 테스트 자격증"
+    ],
+    "description": "구로·가산에서 웹 서비스 회귀 테스트를 만드는 SI/SM 회사입니다.",
+    "regionId": "guro"
+  },
+  {
+    "id": "guro-qa-large-1",
+    "name": "모라품질",
+    "domain": "QA",
+    "tier": "LARGE",
+    "role": "QA 자동화 엔지니어 (Selenium)",
+    "requiredSkills": [
+      "Selenium",
+      "Java",
+      "CI",
+      "테스트 설계"
+    ],
+    "requirements": [
+      "Selenium으로 회귀 테스트를 자동화해 본 경험",
+      "여러 팀과 인터페이스를 협의하며 개발한 경험",
+      "테스트 결과를 정리해 공유해 본 경험",
+      "CI에서 테스트를 실행해 본 경험"
+    ],
+    "preferred": [
+      "접근성 테스트 경험",
+      "테스트 관리 도구 도입 경험"
+    ],
+    "description": "구로·가산에 자리한 대기업으로, 웹 서비스 회귀 테스트 개발이 주력입니다.",
+    "regionId": "guro"
+  },
+  {
+    "id": "guro-data-eng-sme-1",
+    "name": "모온데이터웍스",
+    "domain": "DATA_ENG",
+    "tier": "SME",
+    "role": "데이터 엔지니어",
+    "requiredSkills": [
+      "SQL",
+      "Python",
+      "Airflow",
+      "Spark"
+    ],
+    "requirements": [
+      "Spark 작업의 파티션·셔플을 조정해 성능을 개선한 경험",
+      "서비스 하나를 처음부터 끝까지 직접 개발·운영해 본 경험",
+      "데이터 모델링(정규화·스타 스키마)에 대한 이해",
+      "파이프라인 실패를 모니터링하고 재처리해 본 경험"
+    ],
+    "preferred": [
+      "스트림 처리 엔진(Flink 등) 사용 경험",
+      "데이터 카탈로그·리니지 도구 사용 경험"
+    ],
+    "description": "정산 데이터 파이프라인을 직접 개발하고 운영하는 구로·가산의 중소기업입니다.",
+    "regionId": "guro"
+  },
+  {
+    "id": "guro-data-eng-si-1",
+    "name": "진해아이티",
+    "domain": "DATA_ENG",
+    "tier": "SI",
+    "role": "ETL 개발자",
+    "requiredSkills": [
+      "SQL",
+      "Python",
+      "Airflow"
+    ],
+    "requirements": [
+      "실패한 배치를 재처리·백필해 본 경험",
+      "요구사항 정의서·설계서를 보고 개발해 본 경험",
+      "데이터 모델링(정규화·스타 스키마)에 대한 이해",
+      "배치와 스트리밍 처리의 차이에 대한 이해"
+    ],
+    "preferred": [
+      "dbt 사용 경험",
+      "대용량 데이터 비용 최적화 경험"
+    ],
+    "description": "구로·가산에 자리한 SI/SM 회사로, 실시간 이벤트 파이프라인 개발이 주력입니다.",
+    "regionId": "guro"
   }
 ]

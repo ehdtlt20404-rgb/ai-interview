@@ -382,4 +382,34 @@ class PromptFactoryTest {
         assertThat(none.user()).doesNotContain("<posting>");
         assertThat(none.system()).contains(PromptFactory.NO_POSTING, PromptFactory.SKILL_SCOPE_RULE);
     }
+
+    // ===== 분야 가이드 (6-C) =====
+
+    @Test
+    void promptIncludesDomainGuide() {
+        for (CompanyDomain domain : CompanyDomain.values()) {
+            Company p = new Company("x-" + domain.name(), "테스트회사", domain, CompanyTier.SME, "개발자",
+                    List.of("Java"), List.of("요건1"), List.of("우대1"), "소개");
+            StartPrompt prompt = factory.startPrompt(ctx(null), p);
+            String guide = TEMPLATES.domain(JobFamily.IT, domain);
+            assertThat(prompt.system())
+                    .as(domain.name())
+                    .contains("[지원 분야: " + domain.label() + "]")
+                    .contains(guide);
+            // 다른 분야 가이드는 섞이지 않는다
+            for (CompanyDomain other : CompanyDomain.values()) {
+                if (other != domain) {
+                    assertThat(prompt.system()).doesNotContain(firstLine(TEMPLATES.domain(JobFamily.IT, other)));
+                }
+            }
+        }
+        // 새 분야 가이드는 분야 핵심 주제를 담는다
+        assertThat(TEMPLATES.domain(JobFamily.IT, CompanyDomain.SECURITY)).contains("OWASP", "암호", "로그 분석");
+        assertThat(TEMPLATES.domain(JobFamily.IT, CompanyDomain.QA)).contains("Selenium", "Playwright", "CI", "버그 리포팅");
+        assertThat(TEMPLATES.domain(JobFamily.IT, CompanyDomain.DATA_ENG)).contains("SQL", "Spark", "Airflow", "Kafka");
+
+        // 빠른 모드(채용공고 없음)는 분야 가이드 없이
+        StartPrompt quick = factory.startPrompt(ctx(null));
+        assertThat(quick.system()).contains(PromptFactory.NO_DOMAIN).doesNotContain("[지원 분야:");
+    }
 }

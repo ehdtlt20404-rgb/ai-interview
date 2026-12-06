@@ -11,7 +11,7 @@
  * - 지역별 회사 수·분야 수·규모 수는 REGIONS 표 그대로 (분야 수는 블록 10개에 2~3곳씩 나눌 수 있게 정했다)
  * - 이름: 가상 음절 2개 + 분야 접미사. 전체 중복 금지, 실존 기업명과 부분 일치하면 다시 뽑는다
  * - 공고: 분야 스택 변형 × 공통·규모·지역 문장 풀에서 필수 3~4개, 우대 2~3개. 같은 분야·규모 안에서 조합 중복 금지
- * - id: {region}-{domain}-{tier}-{n} (기존 26곳은 원래 id). 추가분(extra, extra2)은 뒤 번호를 이어 받아 앞 id는 바뀌지 않는다
+ * - id: {region}-{domain}-{tier}-{n} (기존 26곳은 원래 id). 추가분(extra, extra2, extra3)은 뒤 번호를 이어 받아 앞 id는 바뀌지 않는다
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,6 +37,8 @@ const REGIONS = [
     extra: { domains: { GAME: 2, WEB_BACKEND: 2, DATA_AI: 2, WEB_FRONTEND: 1, INFRA: 1 }, tiers: { STARTUP: 2, SME: 2, SI: 1, MID: 2, LARGE: 1 } },
     /** 5-1i 추가분 (지역당 45~50곳, 작은 회사 위주: 길가 필지를 회사로 채운다) */
     extra2: { domains: { GAME: 3, WEB_BACKEND: 3, DATA_AI: 3, WEB_FRONTEND: 2, INFRA: 1 }, tiers: { STARTUP: 4, SME: 5, SI: 2, MID: 1, LARGE: 0 } },
+    /** 6-C 추가분: 새 분야 보안·QA·데이터 엔지니어링 (지역 성격에 맞춰 6~9곳, 대기업 1곳 포함) */
+    extra3: { domains: { QA: 3, SECURITY: 2, DATA_ENG: 2 }, tiers: { STARTUP: 1, SME: 3, SI: 1, MID: 1, LARGE: 1 } },
     /** 월드맵 지역 영역의 대표 좌표 */
     center: { lon: 127.111, lat: 37.401 },
     legacy: ['WEB_BACKEND', 'WEB_FRONTEND', 'DATA_AI', 'GAME', 'INFRA'],
@@ -53,6 +55,8 @@ const REGIONS = [
     extra: { domains: { WEB_FRONTEND: 3, MOBILE: 3, WEB_BACKEND: 2, DATA_AI: 1 }, tiers: { STARTUP: 3, SME: 2, SI: 1, MID: 2, LARGE: 1 } },
     /** 5-1i 추가분 (지역당 45~50곳, 작은 회사 위주: 길가 필지를 회사로 채운다) */
     extra2: { domains: { WEB_FRONTEND: 4, MOBILE: 4, WEB_BACKEND: 3, DATA_AI: 2 }, tiers: { STARTUP: 5, SME: 5, SI: 2, MID: 1, LARGE: 0 } },
+    /** 6-C 추가분: 새 분야 보안·QA·데이터 엔지니어링 (지역 성격에 맞춰 6~9곳, 대기업 1곳 포함) */
+    extra3: { domains: { QA: 3, SECURITY: 2, DATA_ENG: 2 }, tiers: { STARTUP: 2, SME: 2, SI: 1, MID: 1, LARGE: 1 } },
     /** 월드맵 지역 영역의 대표 좌표 */
     center: { lon: 127.036, lat: 37.5 },
     legacy: ['STARTUP', 'MOBILE'],
@@ -69,6 +73,8 @@ const REGIONS = [
     extra: { domains: { WEB_BACKEND: 4, EMBEDDED: 3, INFRA: 1, WEB_FRONTEND: 1 }, tiers: { STARTUP: 1, SME: 3, SI: 3, MID: 1, LARGE: 1 } },
     /** 5-1i 추가분 (지역당 45~50곳, 작은 회사 위주: 길가 필지를 회사로 채운다) */
     extra2: { domains: { WEB_BACKEND: 5, EMBEDDED: 4, INFRA: 2, WEB_FRONTEND: 2 }, tiers: { STARTUP: 3, SME: 5, SI: 4, MID: 1, LARGE: 0 } },
+    /** 6-C 추가분: 새 분야 보안·QA·데이터 엔지니어링 (지역 성격에 맞춰 6~9곳, 대기업 1곳 포함) */
+    extra3: { domains: { SECURITY: 3, QA: 3, DATA_ENG: 2 }, tiers: { STARTUP: 1, SME: 3, SI: 3, MID: 0, LARGE: 1 } },
     /** 월드맵 지역 영역의 대표 좌표 */
     center: { lon: 126.887, lat: 37.482 },
     legacy: ['SI', 'EMBEDDED'],
@@ -85,6 +91,8 @@ const REGIONS = [
     extra: { domains: { WEB_BACKEND: 4, INFRA: 3, DATA_AI: 2, MOBILE: 2 }, tiers: { STARTUP: 2, SME: 3, SI: 2, MID: 2, LARGE: 2 } },
     /** 5-1i 추가분 (지역당 45~50곳, 작은 회사 위주: 길가 필지를 회사로 채운다) */
     extra2: { domains: { WEB_BACKEND: 5, INFRA: 4, DATA_AI: 3, MOBILE: 2 }, tiers: { STARTUP: 5, SME: 6, SI: 2, MID: 1, LARGE: 0 } },
+    /** 6-C 추가분: 새 분야 보안·QA·데이터 엔지니어링 (지역 성격에 맞춰 6~9곳, 대기업 1곳 포함) */
+    extra3: { domains: { SECURITY: 4, DATA_ENG: 3, QA: 2 }, tiers: { STARTUP: 2, SME: 3, SI: 2, MID: 1, LARGE: 1 } },
     /** 월드맵 지역 영역의 대표 좌표 */
     center: { lon: 126.925, lat: 37.526 },
     legacy: [],
@@ -101,6 +109,8 @@ const REGIONS = [
     extra: { domains: { EMBEDDED: 5, INFRA: 3, DATA_AI: 3 }, tiers: { STARTUP: 2, SME: 4, SI: 1, MID: 2, LARGE: 2 } },
     /** 5-1i 추가분 (지역당 45~50곳, 작은 회사 위주: 길가 필지를 회사로 채운다) */
     extra2: { domains: { EMBEDDED: 7, INFRA: 4, DATA_AI: 3 }, tiers: { STARTUP: 5, SME: 6, SI: 2, MID: 1, LARGE: 0 } },
+    /** 6-C 추가분: 새 분야 보안·QA·데이터 엔지니어링 (지역 성격에 맞춰 6~9곳, 대기업 1곳 포함) */
+    extra3: { domains: { QA: 3, SECURITY: 2, DATA_ENG: 1 }, tiers: { STARTUP: 1, SME: 2, SI: 1, MID: 1, LARGE: 1 } },
     /** 월드맵 지역 영역의 대표 좌표 */
     center: { lon: 127.09, lat: 37.22 },
     legacy: [],
@@ -117,6 +127,8 @@ const REGIONS = [
     extra: { domains: { DATA_AI: 4, EMBEDDED: 3, WEB_BACKEND: 2, INFRA: 1 }, tiers: { STARTUP: 2, SME: 3, SI: 1, MID: 2, LARGE: 2 } },
     /** 5-1i 추가분 (지역당 45~50곳, 작은 회사 위주: 길가 필지를 회사로 채운다) */
     extra2: { domains: { DATA_AI: 6, EMBEDDED: 4, WEB_BACKEND: 2, INFRA: 2 }, tiers: { STARTUP: 5, SME: 6, SI: 2, MID: 1, LARGE: 0 } },
+    /** 6-C 추가분: 새 분야 보안·QA·데이터 엔지니어링 (지역 성격에 맞춰 6~9곳, 대기업 1곳 포함) */
+    extra3: { domains: { DATA_ENG: 4, SECURITY: 2, QA: 1 }, tiers: { STARTUP: 2, SME: 2, SI: 1, MID: 1, LARGE: 1 } },
     /** 월드맵 지역 영역의 대표 좌표 */
     center: { lon: 127.36, lat: 36.375 },
     legacy: [],
@@ -133,6 +145,8 @@ const REGIONS = [
     extra: { domains: { GAME: 4, MOBILE: 4, WEB_BACKEND: 4 }, tiers: { STARTUP: 3, SME: 3, SI: 2, MID: 2, LARGE: 2 } },
     /** 5-1i 추가분 (지역당 45~50곳, 작은 회사 위주: 길가 필지를 회사로 채운다) */
     extra2: { domains: { GAME: 5, MOBILE: 4, WEB_BACKEND: 4 }, tiers: { STARTUP: 5, SME: 5, SI: 2, MID: 1, LARGE: 0 } },
+    /** 6-C 추가분: 새 분야 보안·QA·데이터 엔지니어링 (지역 성격에 맞춰 6~9곳, 대기업 1곳 포함) */
+    extra3: { domains: { QA: 3, SECURITY: 2, DATA_ENG: 2 }, tiers: { STARTUP: 2, SME: 2, SI: 1, MID: 1, LARGE: 1 } },
     /** 월드맵 지역 영역의 대표 좌표 */
     center: { lon: 129.13, lat: 35.172 },
     legacy: [],
@@ -140,9 +154,9 @@ const REGIONS = [
 ];
 
 const TIERS = ['STARTUP', 'SME', 'SI', 'MID', 'LARGE'];
-const DOMAIN_ORDER = ['WEB_BACKEND', 'WEB_FRONTEND', 'DATA_AI', 'EMBEDDED', 'GAME', 'MOBILE', 'INFRA'];
+const DOMAIN_ORDER = ['WEB_BACKEND', 'WEB_FRONTEND', 'DATA_AI', 'EMBEDDED', 'GAME', 'MOBILE', 'INFRA', 'SECURITY', 'QA', 'DATA_ENG'];
 /** SI/SM은 게임 회사로 두지 않는다 */
-const SI_DOMAINS = new Set(['WEB_BACKEND', 'WEB_FRONTEND', 'DATA_AI', 'EMBEDDED', 'MOBILE', 'INFRA']);
+const SI_DOMAINS = new Set(['WEB_BACKEND', 'WEB_FRONTEND', 'DATA_AI', 'EMBEDDED', 'MOBILE', 'INFRA', 'SECURITY', 'QA', 'DATA_ENG']);
 
 // ===== 난수 (결정적) =====
 
@@ -194,6 +208,9 @@ const SUFFIX = {
   GAME: ['게임즈', '스튜디오', '엔터', '플레이', '인터랙티브', '픽셀즈'],
   MOBILE: ['앱스', '모바일', '페이', '포켓', '앱랩', '터치'],
   INFRA: ['클라우드', '네트웍스', '인프라', '옵스', '호스팅', '데이터센터'],
+  SECURITY: ['시큐리티', '보안', '가드', '실드', '세이프', '시큐어'],
+  QA: ['테스트랩', '품질', '체크', '큐에이', '검증', '테스트웍스'],
+  DATA_ENG: ['데이터웍스', '파이프', '스트림', '레이크', '데이터브릿지', '플로우'],
 };
 const SI_SUFFIX = ['정보기술', '시스템즈', '정보통신', '아이티', '솔루션', '정보'];
 const STARTUP_SUFFIX_EXTRA = ['랩', '하우스', '메이트'];
@@ -270,6 +287,24 @@ const STACKS = {
     { role: '사이트 신뢰성 엔지니어 (SRE)', skills: ['Linux', 'Go', 'Kubernetes', 'Prometheus'], lines: ['Prometheus·Grafana로 모니터링을 구성해 본 경험', '장애 대응 후 재발 방지책을 정리해 본 경험'] },
     { role: '시스템 엔지니어', skills: ['Linux', 'Shell', 'Ansible'], lines: ['리눅스 서버를 설치·패치·운영해 본 경험', 'Ansible 또는 셸 스크립트로 반복 작업을 자동화한 경험'] },
   ],
+  SECURITY: [
+    { role: '보안 엔지니어', skills: ['네트워크 보안', '암호', 'Linux', '로그 분석'], lines: ['방화벽·IDS 정책을 운영하고 로그를 분석해 본 경험', 'TLS 인증서와 암호 설정을 점검해 본 경험'] },
+    { role: '웹 애플리케이션 보안 담당자', skills: ['OWASP Top 10', '웹 취약점 진단', 'HTTP', 'Burp Suite'], lines: ['OWASP Top 10 기준으로 웹 취약점을 진단·조치해 본 경험', '개발팀에 시큐어 코딩 가이드를 전달해 본 경험'] },
+    { role: '보안 관제 분석가', skills: ['로그 분석', 'SIEM', '네트워크 보안', 'Python'], lines: ['SIEM에서 탐지 규칙을 만들고 이벤트를 분석해 본 경험', '침해 의심 이벤트를 분류하고 보고해 본 경험'] },
+    { role: '클라우드 보안 엔지니어', skills: ['AWS', 'IAM', '암호', '로그 분석'], lines: ['IAM 최소 권한 정책을 설계해 본 경험', '클라우드 감사 로그로 이상 접근을 찾아본 경험'] },
+  ],
+  QA: [
+    { role: 'QA 엔지니어', skills: ['테스트 설계', 'Jira', 'SQL'], lines: ['요구사항을 보고 테스트 케이스를 설계해 본 경험', '재현 절차가 분명한 버그 리포트를 작성해 본 경험'] },
+    { role: '테스트 자동화 엔지니어', skills: ['Playwright', 'TypeScript', 'CI', '테스트 설계'], lines: ['Playwright로 E2E 테스트를 작성·운영해 본 경험', 'CI에서 자동화 테스트를 돌리고 실패를 분석해 본 경험'] },
+    { role: 'QA 자동화 엔지니어 (Selenium)', skills: ['Selenium', 'Java', 'CI', '테스트 설계'], lines: ['Selenium으로 회귀 테스트를 자동화해 본 경험', '불안정한 자동화 테스트의 원인을 찾아 고친 경험'] },
+    { role: '게임·앱 QA 테스터', skills: ['테스트 설계', '버그 리포팅', 'Jira'], lines: ['다양한 기기에서 호환성 테스트를 수행해 본 경험', '버그 심각도·우선순위를 판단해 보고한 경험'] },
+  ],
+  DATA_ENG: [
+    { role: '데이터 엔지니어', skills: ['SQL', 'Python', 'Airflow', 'Spark'], lines: ['Airflow DAG로 배치 파이프라인을 운영해 본 경험', 'Spark 작업의 파티션·셔플을 조정해 성능을 개선한 경험'] },
+    { role: '스트리밍 데이터 엔지니어', skills: ['Kafka', 'Java', 'SQL', 'Spark'], lines: ['Kafka 토픽·컨슈머 그룹을 설계하고 운영해 본 경험', '중복·지연 이벤트를 멱등하게 처리해 본 경험'] },
+    { role: '데이터 플랫폼 엔지니어', skills: ['SQL', 'Spark', 'Airflow', 'Kafka'], lines: ['데이터 레이크·웨어하우스 테이블을 설계해 본 경험', '데이터 품질 검증을 파이프라인에 넣어 본 경험'] },
+    { role: 'ETL 개발자', skills: ['SQL', 'Python', 'Airflow'], lines: ['여러 원천 데이터를 모아 적재하는 ETL을 개발한 경험', '실패한 배치를 재처리·백필해 본 경험'] },
+  ],
 };
 
 /** 분야 공통 필수 요건 후보 */
@@ -281,6 +316,9 @@ const COMMON_REQ = {
   GAME: ['자료구조와 알고리즘 기본기', '게임 루프와 프레임 처리에 대한 이해', 'Git 또는 Perforce로 협업해 본 경험', '기획 문서를 보고 기능을 구현해 본 경험', '성능 프로파일러로 병목을 찾아본 경험'],
   MOBILE: ['앱 생명주기에 대한 이해', 'REST API를 연동해 화면을 구성해 본 경험', 'Git 기반 협업과 코드 리뷰 경험', '스토어 배포 과정을 경험해 본 경험', '로컬 저장소(DB·캐시)를 사용해 본 경험'],
   INFRA: ['리눅스 명령어와 프로세스·네트워크 기본기', 'TCP/IP·DNS·로드밸런서에 대한 이해', 'Git으로 설정 파일을 관리해 본 경험', '장애 상황에서 로그를 분석해 본 경험', 'CI/CD 파이프라인을 구성해 본 경험'],
+  SECURITY: ['TCP/IP와 TLS 동작 원리에 대한 이해', '대칭·비대칭 암호와 해시의 차이에 대한 이해', 'OWASP Top 10 웹 취약점에 대한 이해', '보안 로그를 보고 이상 징후를 찾아본 경험', '보안 사고 대응 절차에 대한 이해'],
+  QA: ['경계값 분석·동등 분할 등 테스트 설계 기법에 대한 이해', '재현 절차·기대 결과가 분명한 버그 리포트 작성 능력', 'CI에서 테스트를 실행해 본 경험', '단위·통합·E2E 테스트의 차이에 대한 이해', '테스트 결과를 정리해 공유해 본 경험'],
+  DATA_ENG: ['SQL 윈도 함수와 조인을 능숙하게 쓰는 능력', '배치와 스트리밍 처리의 차이에 대한 이해', 'Git으로 파이프라인 코드를 관리해 본 경험', '데이터 모델링(정규화·스타 스키마)에 대한 이해', '파이프라인 실패를 모니터링하고 재처리해 본 경험'],
 };
 
 /** 규모별 필수 요건 후보 (규모 성격) */
@@ -301,6 +339,9 @@ const PREFERRED = {
   GAME: ['출시한 게임 포트폴리오', '셰이더 작성 경험', '네트워크 동기화 구현 경험', '게임 엔진 소스 수정 경험', '라이브 서비스 운영 경험', '게임 잼 참여 경험'],
   MOBILE: ['앱 성능 최적화 경험', '결제 연동 경험', 'CI로 앱 빌드·배포 자동화 경험', '오프라인 동기화 구현 경험', '접근성(VoiceOver·TalkBack) 대응 경험', '위젯·푸시 알림 고도화 경험'],
   INFRA: ['클라우드 자격증', '서비스 메시 사용 경험', '비용 최적화 경험', '보안 그룹·IAM 정책 설계 경험', '온프레미스와 클라우드 혼합 운영 경험', '카오스 엔지니어링 경험'],
+  SECURITY: ['정보보안 자격증', '모의해킹·버그바운티 참여 경험', '보안 인증(ISMS 등) 대응 경험', '악성코드 분석 경험', '보안 자동화 스크립트 작성 경험', 'CTF 대회 참여 경험'],
+  QA: ['성능·부하 테스트 경험', 'API 테스트 자동화 경험', '모바일 기기 테스트 자동화 경험', '테스트 관리 도구 도입 경험', 'ISTQB 등 테스트 자격증', '접근성 테스트 경험'],
+  DATA_ENG: ['클라우드 데이터 웨어하우스 운영 경험', 'Kafka Connect·CDC 구축 경험', '데이터 카탈로그·리니지 도구 사용 경험', 'dbt 사용 경험', '대용량 데이터 비용 최적화 경험', '스트림 처리 엔진(Flink 등) 사용 경험'],
 };
 
 /** 지역 성격 문장 (필수 또는 우대에 하나) */
@@ -319,6 +360,9 @@ const DOMAIN_WORK = {
   GAME: ['모바일 RPG', '캐주얼 퍼즐 게임', 'PC 온라인 게임', '멀티플레이 액션 게임', '방치형 게임'],
   MOBILE: ['간편결제 앱', '배달 주문 앱', '헬스케어 앱', '여행 예약 앱', '커뮤니티 앱'],
   INFRA: ['클라우드 플랫폼', '사내 쿠버네티스 클러스터', '모니터링 시스템', '데이터센터 운영', 'CI/CD 플랫폼'],
+  SECURITY: ['보안 관제 서비스', '웹 취약점 진단 서비스', '사내 보안 플랫폼', '인증·접근 통제 솔루션', '클라우드 보안 서비스'],
+  QA: ['테스트 자동화 플랫폼', '앱 품질 검증 서비스', '게임 QA 서비스', '결제 시스템 품질 검증', '웹 서비스 회귀 테스트'],
+  DATA_ENG: ['데이터 플랫폼', '실시간 이벤트 파이프라인', '데이터 웨어하우스', '로그 수집 시스템', '정산 데이터 파이프라인'],
 };
 
 const signatures = new Set();
@@ -438,8 +482,14 @@ for (const region of REGIONS) {
   if (sum(region.extra2.domains) !== sum(region.extra2.tiers)) throw new Error(`${region.id}: extra2 mismatch`);
   generate(region, region.extra2, []);
 }
+// 4차: 6-C 새 분야 추가분 (별도 난수 흐름 → 1~3차 결과와 id는 그대로)
+rand = mulberry32(SEED + 3);
 for (const region of REGIONS) {
-  const expected = sum(region.domains) + sum(region.extra.domains) + sum(region.extra2.domains);
+  if (sum(region.extra3.domains) !== sum(region.extra3.tiers)) throw new Error(`${region.id}: extra3 mismatch`);
+  generate(region, region.extra3, []);
+}
+for (const region of REGIONS) {
+  const expected = sum(region.domains) + sum(region.extra.domains) + sum(region.extra2.domains) + sum(region.extra3.domains);
   if (byRegion.get(region.id).length !== expected) throw new Error(`${region.id}: ${byRegion.get(region.id).length} != ${expected}`);
 }
 
@@ -467,7 +517,7 @@ const regions = REGIONS.map((r, i) => ({
   name: r.name,
   description: r.description,
   specialty: r.specialty,
-  companyCount: sum(r.domains) + sum(r.extra.domains) + sum(r.extra2.domains),
+  companyCount: sum(r.domains) + sum(r.extra.domains) + sum(r.extra2.domains) + sum(r.extra3.domains),
   mapSeed: SEED + i * 7919,
   pin: r.pin,
   center: r.center,

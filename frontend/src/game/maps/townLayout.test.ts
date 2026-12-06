@@ -160,8 +160,9 @@ describe('townLayout (도시형 마을 7곳 공통)', () => {
       }
       // 길가 필지 회사는 문 앞이 블록 둘레 인도 (도로 바로 옆)
       const street = layout.lots.filter((l) => l.kind === 'company' && l.street);
-      // 큰 블록 지역은 골목 줄이 많아 길가 회사 비율이 낮다 (40% 이상)
-      expect(street.length, id).toBeGreaterThanOrEqual(layout.buildings.length * 0.4);
+      // 큰 블록 지역은 골목 줄이 많아 길가 회사 비율이 낮다 (35% 이상). 6-C에서 회사가 늘어 판교는 길가 필지가 꽉 차고
+      // (남은 길가 칸은 건물이 안 들어가는 3~6칸 주차장·광장) 나머지는 골목 줄로 간다: 판교 20/55
+      expect(street.length, id).toBeGreaterThanOrEqual(layout.buildings.length * 0.35);
       for (const lot of street) {
         const b = layout.buildings.find((x) => x.companyId === lot.companyId)!;
         const front = doorTile(b).tileY + 1;

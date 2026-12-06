@@ -26,6 +26,7 @@ public class PromptFactory {
             "기술 질문은 채용공고(<posting>)의 필수 스택·필수 요건, skills, 일반 CS 기초 범위에서만. 그 밖의 기술은 resume에 있을 때만 이력 검증 질문으로 허용";
     static final int POSTING_QUESTION_PERCENT = 60;
     static final String NO_POSTING = "- 채용공고가 주어지지 않았다.";
+    static final String NO_DOMAIN = "- 지원 분야가 정해지지 않았다. 직무(role)와 skills로 분야를 판단한다.";
 
     private final PromptTemplates templates;
 
@@ -69,6 +70,9 @@ public class PromptFactory {
                 [채용공고 반영]
                 %s
 
+                [지원 분야%s] — 기술·경험·상황 질문의 주제는 아래 분야 가이드를 따른다
+                %s
+
                 [AI 활용 질문]
                 %s
 
@@ -101,6 +105,7 @@ public class PromptFactory {
                 ctx.companyTier().label(), templates.tier(ctx.jobFamily(), ctx.companyTier()),
                 ctx.career().label(), templates.career(ctx.jobFamily()),
                 posting == null ? SKILL_SCOPE_RULE : POSTING_SKILL_SCOPE_RULE, postingRule(ctx, posting),
+                domainLabel(posting), domainGuide(ctx, posting),
                 aiSection, levelTone(ctx.level()), typeMix(ctx.type()),
                 categories, categoryRule);
 
@@ -109,6 +114,18 @@ public class PromptFactory {
                 + postingBlock(posting)
                 + resumeBlock(ctx.resume());
         return new StartPrompt(system, user);
+    }
+
+    private static String domainLabel(Company posting) {
+        return posting == null || posting.domain() == null ? "" : ": " + posting.domain().label();
+    }
+
+    /** 회사 분야 가이드 (카탈로그 회사로 시작한 면접만). 빠른 모드는 분야를 모른다 */
+    private String domainGuide(InterviewContext ctx, Company posting) {
+        if (posting == null || posting.domain() == null) {
+            return NO_DOMAIN;
+        }
+        return templates.domain(ctx.jobFamily(), posting.domain());
     }
 
     /** 채용공고 출제 비율 지시. 지원자 skills와 필수 스택이 하나도 겹치지 않으면 학습 경험 질문 1개를 요구한다 */

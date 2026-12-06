@@ -1122,5 +1122,177 @@
     ],
     "description": "대덕에 자리한 중소기업으로, CI/CD 플랫폼 개발이 주력입니다.",
     "regionId": "daedeok"
+  },
+  {
+    "id": "daedeok-security-sme-1",
+    "name": "푸은시큐어",
+    "domain": "SECURITY",
+    "tier": "SME",
+    "role": "클라우드 보안 엔지니어",
+    "requiredSkills": [
+      "AWS",
+      "IAM",
+      "암호",
+      "로그 분석"
+    ],
+    "requirements": [
+      "IAM 최소 권한 정책을 설계해 본 경험",
+      "서비스 하나를 처음부터 끝까지 직접 개발·운영해 본 경험",
+      "TCP/IP와 TLS 동작 원리에 대한 이해"
+    ],
+    "preferred": [
+      "CTF 대회 참여 경험",
+      "보안 인증(ISMS 등) 대응 경험",
+      "논문·기술 보고서를 읽고 구현해 본 경험"
+    ],
+    "description": "대덕에서 웹 취약점 진단 서비스를 만드는 중소기업입니다.",
+    "regionId": "daedeok"
+  },
+  {
+    "id": "daedeok-security-mid-1",
+    "name": "달봄시큐어",
+    "domain": "SECURITY",
+    "tier": "MID",
+    "role": "보안 관제 분석가",
+    "requiredSkills": [
+      "로그 분석",
+      "SIEM",
+      "네트워크 보안",
+      "Python"
+    ],
+    "requirements": [
+      "침해 의심 이벤트를 분류하고 보고해 본 경험",
+      "설계 근거를 문서로 남기고 리뷰받아 본 경험",
+      "보안 사고 대응 절차에 대한 이해"
+    ],
+    "preferred": [
+      "모의해킹·버그바운티 참여 경험",
+      "논문·기술 보고서를 읽고 구현해 본 경험"
+    ],
+    "description": "대덕에서 사내 보안 플랫폼을 만드는 중견기업입니다.",
+    "regionId": "daedeok"
+  },
+  {
+    "id": "daedeok-qa-startup-1",
+    "name": "누숲메이트",
+    "domain": "QA",
+    "tier": "STARTUP",
+    "role": "게임·앱 QA 테스터",
+    "requiredSkills": [
+      "테스트 설계",
+      "버그 리포팅",
+      "Jira"
+    ],
+    "requirements": [
+      "다양한 기기에서 호환성 테스트를 수행해 본 경험",
+      "요구사항이 자주 바뀌는 환경에서 빠르게 기능을 만들어 본 경험",
+      "CI에서 테스트를 실행해 본 경험",
+      "경계값 분석·동등 분할 등 테스트 설계 기법에 대한 이해"
+    ],
+    "preferred": [
+      "모바일 기기 테스트 자동화 경험",
+      "테스트 관리 도구 도입 경험",
+      "연구 과제 결과물을 재현 가능한 코드로 정리해 본 경험"
+    ],
+    "description": "대덕에서 테스트 자동화 플랫폼을 만드는 스타트업입니다.",
+    "regionId": "daedeok"
+  },
+  {
+    "id": "daedeok-data-eng-startup-1",
+    "name": "은진데이터웍스",
+    "domain": "DATA_ENG",
+    "tier": "STARTUP",
+    "role": "ETL 개발자",
+    "requiredSkills": [
+      "SQL",
+      "Python",
+      "Airflow"
+    ],
+    "requirements": [
+      "여러 원천 데이터를 모아 적재하는 ETL을 개발한 경험",
+      "요구사항이 자주 바뀌는 환경에서 빠르게 기능을 만들어 본 경험",
+      "데이터 모델링(정규화·스타 스키마)에 대한 이해",
+      "파이프라인 실패를 모니터링하고 재처리해 본 경험"
+    ],
+    "preferred": [
+      "스트림 처리 엔진(Flink 등) 사용 경험",
+      "논문·기술 보고서를 읽고 구현해 본 경험"
+    ],
+    "description": "대덕에 자리한 스타트업으로, 정산 데이터 파이프라인 개발이 주력입니다.",
+    "regionId": "daedeok"
+  },
+  {
+    "id": "daedeok-data-eng-sme-1",
+    "name": "슬진레이크",
+    "domain": "DATA_ENG",
+    "tier": "SME",
+    "role": "데이터 엔지니어",
+    "requiredSkills": [
+      "SQL",
+      "Python",
+      "Airflow",
+      "Spark"
+    ],
+    "requirements": [
+      "Spark 작업의 파티션·셔플을 조정해 성능을 개선한 경험",
+      "고객 요청을 받아 기능을 개선해 본 경험",
+      "배치와 스트리밍 처리의 차이에 대한 이해"
+    ],
+    "preferred": [
+      "dbt 사용 경험",
+      "클라우드 데이터 웨어하우스 운영 경험",
+      "연구 과제 결과물을 재현 가능한 코드로 정리해 본 경험"
+    ],
+    "description": "대덕에 자리한 중소기업으로, 데이터 웨어하우스 개발이 주력입니다.",
+    "regionId": "daedeok"
+  },
+  {
+    "id": "daedeok-data-eng-si-1",
+    "name": "현미정보통신",
+    "domain": "DATA_ENG",
+    "tier": "SI",
+    "role": "스트리밍 데이터 엔지니어",
+    "requiredSkills": [
+      "Kafka",
+      "Java",
+      "SQL",
+      "Spark"
+    ],
+    "requirements": [
+      "Kafka 토픽·컨슈머 그룹을 설계하고 운영해 본 경험",
+      "요구사항 정의서·설계서를 보고 개발해 본 경험",
+      "배치와 스트리밍 처리의 차이에 대한 이해",
+      "데이터 모델링(정규화·스타 스키마)에 대한 이해"
+    ],
+    "preferred": [
+      "스트림 처리 엔진(Flink 등) 사용 경험",
+      "연구 과제 결과물을 재현 가능한 코드로 정리해 본 경험"
+    ],
+    "description": "실시간 이벤트 파이프라인을 직접 개발하고 운영하는 대덕의 SI/SM 회사입니다.",
+    "regionId": "daedeok"
+  },
+  {
+    "id": "daedeok-data-eng-large-1",
+    "name": "하든레이크",
+    "domain": "DATA_ENG",
+    "tier": "LARGE",
+    "role": "데이터 플랫폼 엔지니어",
+    "requiredSkills": [
+      "SQL",
+      "Spark",
+      "Airflow",
+      "Kafka"
+    ],
+    "requirements": [
+      "데이터 레이크·웨어하우스 테이블을 설계해 본 경험",
+      "대규모 트래픽·데이터 환경에서 성능 문제를 다뤄 본 경험",
+      "배치와 스트리밍 처리의 차이에 대한 이해"
+    ],
+    "preferred": [
+      "dbt 사용 경험",
+      "연구 과제 결과물을 재현 가능한 코드로 정리해 본 경험"
+    ],
+    "description": "대덕에서 실시간 이벤트 파이프라인을 만드는 대기업입니다.",
+    "regionId": "daedeok"
   }
 ]

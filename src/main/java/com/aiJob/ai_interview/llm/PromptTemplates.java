@@ -12,6 +12,7 @@ import java.util.Map;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
+import com.aiJob.ai_interview.dto.CompanyDomain;
 import com.aiJob.ai_interview.dto.CompanyTier;
 import com.aiJob.ai_interview.dto.JobFamily;
 
@@ -46,6 +47,9 @@ public class PromptTemplates {
         for (CompanyTier tier : CompanyTier.values()) {
             files.add(tierFile(tier));
         }
+        for (CompanyDomain domain : CompanyDomain.values()) {
+            files.add(domainFile(domain));
+        }
         files.add(CAREER_FILE);
         files.add(AI_QUESTIONS_FILE);
         files.add(RUBRIC_FILE);
@@ -59,6 +63,15 @@ public class PromptTemplates {
 
     static String tierFile(CompanyTier tier) {
         return "tier/" + tier.name() + ".md";
+    }
+
+    static String domainFile(CompanyDomain domain) {
+        return "domains/" + domain.name() + ".md";
+    }
+
+    /** 회사 분야별 질문 가이드 (6-C) */
+    public String domain(JobFamily family, CompanyDomain domain) {
+        return get(family, domainFile(domain));
     }
 
     public String tier(JobFamily family, CompanyTier tier) {

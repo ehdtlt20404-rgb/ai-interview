@@ -56,14 +56,14 @@ class CompanyCatalogTest {
     void catalogHasFortyFiveToFiftyPerRegion() {
         assertThat(catalog.regions()).extracting(Region::id)
                 .containsExactly("pangyo", "gangnam", "guro", "yeouido", "giheung", "daedeok", "busan");
-        assertThat(catalog.size()).isEqualTo(331);
-        Map<String, Integer> expected = Map.of("pangyo", 48, "gangnam", 48, "guro", 48, "yeouido", 47,
-                "giheung", 47, "daedeok", 46, "busan", 47);
+        assertThat(catalog.size()).isEqualTo(382);
+        Map<String, Integer> expected = Map.of("pangyo", 55, "gangnam", 55, "guro", 56, "yeouido", 56,
+                "giheung", 53, "daedeok", 53, "busan", 54);
         for (Region r : catalog.regions()) {
             List<Company> here = catalog.find(r.id(), null, null);
             assertThat(here).as(r.id()).hasSize(expected.get(r.id()));
-            // 5-1i: 지역당 45~50곳 (길가 필지를 회사로 채운다)
-            assertThat(here.size()).as(r.id()).isBetween(45, 50);
+            // 5-1i: 지역당 45~50곳 + 6-C 새 분야 6~9곳 → 52~58곳
+            assertThat(here.size()).as(r.id()).isBetween(52, 58);
             // 월드맵 지역 영역의 대표 좌표는 대한민국 안
             assertThat(r.center().lon()).as(r.id()).isBetween(124.5, 130.0);
             assertThat(r.center().lat()).as(r.id()).isBetween(33.0, 38.7);
@@ -88,6 +88,39 @@ class CompanyCatalogTest {
         }
         assertThat(catalog.find("giheung", CompanyDomain.EMBEDDED, null)).hasSize(23);
         assertThat(catalog.find("pangyo", CompanyDomain.GAME, null)).hasSize(14);
+    }
+
+    @Test
+    void newDomainsLoadFromCatalog() {
+        // 6-C: 보안·QA·데이터 엔지니어링 회사가 지역마다 있고, 분야 이름·필수 스택이 분야에 맞다
+        Map<CompanyDomain, List<String>> stackWords = Map.of(
+                CompanyDomain.SECURITY, List.of("네트워크", "암호", "OWASP", "로그", "SIEM", "IAM"),
+                CompanyDomain.QA, List.of("테스트", "Selenium", "Playwright", "CI", "버그"),
+                CompanyDomain.DATA_ENG, List.of("SQL", "Spark", "Airflow", "Kafka"));
+        assertThat(CompanyDomain.SECURITY.label()).isEqualTo("보안");
+        assertThat(CompanyDomain.QA.label()).isEqualTo("QA·테스트");
+        assertThat(CompanyDomain.DATA_ENG.label()).isEqualTo("데이터 엔지니어링");
+        int added = 0;
+        for (Region r : catalog.regions()) {
+            int here = 0;
+            for (CompanyDomain d : stackWords.keySet()) {
+                List<Company> list = catalog.find(r.id(), d, null);
+                assertThat(list).as(r.id() + " " + d).isNotEmpty();
+                for (Company c : list) {
+                    assertThat(c.id()).startsWith(r.id() + "-" + d.name().toLowerCase().replace('_', '-') + "-");
+                    assertThat(c.requiredSkills()).as(c.id())
+                            .anyMatch(skill -> stackWords.get(d).stream().anyMatch(skill::contains));
+                }
+                here += list.size();
+            }
+            // 지역당 6~9곳
+            assertThat(here).as(r.id()).isBetween(6, 9);
+            added += here;
+        }
+        assertThat(added).isEqualTo(51);
+        // 여의도(금융)는 보안, 대덕(연구)은 데이터 엔지니어링이 새 분야 중 가장 많다
+        assertThat(catalog.find("yeouido", CompanyDomain.SECURITY, null)).hasSize(4);
+        assertThat(catalog.find("daedeok", CompanyDomain.DATA_ENG, null)).hasSize(4);
     }
 
     @Test
@@ -139,6 +172,16 @@ class CompanyCatalogTest {
         }
         assertThat(previous51h).hasSize(238).containsAll(previous);
         for (String id : previous51h) {
+            assertThat(catalog.findById(id)).as(id).isPresent();
+        }
+        // 5-1i 카탈로그 331개 id도 6-C 분야 추가(382개) 뒤에 모두 그대로
+        List<String> previous51i;
+        try (InputStream in = new ClassPathResource("catalog/legacy-company-ids-5-1i.txt").getInputStream()) {
+            previous51i = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).lines()
+                    .filter(line -> !line.isBlank() && !line.startsWith("#")).toList();
+        }
+        assertThat(previous51i).hasSize(331).containsAll(previous51h);
+        for (String id : previous51i) {
             assertThat(catalog.findById(id)).as(id).isPresent();
         }
         assertThat(catalog.get("embedded-sme").name()).isEqualTo("칩앤보드");

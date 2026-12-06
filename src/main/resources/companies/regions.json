@@ -8,7 +8,7 @@
       "WEB_BACKEND",
       "DATA_AI"
     ],
-    "companyCount": 48,
+    "companyCount": 55,
     "mapSeed": 20261205,
     "pin": {
       "x": 47,
@@ -27,7 +27,7 @@
       "WEB_FRONTEND",
       "MOBILE"
     ],
-    "companyCount": 48,
+    "companyCount": 55,
     "mapSeed": 20269124,
     "pin": {
       "x": 45,
@@ -46,7 +46,7 @@
       "WEB_BACKEND",
       "EMBEDDED"
     ],
-    "companyCount": 48,
+    "companyCount": 56,
     "mapSeed": 20277043,
     "pin": {
       "x": 26,
@@ -65,7 +65,7 @@
       "WEB_BACKEND",
       "INFRA"
     ],
-    "companyCount": 47,
+    "companyCount": 56,
     "mapSeed": 20284962,
     "pin": {
       "x": 32,
@@ -84,7 +84,7 @@
       "EMBEDDED",
       "INFRA"
     ],
-    "companyCount": 47,
+    "companyCount": 53,
     "mapSeed": 20292881,
     "pin": {
       "x": 37,
@@ -103,7 +103,7 @@
       "DATA_AI",
       "EMBEDDED"
     ],
-    "companyCount": 46,
+    "companyCount": 53,
     "mapSeed": 20300800,
     "pin": {
       "x": 45,
@@ -122,7 +122,7 @@
       "GAME",
       "MOBILE"
     ],
-    "companyCount": 47,
+    "companyCount": 54,
     "mapSeed": 20308719,
     "pin": {
       "x": 75,

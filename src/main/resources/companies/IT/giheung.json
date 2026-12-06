@@ -1155,5 +1155,149 @@
     ],
     "description": "기흥·동탄에서 사내 쿠버네티스 클러스터를 만드는 대기업입니다.",
     "regionId": "giheung"
+  },
+  {
+    "id": "giheung-security-startup-1",
+    "name": "세은세이프",
+    "domain": "SECURITY",
+    "tier": "STARTUP",
+    "role": "클라우드 보안 엔지니어",
+    "requiredSkills": [
+      "AWS",
+      "IAM",
+      "암호",
+      "로그 분석"
+    ],
+    "requirements": [
+      "IAM 최소 권한 정책을 설계해 본 경험",
+      "요구사항이 자주 바뀌는 환경에서 빠르게 기능을 만들어 본 경험",
+      "TCP/IP와 TLS 동작 원리에 대한 이해"
+    ],
+    "preferred": [
+      "모의해킹·버그바운티 참여 경험",
+      "보안 자동화 스크립트 작성 경험",
+      "생산 설비·검사 장비와 연동해 본 경험"
+    ],
+    "description": "기흥·동탄에 자리한 스타트업으로, 웹 취약점 진단 서비스 개발이 주력입니다.",
+    "regionId": "giheung"
+  },
+  {
+    "id": "giheung-security-large-1",
+    "name": "슬원보안",
+    "domain": "SECURITY",
+    "tier": "LARGE",
+    "role": "보안 관제 분석가",
+    "requiredSkills": [
+      "로그 분석",
+      "SIEM",
+      "네트워크 보안",
+      "Python"
+    ],
+    "requirements": [
+      "SIEM에서 탐지 규칙을 만들고 이벤트를 분석해 본 경험",
+      "대규모 트래픽·데이터 환경에서 성능 문제를 다뤄 본 경험",
+      "보안 사고 대응 절차에 대한 이해"
+    ],
+    "preferred": [
+      "악성코드 분석 경험",
+      "생산 설비·검사 장비와 연동해 본 경험"
+    ],
+    "description": "클라우드 보안 서비스를 직접 개발하고 운영하는 기흥·동탄의 대기업입니다.",
+    "regionId": "giheung"
+  },
+  {
+    "id": "giheung-qa-sme-1",
+    "name": "진비큐에이",
+    "domain": "QA",
+    "tier": "SME",
+    "role": "QA 엔지니어",
+    "requiredSkills": [
+      "테스트 설계",
+      "Jira",
+      "SQL"
+    ],
+    "requirements": [
+      "요구사항을 보고 테스트 케이스를 설계해 본 경험",
+      "고객 요청을 받아 기능을 개선해 본 경험",
+      "경계값 분석·동등 분할 등 테스트 설계 기법에 대한 이해"
+    ],
+    "preferred": [
+      "성능·부하 테스트 경험",
+      "반도체·전자 공정 데이터에 대한 이해"
+    ],
+    "description": "기흥·동탄에서 테스트 자동화 플랫폼을 만드는 중소기업입니다.",
+    "regionId": "giheung"
+  },
+  {
+    "id": "giheung-qa-si-1",
+    "name": "태로정보기술",
+    "domain": "QA",
+    "tier": "SI",
+    "role": "QA 자동화 엔지니어 (Selenium)",
+    "requiredSkills": [
+      "Selenium",
+      "Java",
+      "CI",
+      "테스트 설계"
+    ],
+    "requirements": [
+      "Selenium으로 회귀 테스트를 자동화해 본 경험",
+      "요구사항 정의서·설계서를 보고 개발해 본 경험",
+      "경계값 분석·동등 분할 등 테스트 설계 기법에 대한 이해",
+      "테스트 결과를 정리해 공유해 본 경험"
+    ],
+    "preferred": [
+      "모바일 기기 테스트 자동화 경험",
+      "반도체·전자 공정 데이터에 대한 이해"
+    ],
+    "description": "웹 서비스 회귀 테스트를 직접 개발하고 운영하는 기흥·동탄의 SI/SM 회사입니다.",
+    "regionId": "giheung"
+  },
+  {
+    "id": "giheung-qa-mid-1",
+    "name": "채비품질",
+    "domain": "QA",
+    "tier": "MID",
+    "role": "게임·앱 QA 테스터",
+    "requiredSkills": [
+      "테스트 설계",
+      "버그 리포팅",
+      "Jira"
+    ],
+    "requirements": [
+      "버그 심각도·우선순위를 판단해 보고한 경험",
+      "설계 근거를 문서로 남기고 리뷰받아 본 경험",
+      "경계값 분석·동등 분할 등 테스트 설계 기법에 대한 이해"
+    ],
+    "preferred": [
+      "성능·부하 테스트 경험",
+      "생산 설비·검사 장비와 연동해 본 경험"
+    ],
+    "description": "게임 QA 서비스를 직접 개발하고 운영하는 기흥·동탄의 중견기업입니다.",
+    "regionId": "giheung"
+  },
+  {
+    "id": "giheung-data-eng-sme-1",
+    "name": "우미파이프",
+    "domain": "DATA_ENG",
+    "tier": "SME",
+    "role": "ETL 개발자",
+    "requiredSkills": [
+      "SQL",
+      "Python",
+      "Airflow"
+    ],
+    "requirements": [
+      "실패한 배치를 재처리·백필해 본 경험",
+      "서비스 하나를 처음부터 끝까지 직접 개발·운영해 본 경험",
+      "파이프라인 실패를 모니터링하고 재처리해 본 경험"
+    ],
+    "preferred": [
+      "클라우드 데이터 웨어하우스 운영 경험",
+      "데이터 카탈로그·리니지 도구 사용 경험",
+      "반도체·전자 공정 데이터에 대한 이해"
+    ],
+    "description": "기흥·동탄에 자리한 중소기업으로, 데이터 웨어하우스 개발이 주력입니다.",
+    "regionId": "giheung"
   }
 ]

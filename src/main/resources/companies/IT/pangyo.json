@@ -1172,5 +1172,178 @@
     ],
     "description": "자체 데이터센터와 퍼블릭 클라우드를 함께 운영하는 클라우드 대기업입니다.",
     "regionId": "pangyo"
+  },
+  {
+    "id": "pangyo-security-sme-1",
+    "name": "은율실드",
+    "domain": "SECURITY",
+    "tier": "SME",
+    "role": "보안 엔지니어",
+    "requiredSkills": [
+      "네트워크 보안",
+      "암호",
+      "Linux",
+      "로그 분석"
+    ],
+    "requirements": [
+      "방화벽·IDS 정책을 운영하고 로그를 분석해 본 경험",
+      "고객 요청을 받아 기능을 개선해 본 경험",
+      "TCP/IP와 TLS 동작 원리에 대한 이해"
+    ],
+    "preferred": [
+      "CTF 대회 참여 경험",
+      "보안 인증(ISMS 등) 대응 경험",
+      "모의해킹·버그바운티 참여 경험"
+    ],
+    "description": "판교에서 인증·접근 통제 솔루션을 만드는 중소기업입니다.",
+    "regionId": "pangyo"
+  },
+  {
+    "id": "pangyo-security-large-1",
+    "name": "시결시큐리티",
+    "domain": "SECURITY",
+    "tier": "LARGE",
+    "role": "클라우드 보안 엔지니어",
+    "requiredSkills": [
+      "AWS",
+      "IAM",
+      "암호",
+      "로그 분석"
+    ],
+    "requirements": [
+      "클라우드 감사 로그로 이상 접근을 찾아본 경험",
+      "대규모 트래픽·데이터 환경에서 성능 문제를 다뤄 본 경험",
+      "TCP/IP와 TLS 동작 원리에 대한 이해",
+      "OWASP Top 10 웹 취약점에 대한 이해"
+    ],
+    "preferred": [
+      "악성코드 분석 경험",
+      "보안 자동화 스크립트 작성 경험",
+      "CTF 대회 참여 경험"
+    ],
+    "description": "판교에 자리한 대기업으로, 보안 관제 서비스 개발이 주력입니다.",
+    "regionId": "pangyo"
+  },
+  {
+    "id": "pangyo-qa-sme-1",
+    "name": "슬미테스트랩",
+    "domain": "QA",
+    "tier": "SME",
+    "role": "게임·앱 QA 테스터",
+    "requiredSkills": [
+      "테스트 설계",
+      "버그 리포팅",
+      "Jira"
+    ],
+    "requirements": [
+      "버그 심각도·우선순위를 판단해 보고한 경험",
+      "고객 요청을 받아 기능을 개선해 본 경험",
+      "CI에서 테스트를 실행해 본 경험",
+      "단위·통합·E2E 테스트의 차이에 대한 이해"
+    ],
+    "preferred": [
+      "ISTQB 등 테스트 자격증",
+      "성능·부하 테스트 경험",
+      "테스트 관리 도구 도입 경험"
+    ],
+    "description": "판교에 자리한 중소기업으로, 테스트 자동화 플랫폼 개발이 주력입니다.",
+    "regionId": "pangyo"
+  },
+  {
+    "id": "pangyo-qa-si-1",
+    "name": "진토솔루션",
+    "domain": "QA",
+    "tier": "SI",
+    "role": "테스트 자동화 엔지니어",
+    "requiredSkills": [
+      "Playwright",
+      "TypeScript",
+      "CI",
+      "테스트 설계"
+    ],
+    "requirements": [
+      "CI에서 자동화 테스트를 돌리고 실패를 분석해 본 경험",
+      "고객사 운영 환경에서 유지보수·배포를 해 본 경험",
+      "테스트 결과를 정리해 공유해 본 경험"
+    ],
+    "preferred": [
+      "ISTQB 등 테스트 자격증",
+      "테스트 관리 도구 도입 경험"
+    ],
+    "description": "앱 품질 검증 서비스를 직접 개발하고 운영하는 판교의 SI/SM 회사입니다.",
+    "regionId": "pangyo"
+  },
+  {
+    "id": "pangyo-qa-mid-1",
+    "name": "은솔큐에이",
+    "domain": "QA",
+    "tier": "MID",
+    "role": "QA 자동화 엔지니어 (Selenium)",
+    "requiredSkills": [
+      "Selenium",
+      "Java",
+      "CI",
+      "테스트 설계"
+    ],
+    "requirements": [
+      "Selenium으로 회귀 테스트를 자동화해 본 경험",
+      "설계 근거를 문서로 남기고 리뷰받아 본 경험",
+      "재현 절차·기대 결과가 분명한 버그 리포트 작성 능력"
+    ],
+    "preferred": [
+      "API 테스트 자동화 경험",
+      "테스트 관리 도구 도입 경험"
+    ],
+    "description": "판교에 자리한 중견기업으로, 테스트 자동화 플랫폼 개발이 주력입니다.",
+    "regionId": "pangyo"
+  },
+  {
+    "id": "pangyo-data-eng-startup-1",
+    "name": "빛안데이터웍스",
+    "domain": "DATA_ENG",
+    "tier": "STARTUP",
+    "role": "ETL 개발자",
+    "requiredSkills": [
+      "SQL",
+      "Python",
+      "Airflow"
+    ],
+    "requirements": [
+      "실패한 배치를 재처리·백필해 본 경험",
+      "기획·디자인·개발을 넘나들며 일해 본 경험",
+      "SQL 윈도 함수와 조인을 능숙하게 쓰는 능력"
+    ],
+    "preferred": [
+      "데이터 카탈로그·리니지 도구 사용 경험",
+      "Kafka Connect·CDC 구축 경험",
+      "대용량 데이터 비용 최적화 경험"
+    ],
+    "description": "판교에 자리한 스타트업으로, 실시간 이벤트 파이프라인 개발이 주력입니다.",
+    "regionId": "pangyo"
+  },
+  {
+    "id": "pangyo-data-eng-sme-1",
+    "name": "늘숲데이터브릿지",
+    "domain": "DATA_ENG",
+    "tier": "SME",
+    "role": "데이터 엔지니어",
+    "requiredSkills": [
+      "SQL",
+      "Python",
+      "Airflow",
+      "Spark"
+    ],
+    "requirements": [
+      "Airflow DAG로 배치 파이프라인을 운영해 본 경험",
+      "고객 요청을 받아 기능을 개선해 본 경험",
+      "데이터 모델링(정규화·스타 스키마)에 대한 이해"
+    ],
+    "preferred": [
+      "대용량 데이터 비용 최적화 경험",
+      "클라우드 데이터 웨어하우스 운영 경험",
+      "Kafka Connect·CDC 구축 경험"
+    ],
+    "description": "판교에서 실시간 이벤트 파이프라인을 만드는 중소기업입니다.",
+    "regionId": "pangyo"
   }
 ]

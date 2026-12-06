@@ -1148,5 +1148,178 @@
     ],
     "description": "부산 센텀에서 헬스케어 앱을 만드는 중견기업입니다.",
     "regionId": "busan"
+  },
+  {
+    "id": "busan-security-sme-1",
+    "name": "소아세이프",
+    "domain": "SECURITY",
+    "tier": "SME",
+    "role": "웹 애플리케이션 보안 담당자",
+    "requiredSkills": [
+      "OWASP Top 10",
+      "웹 취약점 진단",
+      "HTTP",
+      "Burp Suite"
+    ],
+    "requirements": [
+      "OWASP Top 10 기준으로 웹 취약점을 진단·조치해 본 경험",
+      "서비스 하나를 처음부터 끝까지 직접 개발·운영해 본 경험",
+      "TCP/IP와 TLS 동작 원리에 대한 이해"
+    ],
+    "preferred": [
+      "악성코드 분석 경험",
+      "보안 자동화 스크립트 작성 경험"
+    ],
+    "description": "부산 센텀에서 클라우드 보안 서비스를 만드는 중소기업입니다.",
+    "regionId": "busan"
+  },
+  {
+    "id": "busan-security-large-1",
+    "name": "해숲보안",
+    "domain": "SECURITY",
+    "tier": "LARGE",
+    "role": "보안 엔지니어",
+    "requiredSkills": [
+      "네트워크 보안",
+      "암호",
+      "Linux",
+      "로그 분석"
+    ],
+    "requirements": [
+      "방화벽·IDS 정책을 운영하고 로그를 분석해 본 경험",
+      "대규모 트래픽·데이터 환경에서 성능 문제를 다뤄 본 경험",
+      "보안 사고 대응 절차에 대한 이해"
+    ],
+    "preferred": [
+      "모의해킹·버그바운티 참여 경험",
+      "정보보안 자격증"
+    ],
+    "description": "부산 센텀에서 사내 보안 플랫폼을 만드는 대기업입니다.",
+    "regionId": "busan"
+  },
+  {
+    "id": "busan-qa-startup-1",
+    "name": "모터메이트",
+    "domain": "QA",
+    "tier": "STARTUP",
+    "role": "게임·앱 QA 테스터",
+    "requiredSkills": [
+      "테스트 설계",
+      "버그 리포팅",
+      "Jira"
+    ],
+    "requirements": [
+      "버그 심각도·우선순위를 판단해 보고한 경험",
+      "기획·디자인·개발을 넘나들며 일해 본 경험",
+      "재현 절차·기대 결과가 분명한 버그 리포트 작성 능력",
+      "단위·통합·E2E 테스트의 차이에 대한 이해"
+    ],
+    "preferred": [
+      "접근성 테스트 경험",
+      "테스트 관리 도구 도입 경험"
+    ],
+    "description": "부산 센텀에서 테스트 자동화 플랫폼을 만드는 스타트업입니다.",
+    "regionId": "busan"
+  },
+  {
+    "id": "busan-qa-startup-2",
+    "name": "봄찬테스트랩",
+    "domain": "QA",
+    "tier": "STARTUP",
+    "role": "QA 엔지니어",
+    "requiredSkills": [
+      "테스트 설계",
+      "Jira",
+      "SQL"
+    ],
+    "requirements": [
+      "요구사항을 보고 테스트 케이스를 설계해 본 경험",
+      "요구사항이 자주 바뀌는 환경에서 빠르게 기능을 만들어 본 경험",
+      "경계값 분석·동등 분할 등 테스트 설계 기법에 대한 이해",
+      "단위·통합·E2E 테스트의 차이에 대한 이해"
+    ],
+    "preferred": [
+      "ISTQB 등 테스트 자격증",
+      "테스트 관리 도구 도입 경험",
+      "접근성 테스트 경험"
+    ],
+    "description": "결제 시스템 품질 검증을 직접 개발하고 운영하는 부산 센텀의 스타트업입니다.",
+    "regionId": "busan"
+  },
+  {
+    "id": "busan-qa-si-1",
+    "name": "린아정보기술",
+    "domain": "QA",
+    "tier": "SI",
+    "role": "QA 자동화 엔지니어 (Selenium)",
+    "requiredSkills": [
+      "Selenium",
+      "Java",
+      "CI",
+      "테스트 설계"
+    ],
+    "requirements": [
+      "Selenium으로 회귀 테스트를 자동화해 본 경험",
+      "요구사항 정의서·설계서를 보고 개발해 본 경험",
+      "단위·통합·E2E 테스트의 차이에 대한 이해",
+      "재현 절차·기대 결과가 분명한 버그 리포트 작성 능력"
+    ],
+    "preferred": [
+      "접근성 테스트 경험",
+      "성능·부하 테스트 경험",
+      "ISTQB 등 테스트 자격증"
+    ],
+    "description": "결제 시스템 품질 검증을 직접 개발하고 운영하는 부산 센텀의 SI/SM 회사입니다.",
+    "regionId": "busan"
+  },
+  {
+    "id": "busan-data-eng-sme-1",
+    "name": "태움파이프",
+    "domain": "DATA_ENG",
+    "tier": "SME",
+    "role": "데이터 플랫폼 엔지니어",
+    "requiredSkills": [
+      "SQL",
+      "Spark",
+      "Airflow",
+      "Kafka"
+    ],
+    "requirements": [
+      "데이터 품질 검증을 파이프라인에 넣어 본 경험",
+      "고객 요청을 받아 기능을 개선해 본 경험",
+      "파이프라인 실패를 모니터링하고 재처리해 본 경험"
+    ],
+    "preferred": [
+      "대용량 데이터 비용 최적화 경험",
+      "클라우드 데이터 웨어하우스 운영 경험",
+      "스트림 처리 엔진(Flink 등) 사용 경험"
+    ],
+    "description": "데이터 웨어하우스를 직접 개발하고 운영하는 부산 센텀의 중소기업입니다.",
+    "regionId": "busan"
+  },
+  {
+    "id": "busan-data-eng-mid-1",
+    "name": "늘음파이프",
+    "domain": "DATA_ENG",
+    "tier": "MID",
+    "role": "스트리밍 데이터 엔지니어",
+    "requiredSkills": [
+      "Kafka",
+      "Java",
+      "SQL",
+      "Spark"
+    ],
+    "requirements": [
+      "중복·지연 이벤트를 멱등하게 처리해 본 경험",
+      "설계 근거를 문서로 남기고 리뷰받아 본 경험",
+      "데이터 모델링(정규화·스타 스키마)에 대한 이해"
+    ],
+    "preferred": [
+      "스트림 처리 엔진(Flink 등) 사용 경험",
+      "dbt 사용 경험",
+      "클라우드 데이터 웨어하우스 운영 경험"
+    ],
+    "description": "부산 센텀에 자리한 중견기업으로, 정산 데이터 파이프라인 개발이 주력입니다.",
+    "regionId": "busan"
   }
 ]

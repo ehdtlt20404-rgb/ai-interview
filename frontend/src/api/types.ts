@@ -16,7 +16,18 @@ export const COMPANY_TIER_LABEL: Record<CompanyTier, string> = {
 };
 
 /** 회사 분야 (CompanyDomain). 마을 지구 구분 기준 */
-export const COMPANY_DOMAINS = ['WEB_BACKEND', 'WEB_FRONTEND', 'DATA_AI', 'EMBEDDED', 'GAME', 'MOBILE', 'INFRA'] as const;
+export const COMPANY_DOMAINS = [
+  'WEB_BACKEND',
+  'WEB_FRONTEND',
+  'DATA_AI',
+  'EMBEDDED',
+  'GAME',
+  'MOBILE',
+  'INFRA',
+  'SECURITY',
+  'QA',
+  'DATA_ENG',
+] as const;
 export type CompanyDomain = (typeof COMPANY_DOMAINS)[number];
 export const COMPANY_DOMAIN_LABEL: Record<CompanyDomain, string> = {
   WEB_BACKEND: '웹 백엔드',
@@ -26,6 +37,9 @@ export const COMPANY_DOMAIN_LABEL: Record<CompanyDomain, string> = {
   GAME: '게임',
   MOBILE: '모바일',
   INFRA: '인프라·DevOps',
+  SECURITY: '보안',
+  QA: 'QA·테스트',
+  DATA_ENG: '데이터 엔지니어링',
 };
 
 export const CAREERS = ['NEW', 'Y1_3', 'Y3_5', 'Y5_10', 'Y10_PLUS'] as const;
