@@ -5,7 +5,8 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { AppRoutes } from '../App';
-import type { GroupStat, InterviewStats, InterviewSummary, LlmStats, TierStat } from '../api/types';
+import type { GroupStat, InterviewSummary, LlmDaily, LlmStats, StatsBreakdown, StatsLevels, StatsOverview } from '../api/types';
+import { EMPTY_TEXT } from './charts';
 import { companiesIn, companyHandlers } from '../test/companies';
 import { api, detail, errorResponse, loggedInAdmin, loggedOutAdmin, page, summary } from '../test/fixtures';
 import { server } from '../test/server';
@@ -30,23 +31,37 @@ function renderAt(path: string) {
 
 const location = () => screen.getByTestId('location').textContent;
 
-const ZERO_LEVELS = { L0: 0, L1: 0, L2: 0, L3: 0, L4: 0 };
-function tier(t: Partial<TierStat> & Pick<TierStat, 'tier'>): TierStat {
-  return { interviews: 0, finished: 0, avgTotal: null, passRate: null, avgFollowUps: 0, classifiedAnswers: 0, levelDistribution: ZERO_LEVELS, ...t };
-}
 function group(g: Partial<GroupStat> & Pick<GroupStat, 'key' | 'label'>): GroupStat {
   return { interviews: 0, finished: 0, avgTotal: null, passRate: null, ...g };
 }
 
-const INTERVIEW_STATS: InterviewStats = {
+const histogram = (counts: number[]) => counts.map((count, i) => ({ from: i * 10, to: i === 9 ? 100 : i * 10 + 9, count }));
+
+const OVERVIEW: StatsOverview = {
   days: 30,
-  from: '2026-11-05',
+  from: '2026-11-07',
+  total: 7,
+  finished: 5,
+  avgTotal: 61.4,
+  passRate: 0.4,
+  passScore: 70,
+  histogram: histogram([0, 0, 0, 1, 1, 1, 0, 1, 1, 0]),
+  daily: [
+    { date: '2026-12-04', finished: 2, inProgress: 1 },
+    { date: '2026-12-05', finished: 0, inProgress: 0 },
+    { date: '2026-12-06', finished: 3, inProgress: 1 },
+  ],
+};
+
+const BREAKDOWN: StatsBreakdown = {
+  days: 30,
+  from: '2026-11-07',
   tiers: [
-    tier({ tier: 'STARTUP' }),
-    tier({ tier: 'SME', interviews: 4, finished: 2, avgTotal: 65, passRate: 0.5 }),
-    tier({ tier: 'SI' }),
-    tier({ tier: 'MID', interviews: 1, finished: 1, avgTotal: 80, passRate: 1 }),
-    tier({ tier: 'LARGE', interviews: 2, finished: 2, avgTotal: 42.5, passRate: 0 }),
+    group({ key: 'STARTUP', label: '스타트업' }),
+    group({ key: 'SME', label: '중소기업', interviews: 4, finished: 2, avgTotal: 65, passRate: 0.5 }),
+    group({ key: 'SI', label: 'SI/SM' }),
+    group({ key: 'MID', label: '중견기업', interviews: 1, finished: 1, avgTotal: 80, passRate: 1 }),
+    group({ key: 'LARGE', label: '대기업·IT대기업', interviews: 2, finished: 2, avgTotal: 42.5, passRate: 0 }),
   ],
   regions: [
     group({ key: 'pangyo', label: '판교', interviews: 3, finished: 2, avgTotal: 70, passRate: 0.5 }),
@@ -58,6 +73,74 @@ const INTERVIEW_STATS: InterviewStats = {
     group({ key: 'GAME', label: '게임' }),
   ],
 };
+
+const NO_FOLLOW_UPS: StatsLevels['followUps'] = (['STARTUP', 'SME', 'SI', 'MID', 'LARGE'] as const).map((tier) => ({
+  tier,
+  interviews: 0,
+  followUps: 0,
+  avgFollowUps: 0,
+}));
+
+function levelsFor(counts: number[], tier: StatsLevels['tier'] = null): StatsLevels {
+  const total = counts.reduce((x, y) => x + y, 0);
+  return {
+    days: 30,
+    from: '2026-11-07',
+    tier,
+    classified: total,
+    levels: (['L0', 'L1', 'L2', 'L3', 'L4'] as const).map((level, i) => ({
+      level,
+      count: counts[i] ?? 0,
+      ratio: total ? (counts[i] ?? 0) / total : 0,
+    })),
+    followUps: [
+      { tier: 'STARTUP', interviews: 0, followUps: 0, avgFollowUps: 0 },
+      { tier: 'SME', interviews: 4, followUps: 2, avgFollowUps: 0.5 },
+      { tier: 'SI', interviews: 0, followUps: 0, avgFollowUps: 0 },
+      { tier: 'MID', interviews: 1, followUps: 0, avgFollowUps: 0 },
+      { tier: 'LARGE', interviews: 2, followUps: 3, avgFollowUps: 1.5 },
+    ],
+  };
+}
+
+const LLM_DAILY: LlmDaily = {
+  days: 30,
+  from: '2026-11-07',
+  daily: [
+    { date: '2026-12-05', calls: 4, inTok: 12000, outTok: 4600 },
+    { date: '2026-12-06', calls: 2, inTok: 3000, outTok: 600 },
+  ],
+  ops: [
+    { op: 'answer', calls: 4, avgMs: 1500, failures: 1, truncated: 0, failureRate: 0.25, truncatedRate: 0 },
+    { op: 'finish', calls: 2, avgMs: 12000, failures: 0, truncated: 1, failureRate: 0, truncatedRate: 0.5 },
+  ],
+};
+
+/** 대시보드 4개 API. 받은 "API?쿼리"를 기록한다 */
+function dashboardBackend(
+  data: { overview?: StatsOverview; breakdown?: StatsBreakdown; llm?: LlmDaily; levels?: (q: URLSearchParams) => StatsLevels } = {},
+) {
+  const queries: string[] = [];
+  server.use(
+    api.adminStatsOverview((q) => {
+      queries.push(`overview?${q}`);
+      return HttpResponse.json(data.overview ?? OVERVIEW);
+    }),
+    api.adminStatsBreakdown((q) => {
+      queries.push(`breakdown?${q}`);
+      return HttpResponse.json(data.breakdown ?? BREAKDOWN);
+    }),
+    api.adminStatsLlmDaily((q) => {
+      queries.push(`llm?${q}`);
+      return HttpResponse.json(data.llm ?? LLM_DAILY);
+    }),
+    api.adminStatsLevels((q) => {
+      queries.push(`levels?${q}`);
+      return HttpResponse.json(data.levels ? data.levels(q) : levelsFor([1, 2, 1, 0, 0]));
+    }),
+  );
+  return queries;
+}
 
 const LLM_STATS: LlmStats = {
   days: 7,
@@ -159,7 +242,8 @@ describe('관리자 가드·로그인', () => {
   });
 
   it('loginIgnoresExternalNext', async () => {
-    server.use(loggedInAdmin(), api.adminStatsInterviews(() => HttpResponse.json(INTERVIEW_STATS)));
+    server.use(loggedInAdmin());
+    dashboardBackend();
     renderAt(`/admin/login?next=${encodeURIComponent('https://evil.example/')}`);
     // 이미 로그인돼 있으면 바로 이동, 바깥 주소는 무시하고 대시보드로
     expect(await screen.findByRole('heading', { name: '대시보드' })).toBeInTheDocument();
@@ -178,8 +262,8 @@ describe('관리자 가드·로그인', () => {
         loggedIn = false;
         return new HttpResponse(null, { status: 204 });
       }),
-      api.adminStatsInterviews(() => HttpResponse.json(INTERVIEW_STATS)),
     );
+    dashboardBackend();
     const { user } = renderAt('/admin');
     await screen.findByRole('heading', { name: '대시보드' });
 
@@ -189,7 +273,8 @@ describe('관리자 가드·로그인', () => {
   });
 
   it('legacyHistoryRouteRedirectsToAdmin', async () => {
-    server.use(loggedInAdmin(), ...companyHandlers, api.adminStatsInterviews(() => HttpResponse.json(INTERVIEW_STATS)));
+    server.use(loggedInAdmin(), ...companyHandlers);
+    dashboardBackend();
     const queries = listBackend();
     const first = renderAt('/history?tier=SME');
     expect(await screen.findByRole('heading', { name: '면접 이력' })).toBeInTheDocument();
@@ -209,7 +294,8 @@ describe('관리자 가드·로그인', () => {
   });
 
   it('legacyStatsRouteRedirectsToDashboard', async () => {
-    server.use(loggedInAdmin(), api.adminStatsInterviews(() => HttpResponse.json(INTERVIEW_STATS)));
+    server.use(loggedInAdmin());
+    dashboardBackend();
     renderAt('/stats');
     expect(await screen.findByRole('heading', { name: '대시보드' })).toBeInTheDocument();
     expect(location()).toBe('/admin');
@@ -221,36 +307,91 @@ describe('관리자 대시보드·LLM', () => {
     server.use(loggedInAdmin());
   });
 
-  it('dashboardShowsTierRegionDomainStats', async () => {
-    const queries: string[] = [];
-    server.use(
-      api.adminStatsInterviews((q) => {
-        queries.push(q.toString());
-        return HttpResponse.json(INTERVIEW_STATS);
-      }),
-    );
-    const { user } = renderAt('/admin');
-    const sme = within(await screen.findByTestId('tier-SME'));
-    expect(queries).toEqual(['days=30']);
-    expect(sme.getAllByRole('cell').map((c) => c.textContent)).toEqual(['중소기업', '4', '2', '65점', '50%']);
-    // 면접 수 막대: 최댓값(SME 4) 대비
-    expect(within(screen.getByTestId('tier-LARGE')).getByTestId('bar').style.width).toBe('50%');
-    expect(within(screen.getByTestId('tier-STARTUP')).getAllByRole('cell').map((c) => c.textContent)).toEqual(['스타트업', '0', '0', '-', '-']);
-    // 지역별·분야별
-    expect(within(screen.getByTestId('region-pangyo')).getAllByRole('cell').map((c) => c.textContent)).toEqual(['판교', '3', '2', '70점', '50%']);
-    expect(within(screen.getByTestId('region-busan')).getAllByRole('cell')[3]).toHaveTextContent('-');
-    expect(within(screen.getByTestId('domain-WEB_BACKEND')).getAllByRole('cell').map((c) => c.textContent)).toEqual(['웹 백엔드', '2', '2', '81.5점', '100%']);
-    expect(screen.getByRole('region', { name: '지역별' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: '분야별' })).toBeInTheDocument();
+  it('dashboardShowsSummaryAndCharts', async () => {
+    const queries = dashboardBackend();
+    renderAt('/admin');
+    expect(await screen.findByTestId('summary-총 면접')).toHaveTextContent('7건');
+    expect(screen.getByTestId('summary-완료')).toHaveTextContent('5건');
+    expect(screen.getByTestId('summary-평균 점수')).toHaveTextContent('61.4점');
+    expect(screen.getByTestId('summary-합격률')).toHaveTextContent('40%');
+    await screen.findByText('L1 2건 · 50%');
+    expect([...queries].sort()).toEqual(['breakdown?days=30', 'levels?days=30', 'llm?days=30', 'overview?days=30']);
 
-    // 기간 바꾸기 → ?days=
-    await user.selectOptions(screen.getByLabelText('기간'), '90');
-    await waitFor(() => expect(queries.at(-1)).toBe('days=90'));
-    expect(location()).toBe('/admin?days=90');
+    const values = (name: string) =>
+      within(screen.getByRole('img', { name })).getAllByTestId('value-label').map((el) => el.textContent);
+    // 일별: 빈 날은 값 글자 없음
+    expect(values('일별 면접 수')).toEqual(['3', '4']);
+    expect(within(screen.getByRole('img', { name: '점수 분포' })).getAllByTestId('histogram-bucket')).toHaveLength(10);
+    expect(values('회사 규모별 합격률')).toEqual(['- · 0건', '50% · 4건', '- · 0건', '100% · 1건', '0% · 2건']);
+    expect(values('지역별 면접 수')).toEqual(['3건 · 평균 70점', '1건 · 평균 55점', '0건 · 평균 -']);
+    expect(values('분야별 면접 수')).toEqual(['2건 · 평균 81.5점', '0건 · 평균 -']);
+    expect(values('회사 규모별 평균 꼬리질문')[4]).toBe('1.5개 · 2건');
+    expect(values('LLM 일별 호출 수')).toEqual(['4', '2']);
+    expect(values('op별 평균 응답시간')).toEqual(['1,500ms · 실패 25% · 잘림 0%', '12,000ms · 실패 0% · 잘림 50%']);
+  });
+
+  it('periodFilterRefetches', async () => {
+    const queries = dashboardBackend();
+    const { user } = renderAt('/admin');
+    await screen.findByText('L1 2건 · 50%');
+    expect(screen.getByRole('radio', { name: '30일' })).toHaveAttribute('aria-checked', 'true');
+
+    queries.length = 0;
+    await user.click(screen.getByRole('radio', { name: '7일' }));
+    await waitFor(() => expect([...queries].sort()).toEqual(['breakdown?days=7', 'levels?days=7', 'llm?days=7', 'overview?days=7']));
+    expect(location()).toBe('/admin?days=7');
+    expect(await screen.findByRole('radio', { name: '7일' })).toHaveAttribute('aria-checked', 'true');
+
+    queries.length = 0;
+    await user.click(screen.getByRole('radio', { name: '전체' }));
+    await waitFor(() => expect([...queries].sort()).toEqual(['breakdown?days=0', 'levels?days=0', 'llm?days=0', 'overview?days=0']));
+    expect(location()).toBe('/admin?days=all');
+
+    // 레벨 분포의 회사 규모 필터는 levels만 다시 부른다
+    await screen.findByText('L1 2건 · 50%');
+    queries.length = 0;
+    await user.selectOptions(screen.getByLabelText('회사 규모'), 'LARGE');
+    await waitFor(() => expect(queries).toEqual(['levels?days=0&tier=LARGE']));
+  });
+
+  it('levelTierFilterShowsFilteredDonut', async () => {
+    dashboardBackend({
+      levels: (q) => (q.get('tier') === 'SME' ? levelsFor([0, 0, 0, 3, 1], 'SME') : levelsFor([1, 2, 1, 0, 0])),
+    });
+    const { user } = renderAt('/admin');
+    expect(await screen.findByText('L1 2건 · 50%')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('회사 규모'), 'SME');
+    expect(await screen.findByText('L3 3건 · 75%')).toBeInTheDocument();
+    expect(screen.getByText('L4 1건 · 25%')).toBeInTheDocument();
+  });
+
+  it('emptyStateShown', async () => {
+    const zero = (g: GroupStat): GroupStat => ({ ...g, interviews: 0, finished: 0, avgTotal: null, passRate: null });
+    dashboardBackend({
+      overview: {
+        ...OVERVIEW,
+        total: 0,
+        finished: 0,
+        avgTotal: null,
+        passRate: null,
+        histogram: histogram(Array<number>(10).fill(0)),
+        daily: [{ date: '2026-12-06', finished: 0, inProgress: 0 }],
+      },
+      breakdown: { ...BREAKDOWN, tiers: BREAKDOWN.tiers.map(zero), regions: BREAKDOWN.regions.map(zero), domains: BREAKDOWN.domains.map(zero) },
+      llm: { ...LLM_DAILY, daily: [{ date: '2026-12-06', calls: 0, inTok: 0, outTok: 0 }], ops: [] },
+      levels: () => ({ ...levelsFor([0, 0, 0, 0, 0]), followUps: NO_FOLLOW_UPS }),
+    });
+    renderAt('/admin?days=all');
+    expect(await screen.findByTestId('summary-총 면접')).toHaveTextContent('0건');
+    expect(screen.getByTestId('summary-평균 점수')).toHaveTextContent('-');
+    // 그래프 10개 모두 빈 상태 (일별, 점수, 합격률, 지역, 분야, 레벨, 꼬리질문, LLM 호출·토큰·op)
+    await waitFor(() => expect(screen.getAllByText(EMPTY_TEXT)).toHaveLength(10));
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
   it('dashboardBackendDown_showsBackendMessage', async () => {
-    server.use(api.adminStatsInterviews(() => new HttpResponse('<html>502</html>', { status: 502 })));
+    dashboardBackend();
+    server.use(api.adminStatsOverview(() => new HttpResponse('<html>502</html>', { status: 502 })));
     renderAt('/admin');
     expect(await screen.findByRole('alert')).toHaveTextContent('백엔드 서버에 연결할 수 없습니다');
   });

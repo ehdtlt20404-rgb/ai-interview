@@ -299,3 +299,71 @@
 .resultWrap {
   max-width: 960px;
 }
+
+/* ===== 대시보드 (6-C) ===== */
+.cardWide {
+  grid-column: 1 / -1;
+}
+
+.summaryRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.summaryCard {
+  padding: 12px 16px;
+  background: var(--c-panel);
+  border: 1px solid var(--c-border);
+  border-radius: 8px;
+}
+
+.summaryLabel {
+  margin: 0;
+  color: var(--c-text-muted);
+  font-size: 0.85rem;
+}
+
+.summaryValue {
+  margin: 4px 0 0;
+  color: var(--c-text);
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--c-border-strong);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.segment,
+.segmentOn {
+  padding: 4px 14px;
+  border: none;
+  background: var(--c-panel);
+  color: var(--c-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.segment + .segment,
+.segment + .segmentOn,
+.segmentOn + .segment {
+  border-left: 1px solid var(--c-border-strong);
+}
+
+.segmentOn {
+  background: var(--c-violet);
+  color: var(--c-text-on-accent);
+  font-weight: 600;
+}
+
+.segment:focus-visible,
+.segmentOn:focus-visible {
+  outline: 2px solid var(--c-cyan);
+  outline-offset: -2px;
+}

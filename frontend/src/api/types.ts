@@ -258,18 +258,6 @@ export interface LlmStats {
   rows: LlmStatsRow[];
 }
 
-/** InterviewStats.TierStat */
-export interface TierStat {
-  tier: CompanyTier;
-  interviews: number;
-  finished: number;
-  avgTotal: number | null;
-  passRate: number | null;
-  avgFollowUps: number;
-  classifiedAnswers: number;
-  levelDistribution: Record<AnswerLevel, number>;
-}
-
 /** InterviewStats.GroupStat: 지역·분야별 (카탈로그 회사로 본 면접만) */
 export interface GroupStat {
   /** 지역 id 또는 분야 enum 이름 */
@@ -281,13 +269,48 @@ export interface GroupStat {
   passRate: number | null;
 }
 
-/** InterviewStats (GET /api/admin/stats/interviews) */
-export interface InterviewStats {
+// ===== 관리자 대시보드 (6-C). days: 0 = 전체 =====
+
+/** GET /api/admin/stats/overview */
+export interface StatsOverview {
   days: number;
   from: string;
-  tiers: TierStat[];
+  total: number;
+  finished: number;
+  avgTotal: number | null;
+  passRate: number | null;
+  passScore: number;
+  /** 10칸, 마지막은 90~100 */
+  histogram: { from: number; to: number; count: number }[];
+  /** from~오늘 하루씩 (빈 날 0) */
+  daily: { date: string; finished: number; inProgress: number }[];
+}
+
+/** GET /api/admin/stats/breakdown (tiers.key = CompanyTier) */
+export interface StatsBreakdown {
+  days: number;
+  from: string;
+  tiers: GroupStat[];
   regions: GroupStat[];
   domains: GroupStat[];
+}
+
+/** GET /api/admin/stats/levels */
+export interface StatsLevels {
+  days: number;
+  from: string;
+  tier: CompanyTier | null;
+  classified: number;
+  levels: { level: AnswerLevel; count: number; ratio: number }[];
+  followUps: { tier: CompanyTier; interviews: number; followUps: number; avgFollowUps: number }[];
+}
+
+/** GET /api/admin/stats/llm/daily */
+export interface LlmDaily {
+  days: number;
+  from: string;
+  daily: { date: string; calls: number; inTok: number; outTok: number }[];
+  ops: { op: string; calls: number; avgMs: number; failures: number; truncated: number; failureRate: number; truncatedRate: number }[];
 }
 
 // ===== 에러 =====

@@ -13,10 +13,10 @@ export interface HBarDatum {
   color?: string;
 }
 
-const W = 600;
+const DEFAULT_W = 520;
 const ROW = 24;
 const LABEL_W = 110;
-const VALUE_W = 140;
+const DEFAULT_VALUE_W = 150;
 
 /** 가로 막대: 왼쪽 이름, 막대, 오른쪽 값 글자. max를 주면 그 기준 (비율이면 1) */
 export function HBarChart({
@@ -24,11 +24,17 @@ export function HBarChart({
   title,
   max,
   color = 'var(--c-violet)',
+  width: W = DEFAULT_W,
+  valueWidth: VALUE_W = DEFAULT_VALUE_W,
 }: {
   data: HBarDatum[];
   title: string;
   max?: number;
   color?: string;
+  /** viewBox 너비 (넓은 카드용) */
+  width?: number;
+  /** 오른쪽 값 글자 칸 너비 */
+  valueWidth?: number;
 }) {
   const { tip, bind } = useTooltip();
   if (data.length === 0 || data.every((d) => d.value === 0)) return <EmptyChart />;

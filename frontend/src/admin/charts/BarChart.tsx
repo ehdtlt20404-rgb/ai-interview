@@ -15,7 +15,8 @@ export interface BarDatum {
   values: number[];
 }
 
-const W = 600;
+/** viewBox 기본 너비: 반쪽 카드(~520px)에서 글자가 1:1에 가깝게. 넓은 카드는 width로 키운다 */
+const DEFAULT_W = 520;
 const H = 200;
 const PAD = { top: 16, right: 8, bottom: 22, left: 32 };
 
@@ -26,6 +27,7 @@ export function BarChart({
   title,
   formatValue = String,
   xLabelEvery = 1,
+  width: W = DEFAULT_W,
 }: {
   data: BarDatum[];
   series: BarSeries[];
@@ -33,6 +35,8 @@ export function BarChart({
   formatValue?: (v: number) => string;
   /** x축 라벨을 n칸마다 (30일이면 5 정도) */
   xLabelEvery?: number;
+  /** viewBox 너비 (카드가 넓으면 크게 줘서 글자가 커지지 않게) */
+  width?: number;
 }) {
   const { tip, bind } = useTooltip();
   const totals = data.map((d) => d.values.reduce((a, b) => a + b, 0));

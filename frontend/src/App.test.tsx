@@ -56,7 +56,10 @@ describe('App nav', () => {
     server.use(
       api.adminMe(() => HttpResponse.json({ authenticated: true, username: 'admin' })),
       api.adminInterviews(() => HttpResponse.json(page([]))),
-      api.adminStatsInterviews(() => HttpResponse.json({ days: 30, from: '2026-11-05', tiers: [], regions: [], domains: [] })),
+      // 대시보드 통계는 이 테스트의 관심사가 아니다 (오류 응답이면 오류 문구만 뜬다)
+      ...[api.adminStatsOverview, api.adminStatsBreakdown, api.adminStatsLevels, api.adminStatsLlmDaily].map((h) =>
+        h(() => new HttpResponse(null, { status: 503 })),
+      ),
     );
     renderApp('/admin');
     expect(await screen.findByRole('navigation', { name: '관리자 메뉴' })).toBeInTheDocument();

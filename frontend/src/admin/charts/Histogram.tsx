@@ -9,7 +9,7 @@ export interface HistogramBucket {
   count: number;
 }
 
-const W = 600;
+const W = 520;
 const H = 200;
 const PAD = { top: 18, right: 8, bottom: 22, left: 32 };
 

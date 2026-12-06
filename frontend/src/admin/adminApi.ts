@@ -1,5 +1,15 @@
 import { adminRequest } from '../api/client';
-import type { CompanyDomain, CompanyTier, InterviewStats, InterviewSummary, LlmStats, PageResponse } from '../api/types';
+import type {
+  CompanyDomain,
+  CompanyTier,
+  InterviewSummary,
+  LlmDaily,
+  LlmStats,
+  PageResponse,
+  StatsBreakdown,
+  StatsLevels,
+  StatsOverview,
+} from '../api/types';
 
 /** GET /api/admin/me, 로그인 응답 */
 export interface AdminMe {
@@ -40,8 +50,14 @@ export const adminApi = {
   logout: () => adminRequest<void>('POST', '/api/admin/logout'),
   interviews: (params: AdminListParams, signal?: AbortSignal) =>
     adminRequest<PageResponse<InterviewSummary>>('GET', `/api/admin/interviews?${adminListQuery(params)}`, undefined, signal),
-  statsInterviews: (days: number, signal?: AbortSignal) =>
-    adminRequest<InterviewStats>('GET', `/api/admin/stats/interviews?days=${days}`, undefined, signal),
+  statsOverview: (days: number, signal?: AbortSignal) =>
+    adminRequest<StatsOverview>('GET', `/api/admin/stats/overview?days=${days}`, undefined, signal),
+  statsBreakdown: (days: number, signal?: AbortSignal) =>
+    adminRequest<StatsBreakdown>('GET', `/api/admin/stats/breakdown?days=${days}`, undefined, signal),
+  statsLevels: (days: number, tier: CompanyTier | null, signal?: AbortSignal) =>
+    adminRequest<StatsLevels>('GET', `/api/admin/stats/levels?days=${days}${tier ? `&tier=${tier}` : ''}`, undefined, signal),
+  statsLlmDaily: (days: number, signal?: AbortSignal) =>
+    adminRequest<LlmDaily>('GET', `/api/admin/stats/llm/daily?days=${days}`, undefined, signal),
   statsLlm: (days: number, signal?: AbortSignal) =>
     adminRequest<LlmStats>('GET', `/api/admin/stats/llm?days=${days}`, undefined, signal),
 };

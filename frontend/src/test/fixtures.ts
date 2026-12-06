@@ -84,8 +84,14 @@ export const api = {
   /** resolver는 요청 쿼리스트링을 받는다 */
   adminInterviews: (resolver: (query: URLSearchParams) => Response | Promise<Response>) =>
     http.get('*/api/admin/interviews', ({ request }) => resolver(new URL(request.url).searchParams)),
-  adminStatsInterviews: (resolver: (query: URLSearchParams) => Response | Promise<Response>) =>
-    http.get('*/api/admin/stats/interviews', ({ request }) => resolver(new URL(request.url).searchParams)),
+  adminStatsOverview: (resolver: (query: URLSearchParams) => Response | Promise<Response>) =>
+    http.get('*/api/admin/stats/overview', ({ request }) => resolver(new URL(request.url).searchParams)),
+  adminStatsBreakdown: (resolver: (query: URLSearchParams) => Response | Promise<Response>) =>
+    http.get('*/api/admin/stats/breakdown', ({ request }) => resolver(new URL(request.url).searchParams)),
+  adminStatsLevels: (resolver: (query: URLSearchParams) => Response | Promise<Response>) =>
+    http.get('*/api/admin/stats/levels', ({ request }) => resolver(new URL(request.url).searchParams)),
+  adminStatsLlmDaily: (resolver: (query: URLSearchParams) => Response | Promise<Response>) =>
+    http.get('*/api/admin/stats/llm/daily', ({ request }) => resolver(new URL(request.url).searchParams)),
   adminStatsLlm: (resolver: (query: URLSearchParams) => Response | Promise<Response>) =>
     http.get('*/api/admin/stats/llm', ({ request }) => resolver(new URL(request.url).searchParams)),
 };
