@@ -1,0 +1,751 @@
+{
+  "source": "Modern Interiors by LimeZu (limezu.itch.io) — 재배포 금지, 크레딧 필수",
+  "frame": {
+    "width": 16,
+    "height": 32,
+    "columns": 24,
+    "rows": 3
+  },
+  "parts": [
+    {
+      "part": "body",
+      "id": "body-01",
+      "file": "body/body-01.png",
+      "label": "갈색 피부",
+      "tags": [
+        "realistic"
+      ]
+    },
+    {
+      "part": "body",
+      "id": "body-02",
+      "file": "body/body-02.png",
+      "label": "밝은 피부",
+      "tags": [
+        "realistic"
+      ]
+    },
+    {
+      "part": "body",
+      "id": "body-03",
+      "file": "body/body-03.png",
+      "label": "살구빛 피부",
+      "tags": [
+        "realistic"
+      ]
+    },
+    {
+      "part": "body",
+      "id": "body-04",
+      "file": "body/body-04.png",
+      "label": "구릿빛 피부",
+      "tags": [
+        "realistic"
+      ]
+    },
+    {
+      "part": "body",
+      "id": "body-05",
+      "file": "body/body-05.png",
+      "label": "올리브 피부",
+      "tags": [
+        "fantasy"
+      ]
+    },
+    {
+      "part": "body",
+      "id": "body-06",
+      "file": "body/body-06.png",
+      "label": "회백 피부",
+      "tags": [
+        "fantasy"
+      ]
+    },
+    {
+      "part": "body",
+      "id": "body-07",
+      "file": "body/body-07.png",
+      "label": "주황빛 피부",
+      "tags": [
+        "realistic"
+      ]
+    },
+    {
+      "part": "body",
+      "id": "body-08",
+      "file": "body/body-08.png",
+      "label": "분홍 피부",
+      "tags": [
+        "fantasy"
+      ]
+    },
+    {
+      "part": "body",
+      "id": "body-09",
+      "file": "body/body-09.png",
+      "label": "하늘색 피부",
+      "tags": [
+        "fantasy"
+      ]
+    },
+    {
+      "part": "eyes",
+      "id": "eyes-01",
+      "file": "eyes/eyes-01.png",
+      "label": "눈 1",
+      "tags": []
+    },
+    {
+      "part": "eyes",
+      "id": "eyes-02",
+      "file": "eyes/eyes-02.png",
+      "label": "눈 2",
+      "tags": []
+    },
+    {
+      "part": "eyes",
+      "id": "eyes-03",
+      "file": "eyes/eyes-03.png",
+      "label": "눈 3",
+      "tags": []
+    },
+    {
+      "part": "eyes",
+      "id": "eyes-04",
+      "file": "eyes/eyes-04.png",
+      "label": "눈 4",
+      "tags": []
+    },
+    {
+      "part": "eyes",
+      "id": "eyes-05",
+      "file": "eyes/eyes-05.png",
+      "label": "눈 5",
+      "tags": []
+    },
+    {
+      "part": "eyes",
+      "id": "eyes-06",
+      "file": "eyes/eyes-06.png",
+      "label": "눈 6",
+      "tags": []
+    },
+    {
+      "part": "hair",
+      "id": "hair-01-04",
+      "file": "hair/hair-01-04.png",
+      "label": "짧은 머리 (진한 갈색)",
+      "tags": [
+        "short"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-02-03",
+      "file": "hair/hair-02-03.png",
+      "label": "옆으로 넘긴 짧은 머리 (갈색)",
+      "tags": [
+        "short"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-03-04",
+      "file": "hair/hair-03-04.png",
+      "label": "뾰족 머리 (진한 갈색)",
+      "tags": [
+        "short"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-04-04",
+      "file": "hair/hair-04-04.png",
+      "label": "단발 (진한 갈색)",
+      "tags": [
+        "long"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-04-02",
+      "file": "hair/hair-04-02.png",
+      "label": "단발 (밝은 갈색)",
+      "tags": [
+        "long"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-05-03",
+      "file": "hair/hair-05-03.png",
+      "label": "곱슬 머리 (갈색)",
+      "tags": [
+        "short"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-08-04",
+      "file": "hair/hair-08-04.png",
+      "label": "부스스한 중간 머리 (진한 갈색)",
+      "tags": [
+        "short"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-09-04",
+      "file": "hair/hair-09-04.png",
+      "label": "옆가르마 긴 머리 (진한 갈색)",
+      "tags": [
+        "long"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-09-01",
+      "file": "hair/hair-09-01.png",
+      "label": "옆가르마 긴 머리 (주황 갈색)",
+      "tags": [
+        "long"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-10-03",
+      "file": "hair/hair-10-03.png",
+      "label": "바가지 머리 (갈색)",
+      "tags": [
+        "short"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-11-04",
+      "file": "hair/hair-11-04.png",
+      "label": "올림 머리 (진한 갈색)",
+      "tags": [
+        "tied"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-11-02",
+      "file": "hair/hair-11-02.png",
+      "label": "올림 머리 (밝은 갈색)",
+      "tags": [
+        "tied"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-12-07",
+      "file": "hair/hair-12-07.png",
+      "label": "단정한 짧은 머리 (남색)",
+      "tags": [
+        "short"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-15-04",
+      "file": "hair/hair-15-04.png",
+      "label": "긴 머리 (진한 갈색)",
+      "tags": [
+        "long"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-15-03",
+      "file": "hair/hair-15-03.png",
+      "label": "긴 머리 (갈색)",
+      "tags": [
+        "long"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-17-04",
+      "file": "hair/hair-17-04.png",
+      "label": "앞머리 올린 머리 (진한 갈색)",
+      "tags": [
+        "short"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-18-04",
+      "file": "hair/hair-18-04.png",
+      "label": "보브 단발 (진한 갈색)",
+      "tags": [
+        "long"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-19-03",
+      "file": "hair/hair-19-03.png",
+      "label": "헝클어진 짧은 머리 (갈색)",
+      "tags": [
+        "short"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-20-04",
+      "file": "hair/hair-20-04.png",
+      "label": "까까 머리 (진한 갈색)",
+      "tags": [
+        "crop",
+        "short"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-20-05",
+      "file": "hair/hair-20-05.png",
+      "label": "까까 머리 (회색)",
+      "tags": [
+        "crop",
+        "short"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-21-04",
+      "file": "hair/hair-21-04.png",
+      "label": "양갈래 묶음 (진한 갈색)",
+      "tags": [
+        "tied"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-23-02",
+      "file": "hair/hair-23-02.png",
+      "label": "가르마 단발 (밝은 갈색)",
+      "tags": [
+        "long"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-25-04",
+      "file": "hair/hair-25-04.png",
+      "label": "옆가르마 짧은 머리 (진한 갈색)",
+      "tags": [
+        "short"
+      ]
+    },
+    {
+      "part": "hair",
+      "id": "hair-26-06",
+      "file": "hair/hair-26-06.png",
+      "label": "포마드 머리 (애쉬)",
+      "tags": [
+        "short"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-01-01",
+      "file": "outfit/outfit-01-01.png",
+      "label": "티셔츠 1",
+      "tags": [
+        "casual"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-01-03",
+      "file": "outfit/outfit-01-03.png",
+      "label": "티셔츠 2",
+      "tags": [
+        "casual"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-02-01",
+      "file": "outfit/outfit-02-01.png",
+      "label": "오픈 재킷",
+      "tags": [
+        "casual"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-03-01",
+      "file": "outfit/outfit-03-01.png",
+      "label": "캐주얼 재킷",
+      "tags": [
+        "casual"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-04-01",
+      "file": "outfit/outfit-04-01.png",
+      "label": "티셔츠 3",
+      "tags": [
+        "casual"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-07-01",
+      "file": "outfit/outfit-07-01.png",
+      "label": "재킷과 티셔츠",
+      "tags": [
+        "casual"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-10-01",
+      "file": "outfit/outfit-10-01.png",
+      "label": "무지 티셔츠",
+      "tags": [
+        "casual"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-11-01",
+      "file": "outfit/outfit-11-01.png",
+      "label": "파스텔 티셔츠",
+      "tags": [
+        "casual"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-13-01",
+      "file": "outfit/outfit-13-01.png",
+      "label": "멜빵 바지",
+      "tags": [
+        "casual"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-14-01",
+      "file": "outfit/outfit-14-01.png",
+      "label": "니트",
+      "tags": [
+        "casual"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-19-01",
+      "file": "outfit/outfit-19-01.png",
+      "label": "저지",
+      "tags": [
+        "casual"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-24-01",
+      "file": "outfit/outfit-24-01.png",
+      "label": "꽃무늬 셔츠",
+      "tags": [
+        "casual"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-29-01",
+      "file": "outfit/outfit-29-01.png",
+      "label": "벨트 셔츠",
+      "tags": [
+        "casual"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-32-01",
+      "file": "outfit/outfit-32-01.png",
+      "label": "줄무늬 티셔츠",
+      "tags": [
+        "casual"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-33-01",
+      "file": "outfit/outfit-33-01.png",
+      "label": "원피스",
+      "tags": [
+        "casual"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-05-01",
+      "file": "outfit/outfit-05-01.png",
+      "label": "정장 1",
+      "tags": [
+        "formal",
+        "suit"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-05-02",
+      "file": "outfit/outfit-05-02.png",
+      "label": "정장 2",
+      "tags": [
+        "formal",
+        "suit"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-06-01",
+      "file": "outfit/outfit-06-01.png",
+      "label": "정장과 넥타이 1",
+      "tags": [
+        "formal",
+        "suit",
+        "tie"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-06-02",
+      "file": "outfit/outfit-06-02.png",
+      "label": "정장과 넥타이 2",
+      "tags": [
+        "formal",
+        "suit",
+        "tie"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-12-01",
+      "file": "outfit/outfit-12-01.png",
+      "label": "흰 셔츠",
+      "tags": [
+        "formal",
+        "shirt"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-17-01",
+      "file": "outfit/outfit-17-01.png",
+      "label": "카라 셔츠",
+      "tags": [
+        "formal",
+        "shirt"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-18-01",
+      "file": "outfit/outfit-18-01.png",
+      "label": "블레이저",
+      "tags": [
+        "formal",
+        "suit"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-22-01",
+      "file": "outfit/outfit-22-01.png",
+      "label": "조끼와 넥타이",
+      "tags": [
+        "formal",
+        "tie"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-27-01",
+      "file": "outfit/outfit-27-01.png",
+      "label": "검정 정장",
+      "tags": [
+        "formal",
+        "suit"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-28-01",
+      "file": "outfit/outfit-28-01.png",
+      "label": "셔츠와 넥타이",
+      "tags": [
+        "formal",
+        "shirt",
+        "tie"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-20-01",
+      "file": "outfit/outfit-20-01.png",
+      "label": "집업 후드 1",
+      "tags": [
+        "casual",
+        "hoodie"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-20-02",
+      "file": "outfit/outfit-20-02.png",
+      "label": "집업 후드 2",
+      "tags": [
+        "casual",
+        "hoodie"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-21-01",
+      "file": "outfit/outfit-21-01.png",
+      "label": "후드 티 1",
+      "tags": [
+        "casual",
+        "hoodie"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-21-02",
+      "file": "outfit/outfit-21-02.png",
+      "label": "후드 티 2",
+      "tags": [
+        "casual",
+        "hoodie"
+      ]
+    },
+    {
+      "part": "outfit",
+      "id": "outfit-25-01",
+      "file": "outfit/outfit-25-01.png",
+      "label": "트랙 후드",
+      "tags": [
+        "casual",
+        "hoodie"
+      ]
+    },
+    {
+      "part": "accessory",
+      "id": "glasses-01",
+      "file": "accessory/glasses-01.png",
+      "label": "안경 1",
+      "tags": [
+        "glasses",
+        "face"
+      ]
+    },
+    {
+      "part": "accessory",
+      "id": "glasses-02",
+      "file": "accessory/glasses-02.png",
+      "label": "안경 2",
+      "tags": [
+        "glasses",
+        "face"
+      ]
+    },
+    {
+      "part": "accessory",
+      "id": "glasses-03",
+      "file": "accessory/glasses-03.png",
+      "label": "안경 3",
+      "tags": [
+        "glasses",
+        "face"
+      ]
+    },
+    {
+      "part": "accessory",
+      "id": "snapback-01",
+      "file": "accessory/snapback-01.png",
+      "label": "스냅백 1",
+      "tags": [
+        "hat"
+      ]
+    },
+    {
+      "part": "accessory",
+      "id": "snapback-02",
+      "file": "accessory/snapback-02.png",
+      "label": "스냅백 2",
+      "tags": [
+        "hat"
+      ]
+    },
+    {
+      "part": "accessory",
+      "id": "beanie-01",
+      "file": "accessory/beanie-01.png",
+      "label": "비니 1",
+      "tags": [
+        "hat"
+      ]
+    },
+    {
+      "part": "accessory",
+      "id": "beanie-02",
+      "file": "accessory/beanie-02.png",
+      "label": "비니 2",
+      "tags": [
+        "hat"
+      ]
+    },
+    {
+      "part": "accessory",
+      "id": "mustache-01",
+      "file": "accessory/mustache-01.png",
+      "label": "콧수염",
+      "tags": [
+        "face"
+      ]
+    },
+    {
+      "part": "accessory",
+      "id": "beard-01",
+      "file": "accessory/beard-01.png",
+      "label": "턱수염",
+      "tags": [
+        "face"
+      ]
+    },
+    {
+      "part": "accessory",
+      "id": "mask-01",
+      "file": "accessory/mask-01.png",
+      "label": "마스크",
+      "tags": [
+        "face"
+      ]
+    },
+    {
+      "part": "accessory",
+      "id": "backpack-01",
+      "file": "accessory/backpack-01.png",
+      "label": "백팩 1",
+      "tags": [
+        "back"
+      ]
+    },
+    {
+      "part": "accessory",
+      "id": "backpack-02",
+      "file": "accessory/backpack-02.png",
+      "label": "백팩 2",
+      "tags": [
+        "back"
+      ]
+    }
+  ]
+}
