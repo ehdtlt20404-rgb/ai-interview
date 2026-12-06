@@ -858,3 +858,11 @@
 - 회사 데이터: generate-companies.mjs 3차 추가분(extra2, 작은 회사 위주) → 지역당 46~48곳, 총 331. 별도 난수 흐름이라 기존 238개 id·내용 그대로. 규모 비율 기대값은 작은 회사 50~62% / 중간 25~35% / 대기업 12~20%로 갱신 (대기업 9×8 건물이 들어갈 8칸 길가 줄이 지역마다 6~7개뿐)
 - 로그: [TOWN] region= ... companies= fillers= fillerRatio= (판교 48/16/0.25, 기흥 47/15/0.24)
 - 확인: ./gradlew test 통과, npm run lint / test(232개) / build 통과, bootRun(dummy 키, 8092 + 임시 DB) [CATALOG] companies=331
+
+## 6-C. 관리자 통계 그래프 + 분야 3개 추가 (결정 기록: docs/progress/6-C.md)
+- 집계 API 4종 (/api/admin/stats/overview·breakdown·levels·llm/daily, days=0은 전체): 모두 GROUP BY 쿼리, 기존 statsByTier·followUpCountsByTier·statsByCompany를 재사용. 일별은 빈 날을 0으로 채움 (최대 365칸), 히스토그램은 floor(total/10)이고 100점은 90~100 칸으로
+- 차트: src/admin/charts에 BarChart(쌓기)·HBarChart·Histogram(합격선)·Donut. 라이브러리 없이 SVG, 마우스·포커스 툴팁, 값 글자 항상 표시, 색은 토큰(--level-4 추가), 빈 데이터면 "아직 데이터가 없습니다"
+- 대시보드: 요약 카드 4개 + 위젯 10개, 기간 7일/30일/전체(?days=7|all). 레벨 도넛의 규모 필터는 levels만 다시 부름
+- 분야 추가: SECURITY·QA·DATA_ENG. prompts/IT/domains/{분야}.md 10개(기존 7개도 새로) → 카탈로그 회사로 시작한 면접의 start 프롬프트에 [지원 분야: …] 가이드. 생성기 4차 추가분(SEED+3, 지역당 6~9곳, 대기업 1곳씩 포함해 대기업 12% 하한 유지) → 총 382, 기존 331곳 내용 그대로
+- 맵: 보안 modern / QA cafe / 데이터 엔지니어링 factory 테마, 미니맵 색 따로. 판교는 길가 필지가 꽉 차서 길가 회사 20/55 → 테스트 하한 40%→35%
+- 확인: ./gradlew test 237개, npm run lint / test(239개) / build 통과, bootRun(dummy 키, 8092 + 임시 DB) [CATALOG] companies=382 domains=10개
