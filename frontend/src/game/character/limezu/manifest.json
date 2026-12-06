@@ -14,7 +14,8 @@
       "label": "갈색 피부",
       "tags": [
         "realistic"
-      ]
+      ],
+      "color": "#BF8B78"
     },
     {
       "part": "body",
@@ -23,7 +24,8 @@
       "label": "밝은 피부",
       "tags": [
         "realistic"
-      ]
+      ],
+      "color": "#FFCBB0"
     },
     {
       "part": "body",
@@ -32,7 +34,8 @@
       "label": "살구빛 피부",
       "tags": [
         "realistic"
-      ]
+      ],
+      "color": "#FFB893"
     },
     {
       "part": "body",
@@ -41,7 +44,8 @@
       "label": "구릿빛 피부",
       "tags": [
         "realistic"
-      ]
+      ],
+      "color": "#BB845C"
     },
     {
       "part": "body",
@@ -50,7 +54,8 @@
       "label": "올리브 피부",
       "tags": [
         "fantasy"
-      ]
+      ],
+      "color": "#CDB57A"
     },
     {
       "part": "body",
@@ -59,7 +64,8 @@
       "label": "회백 피부",
       "tags": [
         "fantasy"
-      ]
+      ],
+      "color": "#D4CABB"
     },
     {
       "part": "body",
@@ -68,7 +74,8 @@
       "label": "주황빛 피부",
       "tags": [
         "realistic"
-      ]
+      ],
+      "color": "#F0AE80"
     },
     {
       "part": "body",
@@ -77,7 +84,8 @@
       "label": "분홍 피부",
       "tags": [
         "fantasy"
-      ]
+      ],
+      "color": "#E6B8D7"
     },
     {
       "part": "body",
@@ -86,49 +94,56 @@
       "label": "하늘색 피부",
       "tags": [
         "fantasy"
-      ]
+      ],
+      "color": "#BAB8D7"
     },
     {
       "part": "eyes",
       "id": "eyes-01",
       "file": "eyes/eyes-01.png",
       "label": "눈 1",
-      "tags": []
+      "tags": [],
+      "color": "#3A3A50"
     },
     {
       "part": "eyes",
       "id": "eyes-02",
       "file": "eyes/eyes-02.png",
       "label": "눈 2",
-      "tags": []
+      "tags": [],
+      "color": "#3A3A50"
     },
     {
       "part": "eyes",
       "id": "eyes-03",
       "file": "eyes/eyes-03.png",
       "label": "눈 3",
-      "tags": []
+      "tags": [],
+      "color": "#3A3A50"
     },
     {
       "part": "eyes",
       "id": "eyes-04",
       "file": "eyes/eyes-04.png",
       "label": "눈 4",
-      "tags": []
+      "tags": [],
+      "color": "#3A3A50"
     },
     {
       "part": "eyes",
       "id": "eyes-05",
       "file": "eyes/eyes-05.png",
       "label": "눈 5",
-      "tags": []
+      "tags": [],
+      "color": "#3A3A50"
     },
     {
       "part": "eyes",
       "id": "eyes-06",
       "file": "eyes/eyes-06.png",
       "label": "눈 6",
-      "tags": []
+      "tags": [],
+      "color": "#3A3A50"
     },
     {
       "part": "hair",
@@ -137,7 +152,8 @@
       "label": "짧은 머리 (진한 갈색)",
       "tags": [
         "short"
-      ]
+      ],
+      "color": "#5B4643"
     },
     {
       "part": "hair",
@@ -146,7 +162,8 @@
       "label": "옆으로 넘긴 짧은 머리 (갈색)",
       "tags": [
         "short"
-      ]
+      ],
+      "color": "#805449"
     },
     {
       "part": "hair",
@@ -155,7 +172,8 @@
       "label": "뾰족 머리 (진한 갈색)",
       "tags": [
         "short"
-      ]
+      ],
+      "color": "#6F5449"
     },
     {
       "part": "hair",
@@ -164,7 +182,8 @@
       "label": "단발 (진한 갈색)",
       "tags": [
         "long"
-      ]
+      ],
+      "color": "#5B4643"
     },
     {
       "part": "hair",
@@ -173,7 +192,8 @@
       "label": "단발 (밝은 갈색)",
       "tags": [
         "long"
-      ]
+      ],
+      "color": "#8A6552"
     },
     {
       "part": "hair",
@@ -182,7 +202,8 @@
       "label": "곱슬 머리 (갈색)",
       "tags": [
         "short"
-      ]
+      ],
+      "color": "#805449"
     },
     {
       "part": "hair",
@@ -191,7 +212,8 @@
       "label": "부스스한 중간 머리 (진한 갈색)",
       "tags": [
         "short"
-      ]
+      ],
+      "color": "#674D49"
     },
     {
       "part": "hair",
@@ -200,7 +222,8 @@
       "label": "옆가르마 긴 머리 (진한 갈색)",
       "tags": [
         "long"
-      ]
+      ],
+      "color": "#674D49"
     },
     {
       "part": "hair",
@@ -209,7 +232,8 @@
       "label": "옆가르마 긴 머리 (주황 갈색)",
       "tags": [
         "long"
-      ]
+      ],
+      "color": "#B37B3F"
     },
     {
       "part": "hair",
@@ -218,7 +242,8 @@
       "label": "바가지 머리 (갈색)",
       "tags": [
         "short"
-      ]
+      ],
+      "color": "#724A40"
     },
     {
       "part": "hair",
@@ -227,7 +252,8 @@
       "label": "올림 머리 (진한 갈색)",
       "tags": [
         "tied"
-      ]
+      ],
+      "color": "#674D49"
     },
     {
       "part": "hair",
@@ -236,7 +262,8 @@
       "label": "올림 머리 (밝은 갈색)",
       "tags": [
         "tied"
-      ]
+      ],
+      "color": "#957350"
     },
     {
       "part": "hair",
@@ -245,7 +272,8 @@
       "label": "단정한 짧은 머리 (남색)",
       "tags": [
         "short"
-      ]
+      ],
+      "color": "#566279"
     },
     {
       "part": "hair",
@@ -254,7 +282,8 @@
       "label": "긴 머리 (진한 갈색)",
       "tags": [
         "long"
-      ]
+      ],
+      "color": "#5B4643"
     },
     {
       "part": "hair",
@@ -263,7 +292,8 @@
       "label": "긴 머리 (갈색)",
       "tags": [
         "long"
-      ]
+      ],
+      "color": "#724A40"
     },
     {
       "part": "hair",
@@ -272,7 +302,8 @@
       "label": "앞머리 올린 머리 (진한 갈색)",
       "tags": [
         "short"
-      ]
+      ],
+      "color": "#674D49"
     },
     {
       "part": "hair",
@@ -281,7 +312,8 @@
       "label": "보브 단발 (진한 갈색)",
       "tags": [
         "long"
-      ]
+      ],
+      "color": "#674D49"
     },
     {
       "part": "hair",
@@ -290,7 +322,8 @@
       "label": "헝클어진 짧은 머리 (갈색)",
       "tags": [
         "short"
-      ]
+      ],
+      "color": "#724A40"
     },
     {
       "part": "hair",
@@ -300,7 +333,8 @@
       "tags": [
         "crop",
         "short"
-      ]
+      ],
+      "color": "#674D49"
     },
     {
       "part": "hair",
@@ -310,7 +344,8 @@
       "tags": [
         "crop",
         "short"
-      ]
+      ],
+      "color": "#969695"
     },
     {
       "part": "hair",
@@ -319,7 +354,8 @@
       "label": "양갈래 묶음 (진한 갈색)",
       "tags": [
         "tied"
-      ]
+      ],
+      "color": "#674D49"
     },
     {
       "part": "hair",
@@ -328,7 +364,8 @@
       "label": "가르마 단발 (밝은 갈색)",
       "tags": [
         "long"
-      ]
+      ],
+      "color": "#957350"
     },
     {
       "part": "hair",
@@ -337,7 +374,8 @@
       "label": "옆가르마 짧은 머리 (진한 갈색)",
       "tags": [
         "short"
-      ]
+      ],
+      "color": "#5B4643"
     },
     {
       "part": "hair",
@@ -346,7 +384,8 @@
       "label": "포마드 머리 (애쉬)",
       "tags": [
         "short"
-      ]
+      ],
+      "color": "#79746F"
     },
     {
       "part": "outfit",
@@ -355,7 +394,8 @@
       "label": "티셔츠 1",
       "tags": [
         "casual"
-      ]
+      ],
+      "color": "#805E8E"
     },
     {
       "part": "outfit",
@@ -364,7 +404,8 @@
       "label": "티셔츠 2",
       "tags": [
         "casual"
-      ]
+      ],
+      "color": "#BFA690"
     },
     {
       "part": "outfit",
@@ -373,7 +414,8 @@
       "label": "오픈 재킷",
       "tags": [
         "casual"
-      ]
+      ],
+      "color": "#3A3A50"
     },
     {
       "part": "outfit",
@@ -382,7 +424,8 @@
       "label": "캐주얼 재킷",
       "tags": [
         "casual"
-      ]
+      ],
+      "color": "#565972"
     },
     {
       "part": "outfit",
@@ -391,7 +434,8 @@
       "label": "티셔츠 3",
       "tags": [
         "casual"
-      ]
+      ],
+      "color": "#578468"
     },
     {
       "part": "outfit",
@@ -400,7 +444,8 @@
       "label": "재킷과 티셔츠",
       "tags": [
         "casual"
-      ]
+      ],
+      "color": "#3A3A50"
     },
     {
       "part": "outfit",
@@ -409,7 +454,8 @@
       "label": "무지 티셔츠",
       "tags": [
         "casual"
-      ]
+      ],
+      "color": "#9094AA"
     },
     {
       "part": "outfit",
@@ -418,7 +464,8 @@
       "label": "파스텔 티셔츠",
       "tags": [
         "casual"
-      ]
+      ],
+      "color": "#D1B4D9"
     },
     {
       "part": "outfit",
@@ -427,7 +474,8 @@
       "label": "멜빵 바지",
       "tags": [
         "casual"
-      ]
+      ],
+      "color": "#EBE4F2"
     },
     {
       "part": "outfit",
@@ -436,7 +484,8 @@
       "label": "니트",
       "tags": [
         "casual"
-      ]
+      ],
+      "color": "#D9C8C6"
     },
     {
       "part": "outfit",
@@ -445,7 +494,8 @@
       "label": "저지",
       "tags": [
         "casual"
-      ]
+      ],
+      "color": "#3761D6"
     },
     {
       "part": "outfit",
@@ -454,7 +504,8 @@
       "label": "꽃무늬 셔츠",
       "tags": [
         "casual"
-      ]
+      ],
+      "color": "#0092E3"
     },
     {
       "part": "outfit",
@@ -463,7 +514,8 @@
       "label": "벨트 셔츠",
       "tags": [
         "casual"
-      ]
+      ],
+      "color": "#A1ABD4"
     },
     {
       "part": "outfit",
@@ -472,7 +524,8 @@
       "label": "줄무늬 티셔츠",
       "tags": [
         "casual"
-      ]
+      ],
+      "color": "#3A3A50"
     },
     {
       "part": "outfit",
@@ -481,7 +534,8 @@
       "label": "원피스",
       "tags": [
         "casual"
-      ]
+      ],
+      "color": "#F2EBE4"
     },
     {
       "part": "outfit",
@@ -491,7 +545,8 @@
       "tags": [
         "formal",
         "suit"
-      ]
+      ],
+      "color": "#464660"
     },
     {
       "part": "outfit",
@@ -501,7 +556,8 @@
       "tags": [
         "formal",
         "suit"
-      ]
+      ],
+      "color": "#464660"
     },
     {
       "part": "outfit",
@@ -512,7 +568,8 @@
         "formal",
         "suit",
         "tie"
-      ]
+      ],
+      "color": "#3A3A50"
     },
     {
       "part": "outfit",
@@ -523,7 +580,8 @@
         "formal",
         "suit",
         "tie"
-      ]
+      ],
+      "color": "#3A3A50"
     },
     {
       "part": "outfit",
@@ -533,7 +591,8 @@
       "tags": [
         "formal",
         "shirt"
-      ]
+      ],
+      "color": "#D8D0E0"
     },
     {
       "part": "outfit",
@@ -543,7 +602,8 @@
       "tags": [
         "formal",
         "shirt"
-      ]
+      ],
+      "color": "#46465E"
     },
     {
       "part": "outfit",
@@ -553,7 +613,8 @@
       "tags": [
         "formal",
         "suit"
-      ]
+      ],
+      "color": "#C37759"
     },
     {
       "part": "outfit",
@@ -563,7 +624,8 @@
       "tags": [
         "formal",
         "tie"
-      ]
+      ],
+      "color": "#3A3A50"
     },
     {
       "part": "outfit",
@@ -573,7 +635,8 @@
       "tags": [
         "formal",
         "suit"
-      ]
+      ],
+      "color": "#5A5D79"
     },
     {
       "part": "outfit",
@@ -584,7 +647,8 @@
         "formal",
         "shirt",
         "tie"
-      ]
+      ],
+      "color": "#535590"
     },
     {
       "part": "outfit",
@@ -594,7 +658,8 @@
       "tags": [
         "casual",
         "hoodie"
-      ]
+      ],
+      "color": "#464D84"
     },
     {
       "part": "outfit",
@@ -604,7 +669,8 @@
       "tags": [
         "casual",
         "hoodie"
-      ]
+      ],
+      "color": "#A4A7C3"
     },
     {
       "part": "outfit",
@@ -614,7 +680,8 @@
       "tags": [
         "casual",
         "hoodie"
-      ]
+      ],
+      "color": "#76689E"
     },
     {
       "part": "outfit",
@@ -624,7 +691,8 @@
       "tags": [
         "casual",
         "hoodie"
-      ]
+      ],
+      "color": "#A99DCA"
     },
     {
       "part": "outfit",
@@ -634,7 +702,8 @@
       "tags": [
         "casual",
         "hoodie"
-      ]
+      ],
+      "color": "#0092E3"
     },
     {
       "part": "accessory",
@@ -644,7 +713,8 @@
       "tags": [
         "glasses",
         "face"
-      ]
+      ],
+      "color": "#46465E"
     },
     {
       "part": "accessory",
@@ -654,7 +724,8 @@
       "tags": [
         "glasses",
         "face"
-      ]
+      ],
+      "color": "#46465E"
     },
     {
       "part": "accessory",
@@ -664,7 +735,8 @@
       "tags": [
         "glasses",
         "face"
-      ]
+      ],
+      "color": "#46465E"
     },
     {
       "part": "accessory",
@@ -673,7 +745,8 @@
       "label": "스냅백 1",
       "tags": [
         "hat"
-      ]
+      ],
+      "color": "#3A3A50"
     },
     {
       "part": "accessory",
@@ -682,7 +755,8 @@
       "label": "스냅백 2",
       "tags": [
         "hat"
-      ]
+      ],
+      "color": "#3A3A50"
     },
     {
       "part": "accessory",
@@ -691,7 +765,8 @@
       "label": "비니 1",
       "tags": [
         "hat"
-      ]
+      ],
+      "color": "#676E8D"
     },
     {
       "part": "accessory",
@@ -700,7 +775,8 @@
       "label": "비니 2",
       "tags": [
         "hat"
-      ]
+      ],
+      "color": "#A59992"
     },
     {
       "part": "accessory",
@@ -709,7 +785,8 @@
       "label": "콧수염",
       "tags": [
         "face"
-      ]
+      ],
+      "color": "#46465E"
     },
     {
       "part": "accessory",
@@ -718,7 +795,8 @@
       "label": "턱수염",
       "tags": [
         "face"
-      ]
+      ],
+      "color": "#6F5449"
     },
     {
       "part": "accessory",
@@ -727,7 +805,8 @@
       "label": "마스크",
       "tags": [
         "face"
-      ]
+      ],
+      "color": "#46465E"
     },
     {
       "part": "accessory",
@@ -736,7 +815,8 @@
       "label": "백팩 1",
       "tags": [
         "back"
-      ]
+      ],
+      "color": "#7D5C4E"
     },
     {
       "part": "accessory",
@@ -745,7 +825,8 @@
       "label": "백팩 2",
       "tags": [
         "back"
-      ]
+      ],
+      "color": "#B48F54"
     }
   ]
 }

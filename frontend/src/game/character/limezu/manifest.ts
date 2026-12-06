@@ -14,6 +14,8 @@ export interface LzPartEntry {
   file: string;
   label: string;
   tags: string[];
+  /** 앞모습 대표색 (#RRGGBB, 의상은 상의). v1 변환·폴백에서 가까운 색을 찾을 때 */
+  color: string | null;
 }
 
 export const LZ_MANIFEST = raw as { source: string; frame: { width: number; height: number; columns: number; rows: number }; parts: LzPartEntry[] };

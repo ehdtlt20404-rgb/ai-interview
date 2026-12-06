@@ -217,6 +217,29 @@ function encodePng({ w, h, data }) {
   ]);
 }
 
+/**
+ * 부품 대표색: 앞모습 정지 프레임(0행 3열)의 불투명 픽셀 중 가장 많은 색 (어두운 외곽선 제외).
+ * v1 외형(피부·헤어·옷 색) → v2 변환과 코드 생성 폴백이 가까운 색을 찾을 때 쓴다
+ */
+function dominantColor(img, part) {
+  const counts = new Map();
+  // 의상은 상의(몸통 y 20~25)만 본다: 바지 색이 대표색이 되지 않게
+  const [y0, y1] = part === 'outfit' ? [20, 26] : [0, FRAME_H];
+  for (let y = y0; y < y1; y++) {
+    for (let x = 3 * FRAME_W; x < 4 * FRAME_W; x++) {
+      const o = (y * img.w + x) * 4;
+      if (img.data[o + 3] < 200) continue;
+      const [r, g, b] = [img.data[o], img.data[o + 1], img.data[o + 2]];
+      if (0.299 * r + 0.587 * g + 0.114 * b < 45) continue;
+      const hex = '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+      counts.set(hex, (counts.get(hex) ?? 0) + 1);
+    }
+  }
+  let best = null;
+  for (const [hex, n] of counts) if (!best || n > best[1] || (n === best[1] && hex < best[0])) best = [hex, n];
+  return best ? best[0] : null;
+}
+
 /** 행 0~2, 열 0~23만 잘라낸다 */
 function cropFrames(img) {
   const w = COLS * FRAME_W, h = ROWS * FRAME_H;
@@ -258,7 +281,9 @@ for (const part of ['body', 'eyes', 'hair', 'outfit', 'accessory']) fs.rmSync(pa
 fs.rmSync(path.join(OUT, 'manifest.json'), { force: true });
 let bytes = 0;
 for (const e of entries) {
-  const png = encodePng(cropFrames(decodePng(e.src)));
+  const cropped = cropFrames(decodePng(e.src));
+  e.color = dominantColor(cropped, e.part);
+  const png = encodePng(cropped);
   const dest = path.join(OUT, e.file);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, png);
@@ -268,7 +293,7 @@ for (const e of entries) {
 const manifest = {
   source: 'Modern Interiors by LimeZu (limezu.itch.io) — 재배포 금지, 크레딧 필수',
   frame: { width: FRAME_W, height: FRAME_H, columns: COLS, rows: ROWS },
-  parts: entries.map(({ part, id, file, label, tags }) => ({ part, id, file, label, tags })),
+  parts: entries.map(({ part, id, file, label, tags, color }) => ({ part, id, file, label, tags, color })),
 };
 const manifestText = JSON.stringify(manifest, null, 2) + '\n';
 fs.mkdirSync(path.dirname(MANIFEST), { recursive: true });
