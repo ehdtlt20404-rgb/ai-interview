@@ -1,7 +1,7 @@
 import type { CompanyDomain, CompanyTier } from '../../api/types';
 import { MAP_TILES_H, MAP_TILES_W } from '../config/world';
 import { buildingDensity } from './city/density';
-import { buildBlocks, assignCompaniesToLots, fillRemainingLots, subdivideLots, tallCandidates, type Lot } from './city/lots';
+import { buildBlocks, assignCompaniesToLots, fillRemainingLots, maxFillersFor, subdivideLots, tallCandidates, type Lot } from './city/lots';
 import { clusterNeighborhoods } from './city/neighborhoods';
 import { presetFor } from './city/presets';
 import { choosePlazaBlock, placeProps, plazaRect, plazaSideStrips } from './city/props';
@@ -39,11 +39,13 @@ export interface LayoutStats {
   lots: number;
   companies: number;
   fillers: number;
+  /** 일반 건물 / 건물 전체 */
+  fillerRatio: number;
   density: number;
 }
 
 /**
- * 지역 마을 (도시형): 지형 마스크 → 도로망 → 블록·필지 → 회사(분야별로 이웃 필지에) → 남은 필지(일반 건물·소공원·주차장) →
+ * 지역 마을 (도시형): 지형 마스크 → 도로망 → 블록·필지 → 회사(길가 필지 우선, 분야별로 이웃 필지에) → 남은 필지(일반 건물 25% 이하·공원·주차장·작은 광장) →
  * 소품 → validateLayout. 모든 단계가 순수 함수이고 seed로 결정적 (같은 입력 → 같은 마을, 회사 목록 순서와 무관)
  */
 export function buildRegionLayout(region: RegionInfo, companies: readonly RegionCompany[], seed: number): TownLayout {
@@ -61,7 +63,7 @@ export function buildRegionLayout(region: RegionInfo, companies: readonly Region
   const candidates = tallCandidates(blocks, plazaBlock.id);
   const plan = (k: number) => {
     const rows = subdivideLots(blocks, new Set([plazaBlock.id]), new Set(candidates.slice(0, k).map((b) => b.id)));
-    return { rows, placed: assignCompaniesToLots(sorted, rows, blocks, plazaBlock.id, seed) };
+    return { rows, placed: assignCompaniesToLots(sorted, rows, blocks, plazaBlock.id) };
   };
   let planned: ReturnType<typeof plan> | null = null;
   const large = sorted.filter((c) => c.tier === 'LARGE').length;
@@ -77,7 +79,8 @@ export function buildRegionLayout(region: RegionInfo, companies: readonly Region
   // 광장 옆 띠: 작은 블록처럼 필지 줄로 나눠 일반 건물로 채운다
   const builtStrips = plazaSideStrips(plazaBlock, plaza);
   const stripRows = subdivideLots(builtStrips.map((inner) => ({ ...plazaBlock, inner })));
-  const fillLots = fillRemainingLots([...rows, ...stripRows], placed.cursor, preset, seed);
+  // 일반 건물은 골목·모서리에만, 건물 전체의 25% 이하 (나머지는 공원·주차장·작은 광장)
+  const fillLots = fillRemainingLots([...rows, ...stripRows], placed.cursor, preset, seed, maxFillersFor(sorted.length));
   const lots: Lot[] = [...placed.lots, ...fillLots];
 
   const byId = new Map(sorted.map((c) => [c.id, c]));
@@ -148,6 +151,7 @@ export function layoutStats(layout: TownLayout): LayoutStats {
     lots: layout.lots.length,
     companies: layout.buildings.length,
     fillers: layout.fillers.length,
+    fillerRatio: layout.fillers.length / Math.max(1, layout.buildings.length + layout.fillers.length),
     density: buildingDensity(layout).ratio,
   };
 }

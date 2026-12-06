@@ -65,8 +65,8 @@ describe('townLayout (도시형 마을 7곳 공통)', () => {
       expect(s.roads, id).toBeGreaterThanOrEqual(8);
       expect(s.blocks, id).toBeGreaterThanOrEqual(15);
       expect(s.companies, id).toBe(companiesIn(id).length);
-      // 회사보다 일반 건물이 많다 (거리가 비어 보이지 않게)
-      expect(s.fillers, id).toBeGreaterThan(s.companies);
+      // 일반 건물은 있지만 건물 전체의 25% 이하 (fillerRatioAtMostQuarter)
+      expect(s.fillers, id).toBeGreaterThan(0);
       expect(s.lots, id).toBe(layout.lots.length);
     }
   });
@@ -121,10 +121,29 @@ describe('townLayout (도시형 마을 7곳 공통)', () => {
 
   it('buildingDensityMeetsThreshold', () => {
     for (const { id, layout } of CASES) {
-      // 도로·인도 표본 200곳 중 90% 이상에서 화면(20×12칸)에 건물 4채 이상
+      // 도로·인도 표본 200곳 중 90% 이상에서 화면(20×12칸)에 채운 필지(건물·공원·주차장·작은 광장) 4개 이상
       const d = buildingDensity(layout, 200);
       expect(d.samples).toBe(200);
       expect(d.ratio, id).toBeGreaterThanOrEqual(0.9);
+    }
+  });
+
+  it('fillerRatioAtMostQuarter', () => {
+    for (const { id, layout } of CASES) {
+      const s = layoutStats(layout);
+      expect(s.fillerRatio, id).toBeLessThanOrEqual(0.25);
+      expect(s.fillerRatio, id).toBeCloseTo(s.fillers / (s.companies + s.fillers));
+      // 길가 줄의 일반 건물은 블록 모서리(줄의 양 끝)에만
+      for (const lot of layout.lots.filter((l) => l.kind === 'filler' && l.street)) {
+        const block = layout.blocks.find((r) => inRect(lot.rect.tileX, lot.rect.tileY, r))!;
+        const left = lot.rect.tileX === block.tileX + 1;
+        const right = lot.rect.tileX + lot.rect.widthTiles - 1 >= block.tileX + block.widthTiles - 2;
+        expect(left || right, `${id} street filler at ${lot.rect.tileX},${lot.rect.tileY}`).toBe(true);
+      }
+      // 나머지 빈 필지는 공원·주차장·작은 광장
+      const open = layout.lots.filter((l) => l.kind === 'park' || l.kind === 'parking' || l.kind === 'square');
+      expect(open.length, id).toBeGreaterThan(0);
+      for (const l of layout.lots) expect(['company', 'filler', 'park', 'parking', 'square']).toContain(l.kind);
     }
   });
 

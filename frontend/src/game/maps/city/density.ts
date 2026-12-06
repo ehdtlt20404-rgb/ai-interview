@@ -51,18 +51,24 @@ function terrainShare(layout: Pick<TownLayout, 'terrain'>, x: number, y: number)
 
 export interface DensityReport {
   samples: number;
-  /** 화면 안 건물(회사 + 일반) DENSITY_MIN_BUILDINGS채 이상인 표본 비율 */
+  /** 화면 안 채운 필지(건물 + 공원·주차장·작은 광장)가 DENSITY_MIN_BUILDINGS개 이상인 표본 비율 */
   ratio: number;
 }
 
 /**
- * 밀도: 도로·인도 위 아무 지점(시드 고정 표본)에서 화면(20×12칸) 안에 건물이 4채 이상인 비율.
+ * 밀도: 도로·인도 위 아무 지점(시드 고정 표본)에서 화면(20×12칸) 안에 채운 필지가 4개 이상인 비율.
+ * 5-1i부터 일반 건물이 25% 이하라 공원·주차장·작은 광장도 화면을 채우는 것으로 센다.
  * 표본은 도심 거리만 (화면의 1/4 이상이 숲·물인 외곽 길은 뺀다)
  */
-export function buildingDensity(layout: Pick<TownLayout, 'roads' | 'blocks' | 'terrain' | 'buildings' | 'fillers'>, samples = 200, seed = 1): DensityReport {
+export function buildingDensity(
+  layout: Pick<TownLayout, 'roads' | 'blocks' | 'terrain' | 'buildings' | 'fillers' | 'lots'>,
+  samples = 200,
+  seed = 1,
+): DensityReport {
   const cells = streetCells(layout).filter(([x, y]) => terrainShare(layout, x, y) < OUTSKIRT_TERRAIN);
   const rand = mulberry32(seed);
-  const rects: TileRect[] = [...layout.buildings, ...layout.fillers];
+  const open = layout.lots.filter((l) => l.kind === 'park' || l.kind === 'parking' || l.kind === 'square').map((l) => l.rect);
+  const rects: TileRect[] = [...layout.buildings, ...layout.fillers, ...open];
   let ok = 0;
   for (let i = 0; i < samples; i++) {
     const [x, y] = cells[Math.floor(rand() * cells.length)]!;

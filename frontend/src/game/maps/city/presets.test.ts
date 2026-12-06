@@ -83,7 +83,8 @@ describe('지역 프리셋 지형', () => {
   it('giheungHasIndustrialLotsAndReservoir', () => {
     const l = layoutOf('giheung');
     expect(innerCount(l, '~')).toBeGreaterThan(80);
-    expect(l.fillers.filter((f) => f.kind === 'factory').length).toBeGreaterThan(10);
+    // 일반 건물이 25% 이하로 줄어 공장 수도 줄었다 (그래도 일반 건물의 3분의 1 이상)
+    expect(l.fillers.filter((f) => f.kind === 'factory').length).toBeGreaterThanOrEqual(l.fillers.length / 3);
     // 큰 공장 필지: 블록이 다른 지역보다 넓다
     const avgW = (x: TownLayout) => x.blocks.reduce((a, b) => a + b.widthTiles, 0) / x.blocks.length;
     for (const other of ['pangyo', 'gangnam', 'guro', 'daedeok']) expect(avgW(l), other).toBeGreaterThan(avgW(layoutOf(other)));

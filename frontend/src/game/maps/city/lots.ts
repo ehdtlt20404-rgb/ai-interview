@@ -1,7 +1,7 @@
 import type { CompanyDomain, CompanyTier } from '../../../api/types';
 import { BUILDING_SIZE } from '../../config/buildings';
 import type { TileRect } from '../../config/world';
-import type { LotFill, RegionPreset } from './presets';
+import type { RegionPreset } from './presets';
 import { mulberry32, randInt, weighted, type Rand } from './random';
 import { isMerged, type RoadNetwork } from './roads';
 import type { TerrainMask } from './terrain';
@@ -28,7 +28,7 @@ export interface LotRow {
   street: boolean;
 }
 
-export type LotKind = 'company' | 'filler' | 'park' | 'parking';
+export type LotKind = 'company' | 'filler' | 'park' | 'parking' | 'square';
 
 /** 필지 1개 (건물 + 문 앞 인도 1줄까지) */
 export interface Lot {
@@ -49,10 +49,6 @@ export interface LotCompany {
 }
 
 const ROW_GAP = 1;
-/** 회사 사이 가게 폭 */
-const SHOP_W = 3;
-/** 길가 회사 뒤에 가게를 끼울 확률 (길가 자리는 회사가 먼저 써야 해서 낮게) */
-const SHOP_CHANCE = 0.6;
 const ALLEY = 2;
 const MIN_BLOCK = { w: 8, h: 7 } as const;
 
@@ -211,8 +207,8 @@ export type RowCursor = Map<LotRow, number>;
 
 /** 키 큰 회사 (MID·LARGE): 높은 줄을 먼저 차지한다 */
 const BIG_H = 6;
-/** 골목 줄은 길가보다 이만큼(칸) 먼 것으로 친다 → 길가 우선 */
-const ALLEY_PENALTY = 14;
+/** 골목 줄 벌점: 맵 어느 거리보다 커서, 들어갈 길가 줄이 있으면 항상 길가 (5-1i: 길에 면한 필지 → 회사) */
+const ALLEY_PENALTY = 1000;
 /** 줄 높이 - 건물 높이 1칸당 거리 벌점 */
 const WASTE_PENALTY = 3;
 
@@ -220,16 +216,14 @@ const WASTE_PENALTY = 3;
  * 회사 → 필지 (2단계):
  * 1) 키 큰 회사(MID·LARGE)를 분야별로 묶어 광장 블록부터 뱀 순서로 높은 줄에 (길가 우선)
  * 2) 나머지 회사는 분야마다 그 분야 큰 건물 무리(없으면 다음 빈 길가) 가까운 줄부터 → 같은 분야가 이웃 필지에 모인다.
- * 길가 회사 사이에는 작은 가게를 끼워 넣는다
+ * 길가 줄은 골목 줄보다 크게 우선한다 (5-1i: 길에 면한 필지 → 회사. 예전처럼 회사 사이에 가게를 끼우지 않는다)
  */
 export function assignCompaniesToLots(
   companies: readonly LotCompany[],
   rows: readonly LotRow[],
   blocks: readonly Block[],
   startBlock: number,
-  seed = 0,
 ): { lots: Lot[]; cursor: RowCursor } {
-  const rand = mulberry32(seed ^ 0x5409);
   const chainOf = new Map(blocks.map((b) => [b.id, b.chain]));
   const start = chainOf.get(startBlock) ?? 0;
   const n = Math.max(1, blocks.length);
@@ -257,27 +251,15 @@ export function assignCompaniesToLots(
       companyId: c.id,
     });
     cursor.set(row, x + w + ROW_GAP);
-    // 길가 회사 사이사이 작은 가게 (상가 거리처럼, 화면에 건물이 많이 보이게)
-    const sx = x + w + ROW_GAP;
-    if (row.street && sx + SHOP_W - 1 <= row.x1 && rand() < SHOP_CHANCE) {
-      const sh = Math.max(3, Math.min(row.height, 5));
-      lots.push({
-        kind: 'filler',
-        rect: lotRect(row, sx, SHOP_W),
-        block: row.block,
-        street: true,
-        building: { tileX: sx, tileY: buildingTop(row, sh), widthTiles: SHOP_W, heightTiles: sh },
-        companyId: null,
-      });
-      cursor.set(row, sx + SHOP_W + ROW_GAP);
-    }
   };
 
   // 1) 키 큰 회사
   const anchors = new Map<CompanyDomain, Array<[number, number]>>();
   // 길가 줄 먼저 (광장에서 가까운 순), 그다음 골목 줄
   const streetFirst = [...chainRows.filter((r) => r.street), ...chainRows.filter((r) => !r.street)];
-  for (const c of companies.filter((x) => BUILDING_SIZE[x.tier].h >= BIG_H).sort(byDomain)) {
+  // 8칸 줄은 대기업만 들어간다 → 대기업을 먼저 (중견이 8칸 줄 폭을 먼저 써 버리지 않게)
+  const bigOrder = (p: LotCompany, q: LotCompany) => BUILDING_SIZE[q.tier].h - BUILDING_SIZE[p.tier].h || byDomain(p, q);
+  for (const c of companies.filter((x) => BUILDING_SIZE[x.tier].h >= BIG_H).sort(bigOrder)) {
     const row = streetFirst.find((r) => fits(r, c));
     if (!row) throw new Error(`no lot for ${c.id} (${c.tier})`);
     const x = cursor.get(row)!;
@@ -313,26 +295,45 @@ export function assignCompaniesToLots(
   return { lots, cursor };
 }
 
+/** 일반 건물 상한: 건물 전체(회사 + 일반)의 25% 이하 → 일반 ≤ 회사 / 3 */
+export function maxFillersFor(companies: number): number {
+  return Math.floor(companies / 3);
+}
+
+const OPEN_KINDS = ['park', 'parking', 'square'] as const;
+type OpenKind = (typeof OPEN_KINDS)[number];
+
 /**
- * 남은 필지: 일반 건물(카페·편의점·아파트·은행·식당 — 진입 불가)·소공원·주차장으로 채운다.
- * 공원·주차장은 연달아 놓지 않는다 (화면이 비어 보이지 않게)
+ * 남은 필지 (5-1i): 일반 건물(진입 불가)은 골목 줄과 블록 모서리(줄의 양 끝)에만, 전체의 25% 이하.
+ * 길가 줄의 나머지와 상한을 넘는 자리는 공원·소공원·주차장·작은 광장으로 채운다 (같은 종류를 연달아 두지 않는다).
+ * 골목 줄을 먼저 채워 상한을 안쪽 필지가 먼저 쓴다
  */
-export function fillRemainingLots(rows: readonly LotRow[], cursor: RowCursor, preset: RegionPreset, seed: number): Lot[] {
+export function fillRemainingLots(
+  rows: readonly LotRow[],
+  cursor: RowCursor,
+  preset: RegionPreset,
+  seed: number,
+  maxFillers = Number.POSITIVE_INFINITY,
+): Lot[] {
   const rand: Rand = mulberry32(seed ^ 0xf111e5);
   const lots: Lot[] = [];
-  for (const row of rows) {
+  let fillers = 0;
+  const openWeights = { park: preset.fill.park, parking: preset.fill.parking, square: Math.max(0.05, (preset.fill.park + preset.fill.parking) / 3) };
+  const ordered = [...rows.filter((r) => !r.street), ...rows.filter((r) => r.street)];
+  for (const row of ordered) {
     let x = cursor.get(row) ?? row.x0;
-    let last: LotFill | null = null;
+    let lastOpen: OpenKind | null = null;
     while (row.x1 - x + 1 >= 3) {
       const room = row.x1 - x + 1;
-      let kind = weighted(rand, preset.fill);
-      if (kind !== 'filler' && (last !== 'filler' || room < 5 || row.height < 4)) kind = 'filler';
-      if (kind === 'filler') {
-        const big = preset.industrial ? 2 : 0;
-        let w = Math.min(room, randInt(rand, 3 + big, 4 + big));
-        // 남는 폭이 3칸 미만이면 이번 건물이 마저 쓴다
-        if (room - w < 3) w = room;
-        // 일반 건물끼리는 벽을 붙여 짓는다 (상가 줄). 가끔 1칸 틈
+      // 일반 건물(아파트·창고·주택)은 크게: 개수는 25%로 묶여 있으니 한 채가 땅을 많이 쓴다
+      const big = preset.industrial ? 2 : 0;
+      let w = Math.min(room, randInt(rand, 5 + big, 7 + big));
+      if (room - w < 3) w = room;
+      // 모서리 = 블록 안쪽의 왼쪽·오른쪽 끝에 닿는 필지
+      const corner = x === row.x0 || x + w - 1 >= row.x1;
+      const wantFiller = weighted(rand, preset.fill) === 'filler';
+      if ((!row.street || corner) && fillers < maxFillers && row.height >= 3 && wantFiller) {
+        // 일반 건물끼리는 벽을 붙여 짓는다. 가끔 1칸 틈
         const gap = room - w >= 3 && rand() < 0.3 ? ROW_GAP : 0;
         // 줄 높이를 거의 다 채운다 (건물 위가 빈 띠로 남지 않게)
         const h = Math.max(3, row.height - (row.height >= 6 && rand() < 0.3 ? 1 : 0));
@@ -344,13 +345,18 @@ export function fillRemainingLots(rows: readonly LotRow[], cursor: RowCursor, pr
           building: { tileX: x, tileY: buildingTop(row, h), widthTiles: w, heightTiles: h },
           companyId: null,
         });
+        fillers++;
         x += w + gap;
-      } else {
-        const w = Math.min(room, randInt(rand, 4, kind === 'parking' ? 8 : 6));
-        lots.push({ kind, rect: lotRect(row, x, w), block: row.block, street: row.street, building: null, companyId: null });
-        x += w + ROW_GAP;
+        lastOpen = null;
+        continue;
       }
-      last = kind;
+      const choices = OPEN_KINDS.filter((k) => k !== lastOpen);
+      const kind = weighted(rand, Object.fromEntries(choices.map((k) => [k, openWeights[k]])) as Record<OpenKind, number>);
+      let ow = Math.min(room, randInt(rand, 3, kind === 'parking' ? 6 : 5));
+      if (room - ow < 3) ow = room;
+      lots.push({ kind, rect: lotRect(row, x, ow), block: row.block, street: row.street, building: null, companyId: null });
+      x += ow + ROW_GAP;
+      lastOpen = kind;
     }
   }
   return lots;

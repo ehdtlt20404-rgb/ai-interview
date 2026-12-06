@@ -242,7 +242,7 @@ export interface BusStop {
 
 /** 필지 (레이아웃에 남기는 것: 동네 판정·로그·테스트) */
 export interface LayoutLot {
-  kind: 'company' | 'filler' | 'park' | 'parking';
+  kind: 'company' | 'filler' | 'park' | 'parking' | 'square';
   rect: TileRect;
   block: number;
   street: boolean;

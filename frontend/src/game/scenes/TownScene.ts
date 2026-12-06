@@ -198,7 +198,7 @@ export class TownScene extends Phaser.Scene {
     devLog(`[TOWN] npc spawned=${this.npcs.length} count=${this.npcs.length}`);
     const stats = layoutStats(this.layout);
     devLog(
-      `[TOWN] region=${this.layout.regionId} roads=${stats.roads} blocks=${stats.blocks} lots=${stats.lots} companies=${stats.companies} fillers=${stats.fillers} density=${stats.density.toFixed(2)}`,
+      `[TOWN] region=${this.layout.regionId} roads=${stats.roads} blocks=${stats.blocks} lots=${stats.lots} companies=${stats.companies} fillers=${stats.fillers} fillerRatio=${stats.fillerRatio.toFixed(2)} density=${stats.density.toFixed(2)}`,
     );
     devLog(`[TOWN] size=${MAP_TILES_W}x${MAP_TILES_H} npcs=${this.npcs.length} neighborhoods=${this.layout.neighborhoods.length}`);
 

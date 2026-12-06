@@ -154,6 +154,18 @@ function parkProps(lot: Lot, out: PropOutput): void {
   if (a.widthTiles >= 5) out.props.push(pot(a.tileX + a.widthTiles - 1, a.tileY, FLOWERS[1]));
 }
 
+/** 작은 광장: 광장 바닥 + 가로등·벤치·화분 (빈 필지가 비어 보이지 않게) */
+function squareProps(lot: Lot, out: PropOutput): void {
+  const a = lotArea(lot);
+  out.floors.push({ rect: a, kind: 'plaza' });
+  const bottom = a.tileY + a.heightTiles - 1;
+  const mid = a.tileX + Math.floor(a.widthTiles / 2);
+  out.props.push(tall('lamp', a.tileX, a.tileY + 1, LAMP.street));
+  out.props.push(solid('bench', mid, a.tileY + Math.floor(a.heightTiles / 2), [PROP.benchSmall]));
+  if (a.widthTiles >= 4) out.props.push(solid('plant', a.tileX + a.widthTiles - 1, a.tileY, [BUSH.potted]));
+  if (a.heightTiles >= 5) out.props.push(pot(a.tileX + a.widthTiles - 1, bottom - 1, FLOWERS[0]));
+}
+
 /** 주차장: 아스팔트 + 아래 줄 주차 칸(P) 한 칸 건너 + 차는 주차 칸에만 */
 function parkingProps(lot: Lot, out: PropOutput): void {
   const a = lotArea(lot);
@@ -282,6 +294,7 @@ export function placeProps(input: PropInput): PropOutput {
   for (const lot of input.lots) {
     if (lot.kind === 'park') parkProps(lot, out);
     else if (lot.kind === 'parking') parkingProps(lot, out);
+    else if (lot.kind === 'square') squareProps(lot, out);
   }
   const taken = new Set<string>();
   for (const p of out.props) p.tiles.forEach((_, i) => taken.add(`${p.x},${p.y - i}`));
