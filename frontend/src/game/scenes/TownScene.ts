@@ -50,7 +50,7 @@ import { layoutStats } from '../maps/regionLayout';
 import { validateLayout, type MapLabel, type PlacedBuilding, type TownLayout } from '../maps/townLayout';
 import { Npc } from '../town/Npc';
 import { planTownNpcs } from '../town/npcPlan';
-import { NOT_READY_LABEL, matchBuildingsToCompanies } from '../town/companyMap';
+import { buildingSigns, matchBuildingsToCompanies } from '../town/companyMap';
 
 type Keys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'space' | 'e', Phaser.Input.Keyboard.Key>;
 
@@ -133,9 +133,10 @@ export class TownScene extends Phaser.Scene {
     const signBg = cssVar('--c-panel', '#141b2e');
     const signText = cssVar('--c-text', '#e5e7eb');
     const tierText = cssVar('--tier-text', '#0b1020');
+    const signs = new Map(buildingSigns(this.buildings, this.companies).map((s) => [s.companyId, s]));
     for (const b of this.buildings) {
       const door = doorRect(b);
-      const name = this.companies.get(b.companyId)?.name ?? NOT_READY_LABEL;
+      const name = signs.get(b.companyId)!.name;
       const cx = door.x + door.width / 2;
       // 배지(아래) → 이름(그 위) 순서로 쌓는다
       const badge = this.add

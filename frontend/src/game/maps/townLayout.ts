@@ -18,6 +18,7 @@ import {
   PLAZA,
   PROP,
   ROAD,
+  SHUTTER,
   ROOF_GREY,
   ROOF_TAN,
   SIDEWALK,
@@ -52,7 +53,10 @@ export interface BuildingStyle {
   /** 지붕 줄 수 (나머지는 외벽) */
   roofRows: number;
   wall: WallStyle;
-  door: number;
+  /** 문 타일. null이면 문을 그리지 않는다 (일반 건물: 들어갈 수 없다) */
+  door: number | null;
+  /** 문이 없을 때 입구 자리: shutter = 닫힌 셔터(창고), 없으면 벽 */
+  entrance?: 'shutter';
   window: number;
   /** 맨 윗벽에 창문 대신 차양 */
   awning?: boolean;
@@ -89,16 +93,28 @@ export function styleFor(theme: BuildingTheme, tier: CompanyTier): BuildingStyle
   }
 }
 
-/** 일반 건물 종류 (진입 불가, 이름표 없음) */
-export type FillerKind = 'cafe' | 'store' | 'apartment' | 'bank' | 'restaurant' | 'factory';
+/**
+ * 일반 건물 종류 (5-1i: 아파트·창고·주택). 진입 불가라 문 타일을 그리지 않는다 — "문이 있으면 들어갈 수 있다".
+ * 창고는 닫힌 셔터, 아파트·주택은 입구 자리도 벽. 회사 건물과 섞이지 않게 회색 톤(FILLER_TINT)을 입힌다
+ */
+export type FillerKind = 'apartment' | 'warehouse' | 'house';
+
+export const FILLER_KINDS: readonly FillerKind[] = ['apartment', 'warehouse', 'house'];
 
 export const FILLER_STYLES: Record<FillerKind, BuildingStyle> = {
-  cafe: { roof: ROOF_TAN, roofRows: 2, wall: WALL_ORANGE, door: DOOR.wood, window: WINDOW.creamSquare, awning: true },
-  store: { roof: ROOF_GREY, roofRows: 1, wall: WALL_RED, door: DOOR.glassTeal, window: WINDOW.greySquare, awning: true },
-  apartment: { roof: ROOF_GREY, roofRows: 2, wall: WALL_RED_PILLAR, door: DOOR.woodDouble, window: WINDOW.creamWide },
-  bank: { roof: ROOF_GREY, roofRows: 2, wall: WALL_RED, door: DOOR.glassDouble, window: WINDOW.greyWide },
-  restaurant: { roof: ROOF_TAN, roofRows: 2, wall: WALL_ORANGE_PILLAR, door: DOOR.wood, window: WINDOW.creamSmall, awning: true },
-  factory: { roof: ROOF_GREY, roofRows: 2, wall: WALL_ORANGE_PILLAR, door: DOOR.metalDouble, window: WINDOW.greySmall },
+  apartment: { roof: ROOF_GREY, roofRows: 2, wall: WALL_RED_PILLAR, door: null, window: WINDOW.creamWide },
+  warehouse: { roof: ROOF_GREY, roofRows: 1, wall: WALL_ORANGE_PILLAR, door: null, entrance: 'shutter', window: WINDOW.greySmall },
+  house: { roof: ROOF_TAN, roofRows: 2, wall: WALL_ORANGE, door: null, window: WINDOW.creamSmall },
+};
+
+/**
+ * 일반 건물 색조 (타일 곱하기 색). Kenney 팩의 외벽은 빨강·주황 벽돌 두 계열뿐이라 회사와 같은 타일을 쓰되
+ * 회색으로 눌러 "배경 건물"로 보이게 한다. 회사 건물은 원래 색 그대로
+ */
+export const FILLER_TINT: Record<FillerKind, number> = {
+  apartment: 0xa9b1c2,
+  warehouse: 0xa3a3a3,
+  house: 0xb9b2a6,
 };
 
 /** 배치된 회사 건물: 위치·회사 id + 동네·모양 */
@@ -365,8 +381,12 @@ function paintBuilding(layers: Record<LayerName, number[][]>, b: TileRect, style
         const kind = facadeRowKind(r - roofRows, facadeRows);
         tile = pick3(style.wall[kind], c, w);
         const inner = c > 0 && c < w - 1;
-        if (x === door.tileX && y === door.tileY) {
+        const bottomRow = y === door.tileY;
+        if (style.door !== null && x === door.tileX && bottomRow) {
           tile = style.door;
+        } else if (style.door === null && style.entrance === 'shutter' && bottomRow && Math.abs(x - door.tileX) <= 1 && inner) {
+          // 창고: 문 자리와 양옆(벽 끝 제외)에 닫힌 셔터
+          tile = x < door.tileX ? SHUTTER[0] : x > door.tileX ? SHUTTER[2] : SHUTTER[1];
         } else if (r === roofRows && style.awning) {
           layers.detail[y]![x] = pick3(AWNING, c, w);
         } else if (inner && kind !== 'band') {

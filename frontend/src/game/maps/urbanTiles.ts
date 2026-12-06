@@ -146,6 +146,9 @@ export const DOOR = {
 } as const;
 export const DOOR_TILES: readonly number[] = Object.values(DOOR);
 
+/** 닫힌 셔터 (흰 패널 + 회색 틀, 불투명). [왼, 가운데, 오른] — 창고 입구를 막는다. 문처럼 보이지 않게 문 타일과 다른 줄 */
+export const SHUTTER = [359, 360, 361] as const;
+
 /** 창문 (배경 투명, 벽 위에 겹친다) */
 export const WINDOW = {
   creamSquare: 364,

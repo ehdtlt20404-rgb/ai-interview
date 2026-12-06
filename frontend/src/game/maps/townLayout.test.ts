@@ -5,15 +5,15 @@ import { COMPANIES, REGIONS, companiesIn } from '../../test/companies';
 import { LAYOUTS, layoutOf } from '../../test/regionLayouts';
 import { MAP_HEIGHT, MAP_TILES_H, MAP_TILES_W, MAP_WIDTH, TILE, VIEW_HEIGHT, VIEW_WIDTH } from '../config/world';
 import { doorTile } from '../logic/geometry';
-import { matchBuildingsToCompanies } from '../town/companyMap';
+import { NOT_READY_LABEL, buildingSigns, matchBuildingsToCompanies } from '../town/companyMap';
 import { buildingDensity, streetCells } from './city/density';
 import { findNeighborhoodAt } from './city/neighborhoods';
 import { PLAZA_MAX } from './city/props';
 import { edgeTerrainRatio } from './city/terrain';
 import { buildCollision, boxesOverlap, type TownCollision } from './collision';
 import { buildRegionLayout, layoutStats } from './regionLayout';
-import { EMPTY, isSidewalk, nextWaypoint, tilesBetween, validateLayout, type Prop, type TownLayout } from './townLayout';
-import { CROSSWALK, DOOR_MAT, DOOR_TILES, FENCE, MESH_FENCE, ROAD } from './urbanTiles';
+import { EMPTY, FILLER_KINDS, FILLER_STYLES, FILLER_TINT, isSidewalk, nextWaypoint, tilesBetween, validateLayout, type Prop, type TownLayout } from './townLayout';
+import { CROSSWALK, DOOR_MAT, DOOR_TILES, FENCE, MESH_FENCE, ROAD, SHUTTER } from './urbanTiles';
 
 const inRect = (x: number, y: number, r: { tileX: number; tileY: number; widthTiles: number; heightTiles: number }) =>
   x >= r.tileX && x < r.tileX + r.widthTiles && y >= r.tileY && y < r.tileY + r.heightTiles;
@@ -238,10 +238,77 @@ describe('townLayout (도시형 마을 7곳 공통)', () => {
         const d = doorTile(f);
         expect(map.layers.deco[d.tileY + 1]?.[d.tileX], `${id} filler mat`).not.toBe(DOOR_MAT);
         expect(layout.buildings.some((b) => b.tileX === f.tileX && b.tileY === f.tileY), id).toBe(false);
-        expect(['cafe', 'store', 'apartment', 'bank', 'restaurant', 'factory']).toContain(f.kind);
+        expect(FILLER_KINDS).toContain(f.kind);
       }
       // 이름표는 동네·마을·정류장뿐 (일반 건물 이름표 없음)
       expect(layout.labels.every((l) => ['district', 'town', 'bus', 'direction'].includes(l.kind)), id).toBe(true);
+    }
+  });
+
+  it('everyBuildingWithDoorTileIsACompany', () => {
+    for (const { id, layout, map } of CASES) {
+      const doors = new Set(layout.buildings.map((b) => {
+        const d = doorTile(b);
+        return `${d.tileX},${d.tileY}`;
+      }));
+      let seen = 0;
+      // 맵 전체에서 문 타일이 있는 칸은 모두 회사 건물의 문 자리 (문 = 들어갈 수 있다)
+      for (const name of ['ground', 'deco', 'objects', 'detail', 'above'] as const) {
+        map.layers[name].forEach((row, y) =>
+          row.forEach((t, x) => {
+            if (!DOOR_TILES.includes(t)) return;
+            seen++;
+            expect(doors.has(`${x},${y}`), `${id} door tile ${t} at ${x},${y} (${name})`).toBe(true);
+          }),
+        );
+      }
+      expect(seen, id).toBe(layout.buildings.length);
+    }
+  });
+
+  it('fillerBuildingsHaveNoDoorTile', () => {
+    for (const kind of FILLER_KINDS) {
+      expect(FILLER_STYLES[kind].door, kind).toBeNull();
+      expect(FILLER_TINT[kind], kind).toBeLessThan(0xffffff);
+    }
+    let warehouses = 0;
+    for (const { id, layout, map } of CASES) {
+      for (const f of layout.fillers) {
+        for (let y = f.tileY; y < f.tileY + f.heightTiles; y++) {
+          for (let x = f.tileX; x < f.tileX + f.widthTiles; x++) {
+            for (const name of ['objects', 'detail', 'above'] as const) {
+              expect(DOOR_TILES, `${id} filler ${f.kind} ${x},${y}`).not.toContain(map.layers[name][y]![x]);
+            }
+          }
+        }
+        // 창고는 입구 자리에 닫힌 셔터, 아파트·주택은 벽
+        const d = doorTile(f);
+        const entrance = map.layers.objects[d.tileY]![d.tileX]!;
+        if (f.kind === 'warehouse' && f.widthTiles >= 3) {
+          warehouses++;
+          expect(SHUTTER, `${id} warehouse`).toContain(entrance);
+        } else {
+          expect(SHUTTER, `${id} ${f.kind}`).not.toContain(entrance);
+        }
+      }
+    }
+    expect(warehouses).toBeGreaterThan(0);
+  });
+
+  it('everyCompanyBuildingHasSignLabel', () => {
+    for (const { id, layout } of CASES) {
+      const { byId, missing } = matchBuildingsToCompanies(layout.buildings, COMPANIES);
+      expect(missing, id).toEqual([]);
+      const signs = buildingSigns(layout.buildings, byId);
+      // 회사 건물마다 간판 1개, 이름은 카탈로그 회사명 ("준비 중" 없음)
+      expect(signs.map((s) => s.companyId), id).toEqual(layout.buildings.map((b) => b.companyId));
+      for (const s of signs) {
+        expect(s.name, `${id} ${s.companyId}`).toBe(byId.get(s.companyId)!.name);
+        expect(s.name).not.toBe(NOT_READY_LABEL);
+      }
+      // 일반 건물은 회사가 아니라 간판 대상이 아니다 (간판 없는 건물 = 일반 건물)
+      const signed = new Set(layout.buildings.map((b) => `${b.tileX},${b.tileY}`));
+      for (const f of layout.fillers) expect(signed.has(`${f.tileX},${f.tileY}`), id).toBe(false);
     }
   });
 

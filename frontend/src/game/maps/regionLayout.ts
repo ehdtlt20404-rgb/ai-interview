@@ -24,13 +24,11 @@ export interface RegionCompany {
   tier: CompanyTier;
 }
 
-const FILLER_KINDS: readonly FillerKind[] = ['cafe', 'store', 'apartment', 'bank', 'restaurant'];
-
-/** 일반 건물 종류: 키 큰 건물은 아파트, 공장 지역은 공장이 많다 */
+/** 일반 건물 종류: 공장 지역은 창고가 많고, 키 큰 건물은 아파트, 낮은 건물은 주택·창고 */
 function fillerKind(rand: () => number, height: number, industrial: boolean): FillerKind {
-  if (industrial && rand() < 0.5) return 'factory';
-  if (height >= 6) return 'apartment';
-  return pick(rand, FILLER_KINDS);
+  if (industrial && rand() < 0.6) return 'warehouse';
+  if (height >= 5) return rand() < 0.75 ? 'apartment' : 'warehouse';
+  return pick(rand, ['house', 'house', 'warehouse'] as const);
 }
 
 export interface LayoutStats {

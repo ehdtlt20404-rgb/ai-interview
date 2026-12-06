@@ -35,3 +35,15 @@ export function matchBuildingsToCompanies(
   }
   return { byId, missing, tierMismatch };
 }
+
+/** 회사 건물 간판 (이름 + 규모). 일반 건물에는 간판이 없다 — "간판 없는 건물 = 들어갈 수 없는 건물" */
+export interface BuildingSign {
+  companyId: string;
+  name: string;
+  tier: BuildingConfig['tier'];
+}
+
+/** 회사 건물마다 간판 1개 (카탈로그에 없으면 "준비 중") */
+export function buildingSigns(buildings: readonly BuildingConfig[], byId: ReadonlyMap<string, Company>): BuildingSign[] {
+  return buildings.map((b) => ({ companyId: b.companyId, name: byId.get(b.companyId)?.name ?? NOT_READY_LABEL, tier: b.tier }));
+}
