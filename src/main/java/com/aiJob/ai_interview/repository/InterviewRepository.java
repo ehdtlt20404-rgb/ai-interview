@@ -89,6 +89,52 @@ public interface InterviewRepository extends JpaRepository<Interview, String> {
             """)
     List<Object[]> statsByTier(@Param("from") LocalDateTime from, @Param("finished") InterviewStatus finished);
 
+    // ===== 관리자 대시보드 (6-C). 모두 GROUP BY 집계 — 면접을 통째로 읽지 않는다 =====
+
+    /** [면접 수, FINISHED 수, FINISHED 평균 total, FINISHED 합격 수] */
+    @Query("""
+            select count(i),
+                   coalesce(sum(case when i.status = :finished then 1 else 0 end), 0),
+                   avg(case when i.status = :finished then i.total else null end),
+                   coalesce(sum(case when i.status = :finished and i.pass = true then 1 else 0 end), 0)
+            from Interview i
+            where i.createdAt >= :from
+            """)
+    List<Object[]> overviewTotals(@Param("from") LocalDateTime from, @Param("finished") InterviewStatus finished);
+
+    /** 점수 구간별 [floor(total / 10), FINISHED 수] (100점은 구간 10 → 서비스에서 90~100에 합친다) */
+    @Query("""
+            select floor(i.total / 10.0), count(i)
+            from Interview i
+            where i.createdAt >= :from and i.status = :finished and i.total is not null
+            group by floor(i.total / 10.0)
+            """)
+    List<Object[]> scoreBuckets(@Param("from") LocalDateTime from, @Param("finished") InterviewStatus finished);
+
+    /** 일별 [날짜, 면접 수, FINISHED 수] (생성일 기준) */
+    @Query("""
+            select cast(i.createdAt as LocalDate), count(i),
+                   sum(case when i.status = :finished then 1 else 0 end)
+            from Interview i
+            where i.createdAt >= :from
+            group by cast(i.createdAt as LocalDate)
+            """)
+    List<Object[]> dailyCounts(@Param("from") LocalDateTime from, @Param("finished") InterviewStatus finished);
+
+    /** 가장 오래된 면접 생성 시각 ("전체" 기간의 시작) */
+    @Query("select min(i.createdAt) from Interview i")
+    LocalDateTime firstCreatedAt();
+
+    /** answerLevel별 [level, 답변 수]. tier가 null이면 전체 */
+    @Query("""
+            select q.answerLevel, count(q)
+            from InterviewQuestion q join q.interview i
+            where i.createdAt >= :from and q.answerLevel is not null
+              and (:tier is null or i.companyTier = :tier)
+            group by q.answerLevel
+            """)
+    List<Object[]> answerLevelCounts(@Param("from") LocalDateTime from, @Param("tier") CompanyTier tier);
+
     /** tier별 [tier, 꼬리질문 수] */
     @Query("""
             select i.companyTier, count(q)

@@ -150,7 +150,11 @@ public class InterviewQueryService {
     }
 
     public InterviewStats interviewStats(int days) {
-        LocalDate from = fromDate(days, MAX_INTERVIEW_STATS_DAYS);
+        return interviewStatsFrom(fromDate(days, MAX_INTERVIEW_STATS_DAYS), days);
+    }
+
+    /** from(포함)부터의 tier·지역·분야 통계 (관리자 대시보드 breakdown은 "전체" 기간도 쓴다) */
+    public InterviewStats interviewStatsFrom(LocalDate from, int days) {
         LocalDateTime fromTime = from.atStartOfDay();
 
         Map<CompanyTier, Object[]> base = new EnumMap<>(CompanyTier.class);
