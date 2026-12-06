@@ -361,3 +361,12 @@
   overflow: hidden;
   pointer-events: none;
 }
+
+/* 플레이어 패널 맨 아래 작은 크레딧 링크 */
+.credits {
+  display: block;
+  margin-top: 4px;
+  font-size: 10px;
+  color: var(--c-text-muted);
+  opacity: 0.8;
+}

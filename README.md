@@ -10,6 +10,11 @@
 - Jackson 3 (`tools.jackson`)
 - Anthropic Messages API — Spring AI 없이 `RestClient`로 직접 호출 (connect 5s / read 60s)
 
+## 크레딧
+- Character art: Modern Interiors by LimeZu (limezu.itch.io)
+- Town tiles: RPG Urban Pack by Kenney (CC0)
+- 게임 안에서는 `/credits` 페이지와 마을 HUD 아래 "Credits" 링크로 표시한다. LimeZu 에셋은 재배포 금지라 저장소를 공개하기 전에 `docs/assets-limezu.md`의 공개 전 조치를 따를 것
+
 ## 실행 방법
 | 대상 | 방법 | 주소 |
 |---|---|---|

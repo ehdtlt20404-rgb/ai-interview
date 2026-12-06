@@ -59,6 +59,9 @@ export function PlayerPanel({ name, skills, district, region, regionId }: Player
       <Link className={styles.customize} to="/character">
         캐릭터 꾸미기
       </Link>
+      <Link className={styles.credits} to="/credits">
+        Credits
+      </Link>
     </section>
   );
 }

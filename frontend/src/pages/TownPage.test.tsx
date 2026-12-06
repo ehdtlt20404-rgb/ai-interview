@@ -248,6 +248,7 @@ describe('TownPage', () => {
     // 왼쪽 위 HUD: 지역명 옆 [지역 이동] → 월드맵에 지금 지역 표시
     const panel = screen.getByRole('region', { name: '내 캐릭터' });
     expect(panel).toHaveTextContent('판교');
+    expect(within(panel).getByRole('link', { name: 'Credits' })).toHaveAttribute('href', '/credits');
     await user.click(within(panel).getByRole('link', { name: '지역 이동' }));
     await waitFor(() => expect(location()).toBe('/world?from=pangyo'));
     expect(await screen.findByTestId('world-map')).toBeInTheDocument();

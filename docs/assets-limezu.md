@@ -60,3 +60,12 @@
 
 ## 라이선스
 - 상업·비상업 사용 가능, 수정 가능. **재판매·재배포 금지**, **크레딧 필수 (limezu.itch.io)**
+
+## 재배포 금지와 저장소 공개 전 조치
+- LimeZu 에셋은 **재배포 금지**다. 잘라낸 부품 PNG(`frontend/public/assets/limezu/`)도 원본 에셋의 일부이므로 공개 저장소·공개 아카이브에 올리면 안 된다
+- 원본 압축(`assets-src/`)은 처음부터 커밋하지 않는다 (.gitignore)
+- 지금 저장소는 비공개라 부품 PNG(81개, 약 208KB)를 커밋해 두었다. **저장소를 공개하기 전에** 다음을 할 것
+  1. `frontend/public/assets/limezu/`를 .gitignore에 넣고 `git rm -r --cached frontend/public/assets/limezu` 로 추적을 끊는다 (필요하면 히스토리에서도 제거: git filter-repo 등)
+  2. 배포할 때 별도로 주입한다: 구매한 원본을 `assets-src/`에 두고 `node scripts/copy-limezu-parts.mjs`를 실행해 부품을 만들거나, 비공개 저장소·배포 서버의 파일을 빌드 전에 복사한다
+  3. 부품이 없어도 게임은 동작한다 (코드 생성 캐릭터로 폴백, `[CHAR] fallback=procedural reason=` 로그)
+- 크레딧: README "크레딧", 게임 `/credits` 페이지, 마을 HUD 아래 "Credits" 링크

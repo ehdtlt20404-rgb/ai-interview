@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router';
 
 import { resultPathOf } from './hooks/useInterviewSession';
+import CreditsPage from './pages/CreditsPage';
 import { InterviewPage } from './pages/InterviewPage';
 import { ResultPage } from './pages/ResultPage';
 import { SetupPage } from './pages/SetupPage';
@@ -44,6 +45,7 @@ export function AppRoutes() {
       <Route path="/history" element={<LegacyHistoryRedirect />} />
       <Route path="/history/:id" element={<LegacyHistoryDetailRedirect />} />
       <Route path="/stats" element={<Navigate to="/admin" replace />} />
+      <Route path="/credits" element={<CreditsPage />} />
       <Route
         path="/admin/*"
         element={
