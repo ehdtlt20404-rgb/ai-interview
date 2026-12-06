@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { SetupForm } from '../components/SetupForm';
 import { REGISTRY_APPEARANCE, REGISTRY_PREVIEW_MODE } from '../game/config/keys';
-import { migrateV1ToV2 } from '../game/character/limezu/appearanceV2';
+import { DEFAULT_APPEARANCE_V2, isValidAppearanceV2 } from '../game/character/limezu/appearanceV2';
+import { LZ_HAIRS, LZ_OUTFITS } from '../game/character/limezu/manifest';
 import { mockGames, previewGames, townGames } from '../test/phaserMock';
 import { companyHandlers } from '../test/companies';
 import { SAMPLE_PROFILE, readStoredProfile, storeProfile } from '../test/profile';
@@ -52,14 +53,28 @@ describe('CharacterPage', () => {
     const name = screen.getByLabelText(/이름/);
     await user.clear(name);
     await user.type(name, '동이');
-    await user.click(screen.getByRole('radio', { name: '단발' }));
-    await user.click(screen.getByRole('radio', { name: '안경' }));
-    await user.click(screen.getByRole('radio', { name: '옷색 3' }));
-    await user.click(screen.getByRole('radio', { name: '앉기(앞)' }));
+    await user.click(screen.getByRole('tab', { name: '몸' }));
+    await user.click(screen.getByRole('radio', { name: '살구빛 피부' }));
+    await user.click(screen.getByRole('tab', { name: '헤어' }));
+    await user.click(screen.getByRole('radio', { name: '단발 (진한 갈색)' }));
+    await user.click(screen.getByRole('tab', { name: '의상' }));
+    await user.click(screen.getByRole('radio', { name: '정장' }));
+    await user.click(screen.getByRole('radio', { name: '정장과 넥타이 1' }));
+    await user.click(screen.getByRole('tab', { name: '액세서리' }));
+    await user.click(screen.getByRole('radio', { name: '안경 1' }));
+    await user.click(screen.getByRole('button', { name: /걷기/ }));
     // 미리보기에 바로 반영 (React가 직접 그리지 않고 Phaser registry로 전달)
     const preview = previewGames()[0]!;
-    expect(preview.registry.get(REGISTRY_APPEARANCE)).toMatchObject({ name: '동이', hairStyle: 'bob', accessory: 'glasses' });
-    expect(preview.registry.get(REGISTRY_PREVIEW_MODE)).toBe('sit-front');
+    const expected = {
+      ...DEFAULT_APPEARANCE_V2,
+      name: '동이',
+      body: 'body-03',
+      hair: 'hair-04-04',
+      outfit: 'outfit-06-01',
+      accessory: 'glasses-01',
+    };
+    expect(preview.registry.get(REGISTRY_APPEARANCE)).toEqual(expected);
+    expect(preview.registry.get(REGISTRY_PREVIEW_MODE)).toBe('walk');
 
     // 이력서
     await user.click(screen.getByRole('tab', { name: '이력서' }));
@@ -71,8 +86,7 @@ describe('CharacterPage', () => {
     // 처음 만든 캐릭터는 지역 선택(월드맵)으로
     await waitFor(() => expect(location()).toBe('/world'), { timeout: 4000 });
     expect(readStoredProfile()).toEqual({
-      // 6-B(4) 임시: 편집은 v1 색 팔레트, 저장은 v2
-      appearance: migrateV1ToV2({ name: '동이', skin: '#FAD9B8', hairStyle: 'bob', hairColor: '#2B2118', outfit: '#10B981', accessory: 'glasses' }),
+      appearance: expected,
       applicant: {
         career: 'Y3_5',
         skills: ['Java'],
@@ -131,7 +145,8 @@ describe('CharacterPage', () => {
     await screen.findByRole('heading', { name: '내 캐릭터' });
 
     expect(screen.getByLabelText(/이름/)).toHaveValue('동이');
-    expect(screen.getByRole('radio', { name: '단발' })).toHaveAttribute('aria-checked', 'true');
+    await user.click(screen.getByRole('tab', { name: '헤어' }));
+    expect(screen.getByRole('radio', { name: '단발 (진한 갈색)' })).toHaveAttribute('aria-checked', 'true');
     await user.click(screen.getByRole('tab', { name: '이력서' }));
     expect(screen.getByRole('button', { name: 'Spring Boot 삭제' })).toBeInTheDocument();
     expect(screen.getByLabelText('직무')).toHaveValue(SAMPLE_PROFILE.applicant.role);
@@ -139,7 +154,39 @@ describe('CharacterPage', () => {
     await user.click(screen.getByRole('tab', { name: '외형' }));
     await user.click(screen.getByRole('button', { name: /랜덤/ }));
     expect(screen.getByLabelText(/이름/)).toHaveValue('동이');
-    expect(previewGames()[0]!.registry.get(REGISTRY_APPEARANCE)).toMatchObject({ name: '동이' });
+    const rolled = previewGames()[0]!.registry.get(REGISTRY_APPEARANCE);
+    expect(rolled).toMatchObject({ name: '동이' });
+    expect(isValidAppearanceV2(rolled)).toBe(true);
+  });
+
+  it('partTabsShowThumbnailGridWithOutfitFilter', async () => {
+    const { user } = renderApp();
+    await screen.findByRole('heading', { name: '내 캐릭터' });
+    const tabs = within(screen.getByRole('tablist', { name: '부품' })).getAllByRole('tab');
+    expect(tabs.map((t) => t.textContent)).toEqual(['몸', '눈', '헤어', '의상', '액세서리']);
+
+    // 썸네일: 64×128, 겹친 부품 이미지 배경, 고른 것은 aria-checked
+    await user.click(screen.getByRole('tab', { name: '헤어' }));
+    const grid = () => screen.getByTestId('part-grid');
+    expect(within(grid()).getAllByRole('radio')).toHaveLength(LZ_HAIRS.length);
+    const sprite = within(grid()).getAllByRole('radio')[0]!.querySelector('span')!;
+    expect(sprite.style.width).toBe('64px');
+    expect(sprite.style.height).toBe('128px');
+    expect(sprite.style.backgroundImage).toContain('/assets/limezu/characters/');
+    expect(within(grid()).getAllByRole('radio', { checked: true })).toHaveLength(1);
+
+    // 의상 필터
+    await user.click(screen.getByRole('tab', { name: '의상' }));
+    expect(within(grid()).getAllByRole('radio')).toHaveLength(LZ_OUTFITS.length);
+    await user.click(screen.getByRole('radio', { name: '정장' }));
+    const formal = LZ_OUTFITS.filter((o) => o.tags.includes('formal'));
+    expect(within(grid()).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(formal.map((o) => o.label));
+    await user.click(screen.getByRole('radio', { name: '캐주얼' }));
+    expect(within(grid()).getAllByRole('radio')).toHaveLength(LZ_OUTFITS.length - formal.length);
+
+    // 액세서리는 "없음" 포함
+    await user.click(screen.getByRole('tab', { name: '액세서리' }));
+    expect(within(grid()).getByRole('radio', { name: '없음' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('applicantFieldsSharedWithQuickMode', async () => {

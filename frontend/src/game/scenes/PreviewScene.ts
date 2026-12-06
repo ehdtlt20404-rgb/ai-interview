@@ -1,23 +1,23 @@
 import * as Phaser from 'phaser';
 
-import { DEFAULT_APPEARANCE, isValidAppearance, type CharacterAppearance } from '../character/CharacterAppearance';
-import {
-  LABEL_OFFSET_Y,
-  applyCharacterAnimations,
-  buildCharacterTextures,
-  createNameLabel,
-} from '../character/buildCharacterTextures';
-import { ANIM, FRAME, type Direction } from '../character/frames';
+import { createNameLabel } from '../character/buildCharacterTextures';
+import { attachRig, createCharacterRig, type CharacterRig } from '../character/characterRig';
+import { ANIM, type Direction } from '../character/frames';
+import { DEFAULT_APPEARANCE_V2, isValidAppearanceV2, type CharacterAppearanceV2 } from '../character/limezu/appearanceV2';
+import { queueLimezuParts } from '../character/limezu/loadLimezuParts';
+import { LZ_MANIFEST } from '../character/limezu/manifest';
 import { REGISTRY_APPEARANCE, REGISTRY_PREVIEW_MODE } from '../config/keys';
 
-export const PREVIEW_MODES = ['rotate', 'walk', 'sit-front', 'sit-back'] as const;
+/** rotate: 4방향으로 돌며 서 있기, walk: 4방향으로 돌며 걷기 */
+export const PREVIEW_MODES = ['rotate', 'walk'] as const;
 export type PreviewMode = (typeof PREVIEW_MODES)[number];
 
 export const PREVIEW_WIDTH = 200;
 export const PREVIEW_HEIGHT = 240;
-/** 16×20 캐릭터 → 112×140 */
+/** 배율 (LimeZu 16×32 → 112×224, 캐릭터 그림은 아래 22px) */
 const SCALE = 7;
 const CX = PREVIEW_WIDTH / 2;
+/** 앵커 y (발 아래끝에서 10 논리px 위) */
 const CY = 136;
 /** 회전 순서 (시계 방향으로 보이게) */
 const TURN: readonly Direction[] = ['down', 'left', 'up', 'right'];
@@ -27,33 +27,30 @@ function modeOf(value: unknown): PreviewMode {
   return (PREVIEW_MODES as readonly unknown[]).includes(value) ? (value as PreviewMode) : 'rotate';
 }
 
-/** 캐릭터 꾸미기 미리보기: 마을과 같은 텍스처 빌더·애니메이션을 크게 보여 준다 */
+/** 캐릭터 꾸미기 미리보기: 마을과 같은 텍스처 빌더(LimeZu 합성, 실패하면 코드 생성)·애니메이션을 크게 보여 준다 */
 export class PreviewScene extends Phaser.Scene {
   private sprite!: Phaser.GameObjects.Sprite;
   private label!: Phaser.GameObjects.Text;
-  private desk!: Phaser.GameObjects.Graphics;
-  private chair!: Phaser.GameObjects.Graphics;
-  private textureKey = '';
+  private rig: CharacterRig | null = null;
   private turn = 0;
 
   constructor() {
     super('PreviewScene');
   }
 
-  create(): void {
-    // 바닥
-    this.add.ellipse(CX, CY + 72, 150, 26, 0x000000, 0.3);
-    this.chair = this.add.graphics();
-    this.chair.fillStyle(0x6b4f3a).fillRoundedRect(CX - 36, CY + 52, 72, 12, 3);
-    this.chair.fillStyle(0x4a3628).fillRect(CX - 32, CY + 64, 6, 14).fillRect(CX + 26, CY + 64, 6, 14);
+  /** 부품을 바꿀 때마다 기다리지 않게 manifest 전체(약 200KB)를 처음에 불러온다 */
+  preload(): void {
+    queueLimezuParts(
+      this,
+      LZ_MANIFEST.parts.map((p) => p.id),
+    );
+  }
 
+  create(): void {
+    // 바닥 그림자 (발 아래)
+    this.add.ellipse(CX, CY + 72, 120, 22, 0x000000, 0.3);
     this.sprite = this.add.sprite(CX, CY, '__DEFAULT').setScale(SCALE);
     this.label = createNameLabel(this, '').setScale(1.3);
-
-    // 앉은 정면 모습 앞의 책상 (다리가 안 보이는 이유)
-    this.desk = this.add.graphics();
-    this.desk.fillStyle(0x8b5e3c).fillRect(CX - 70, CY + 50, 140, 30);
-    this.desk.fillStyle(0xa47148).fillRect(CX - 74, CY + 44, 148, 8);
 
     this.applyAppearance(this.registry.get(REGISTRY_APPEARANCE));
 
@@ -80,29 +77,23 @@ export class PreviewScene extends Phaser.Scene {
   }
 
   private applyAppearance(value: unknown): void {
-    const appearance: CharacterAppearance = isValidAppearance(value) ? value : DEFAULT_APPEARANCE;
+    const appearance: CharacterAppearanceV2 = isValidAppearanceV2(value) ? value : DEFAULT_APPEARANCE_V2;
     this.label.setText(appearance.name);
-    const key = buildCharacterTextures(this, appearance);
-    if (key !== this.textureKey) {
-      this.textureKey = key;
-      this.sprite.setTexture(key, FRAME.idle('down'));
-      applyCharacterAnimations(this.sprite, key);
+    const rig = createCharacterRig(this, appearance);
+    if (rig.key !== this.rig?.key) {
+      this.rig = rig;
+      attachRig(this.sprite, rig);
     }
     this.refresh();
   }
 
   private refresh(): void {
-    if (!this.textureKey) {
+    if (!this.rig) {
       return;
     }
     const mode = modeOf(this.registry.get(REGISTRY_PREVIEW_MODE));
     const dir = TURN[this.turn] ?? 'down';
-    const sitting = mode === 'sit-front' || mode === 'sit-back';
-    const anim =
-      mode === 'walk' ? ANIM.walk(dir) : mode === 'sit-front' ? ANIM.sitFront : mode === 'sit-back' ? ANIM.sitBack : ANIM.idle(dir);
-    this.sprite.anims.play(anim, true);
-    this.desk.setVisible(mode === 'sit-front');
-    this.chair.setVisible(sitting);
-    this.label.setPosition(CX, Math.round(CY - LABEL_OFFSET_Y * SCALE + (sitting ? 6 : 0)));
+    this.sprite.anims.play(mode === 'walk' ? ANIM.walk(dir) : ANIM.idle(dir), true);
+    this.label.setPosition(CX, Math.round(CY - this.rig.labelOffsetY * SCALE));
   }
 }

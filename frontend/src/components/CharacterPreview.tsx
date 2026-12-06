@@ -1,14 +1,14 @@
 import * as Phaser from 'phaser';
 import { useEffect, useRef } from 'react';
 
-import type { CharacterAppearance } from '../game/character/CharacterAppearance';
+import type { CharacterAppearanceV2 } from '../game/character/limezu/appearanceV2';
 import { REGISTRY_APPEARANCE, REGISTRY_PREVIEW_MODE } from '../game/config/keys';
 import { createPreviewGameConfig } from '../game/config/previewConfig';
 import type { PreviewMode } from '../game/scenes/PreviewScene';
 import styles from './CharacterPreview.module.css';
 
 interface Props {
-  appearance: CharacterAppearance;
+  appearance: CharacterAppearanceV2;
   mode: PreviewMode;
 }
 
