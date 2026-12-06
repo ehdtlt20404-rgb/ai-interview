@@ -14,15 +14,10 @@ import {
   type PausePayload,
   type PositionPayload,
 } from '../EventBus';
-import { DEFAULT_APPEARANCE, isValidAppearance } from '../character/CharacterAppearance';
-import {
-  LABEL_OFFSET_Y,
-  applyCharacterAnimations,
-  buildCharacterTextures,
-  createNameLabel,
-} from '../character/buildCharacterTextures';
-import { ensureCharacterTexture } from '../character/ensureCharacterTexture';
-import { ANIM, FRAME } from '../character/frames';
+import { attachRig, createCharacterRig, type CharacterRig } from '../character/characterRig';
+import { DEFAULT_APPEARANCE_V2, isValidAppearanceV2 } from '../character/limezu/appearanceV2';
+import { createNameLabel } from '../character/buildCharacterTextures';
+import { ANIM } from '../character/frames';
 import { TIER_INFO, TIER_SHORT, TIER_TOKEN } from '../config/buildings';
 import { DEPTH, characterDepth } from '../config/depth';
 import {
@@ -49,12 +44,12 @@ import {
 import { CameraFollow, minimapIgnoreList } from '../logic/townCamera';
 import { townZoomFor, worldToScreen } from '../logic/viewport';
 import { buildTownTilemap } from '../maps/buildTownTilemap';
-import { FOOT, FOOT_OFFSET, boxToPixels, buildCollision, footRectAt, type TownCollision } from '../maps/collision';
+import { FOOT, boxToPixels, buildCollision, footRectAt, type TownCollision } from '../maps/collision';
 import { findNeighborhoodAt, hitKey, hitLabel } from '../maps/city/neighborhoods';
 import { layoutStats } from '../maps/regionLayout';
 import { validateLayout, type MapLabel, type PlacedBuilding, type TownLayout } from '../maps/townLayout';
-import { PEOPLE } from '../maps/urbanTiles';
 import { Npc } from '../town/Npc';
+import { planTownNpcs } from '../town/npcPlan';
 import { NOT_READY_LABEL, matchBuildingsToCompanies } from '../town/companyMap';
 
 type Keys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'space' | 'e', Phaser.Input.Keyboard.Key>;
@@ -87,6 +82,7 @@ export class TownScene extends Phaser.Scene {
   private lastHint: NearPayload | null = null;
   private positionElapsed = 0;
   private npcs: Npc[] = [];
+  private rig!: CharacterRig;
   private facing: Facing = 'up';
   private nearId: string | null = null;
   private district: string | null = null;
@@ -178,16 +174,16 @@ export class TownScene extends Phaser.Scene {
         .setDepth(DEPTH.sign);
     }
 
-    // 플레이어 (16×20 도트 × 3)
+    // 플레이어 (LimeZu 16×32 × 3, 부품을 못 쓰면 코드 생성 16×20 × 3)
     const spawn = getSpawnPoint(this.registry.get(REGISTRY_SPAWN_FROM) as string | null, this.layout);
     const stored: unknown = this.registry.get(REGISTRY_APPEARANCE);
-    const appearance = isValidAppearance(stored) ? stored : DEFAULT_APPEARANCE;
-    const textureKey = ensureCharacterTexture(this, appearance, buildCharacterTextures);
-    this.player = this.physics.add.sprite(spawn.x, spawn.y, textureKey, FRAME.idle(this.facing)).setScale(TILE_SCALE);
-    applyCharacterAnimations(this.player, textureKey);
+    const appearance = isValidAppearanceV2(stored) ? stored : DEFAULT_APPEARANCE_V2;
+    this.rig = createCharacterRig(this, appearance);
+    this.player = this.physics.add.sprite(spawn.x, spawn.y, this.rig.key).setScale(TILE_SCALE);
+    attachRig(this.player, this.rig, this.rig.idleFrame(this.facing));
     this.player.anims.play(ANIM.idle(this.facing));
-    // 충돌은 발 영역만 (프레임 기준 10×6, 몸 하단 정렬 → 화면 30×18)
-    this.player.body!.setSize(FOOT.w, FOOT.h).setOffset(FOOT_OFFSET.x, FOOT_OFFSET.y);
+    // 충돌은 발 영역만 (10×6, 프레임 하단 정렬 → 화면 30×18). 원점이 발 기준이라 스폰·발 박스 계산은 프레임 크기와 무관
+    this.player.body!.setSize(FOOT.w, FOOT.h).setOffset(this.rig.footOffset.x, this.rig.footOffset.y);
     this.player.setCollideWorldBounds(true);
     this.physics.add.collider(this.player, obstacles);
     this.player.setDepth(characterDepth(this.player.body!.bottom));
@@ -195,14 +191,9 @@ export class TownScene extends Phaser.Scene {
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.afterPhysics, this);
     devLog(`[TOWN] spawn from=${spawn.from ?? 'default'} x=${spawn.x} y=${spawn.y}`);
 
-    // 지구 둘레 인도를 걷는 사람들 (길마다 walkers명, 시작 모퉁이를 나눈다)
-    let p = 0;
-    for (const route of this.layout.npcRoutes) {
-      for (let w = 0; w < route.walkers; w++) {
-        const start = Math.floor((w * route.points.length) / route.walkers);
-        this.npcs.push(new Npc(this, PEOPLE[p % PEOPLE.length]!, route, start));
-        p++;
-      }
+    // 지구 둘레 인도를 걷는 사람들 (LimeZu 랜덤 조합, 지역 시드로 결정적, 최대 20명)
+    for (const planned of planTownNpcs(this.layout)) {
+      this.npcs.push(new Npc(this, planned.look, planned.route, planned.start));
     }
     devLog(`[TOWN] npc spawned=${this.npcs.length} count=${this.npcs.length}`);
     const stats = layoutStats(this.layout);
@@ -417,7 +408,7 @@ export class TownScene extends Phaser.Scene {
     const body = this.player.body as Phaser.Physics.Arcade.Body;
     this.player.setDepth(characterDepth(body.bottom));
     this.drawFootDebug();
-    this.nameLabel.setPosition(Math.round(this.player.x), Math.round(this.player.y - LABEL_OFFSET_Y * TILE_SCALE));
+    this.nameLabel.setPosition(Math.round(this.player.x), Math.round(this.player.y - this.rig.labelOffsetY * TILE_SCALE));
   }
 
   update(_time: number, delta: number): void {

@@ -5,7 +5,7 @@ import { cssVar } from '../../lib/cssVar';
 import { BootScene } from '../scenes/BootScene';
 import { DebugTilesScene } from '../scenes/DebugTilesScene';
 import { TownScene } from '../scenes/TownScene';
-import type { CharacterAppearance } from '../character/CharacterAppearance';
+import type { CharacterAppearanceV2 } from '../character/limezu/appearanceV2';
 import type { TownLayout } from '../maps/townLayout';
 import {
   REGISTRY_APPEARANCE,
@@ -19,7 +19,7 @@ import {
 export interface TownGameOptions {
   /** ?from= 값 그대로 (검증은 getSpawnPoint가 함) */
   spawnFrom: string | null;
-  appearance: CharacterAppearance;
+  appearance: CharacterAppearanceV2;
   /** 회사 카탈로그 (불러오지 못했으면 null → 건물은 "준비 중") */
   companies: Company[] | null;
   /** 지역 마을 레이아웃 (buildRegionLayout) */

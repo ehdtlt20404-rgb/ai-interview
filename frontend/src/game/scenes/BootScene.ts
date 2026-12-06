@@ -1,10 +1,16 @@
 import * as Phaser from 'phaser';
 
 import { devLog } from '../../lib/devLog';
-import { REGISTRY_DEBUG_TILES } from '../config/keys';
+import { DEFAULT_APPEARANCE_V2, isValidAppearanceV2 } from '../character/limezu/appearanceV2';
+import { queueLimezuParts } from '../character/limezu/loadLimezuParts';
+import { REGISTRY_APPEARANCE, REGISTRY_DEBUG_TILES, REGISTRY_LAYOUT } from '../config/keys';
+import type { TownLayout } from '../maps/townLayout';
 import { URBAN_SHEET } from '../maps/urbanTiles';
+import { planTownNpcs, townPartIds } from '../town/npcPlan';
 
-/** Kenney RPG Urban Pack 타일시트를 불러온 뒤 마을(또는 개발용 타일 목록)로 */
+const LZ_PREFIX = 'lz-part-';
+
+/** Kenney RPG Urban Pack 타일시트와 플레이어·NPC의 LimeZu 부품을 불러온 뒤 마을(또는 개발용 타일 목록)로 */
 export class BootScene extends Phaser.Scene {
   constructor() {
     super('BootScene');
@@ -22,6 +28,21 @@ export class BootScene extends Phaser.Scene {
       frameWidth: URBAN_SHEET.tileSize,
       frameHeight: URBAN_SHEET.tileSize,
     });
+
+    // 캐릭터 부품 (실패해도 진행: 그 캐릭터만 코드 생성으로 폴백)
+    const stored: unknown = this.registry.get(REGISTRY_APPEARANCE);
+    const player = isValidAppearanceV2(stored) ? stored : DEFAULT_APPEARANCE_V2;
+    const layout = this.registry.get(REGISTRY_LAYOUT) as TownLayout | undefined;
+    const ids = townPartIds(player, layout ? planTownNpcs(layout) : []);
+    queueLimezuParts(this, ids);
+    let parts = 0;
+    let bytes = 0;
+    this.load.on(Phaser.Loader.Events.FILE_LOAD, (file: Phaser.Loader.File) => {
+      if (!String(file.key).startsWith(LZ_PREFIX)) return;
+      parts++;
+      bytes += file.bytesTotal > 0 ? file.bytesTotal : 0;
+    });
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => devLog(`[ASSET] limezu parts=${parts}/${ids.length} bytes=${bytes}`));
   }
 
   create(): void {
