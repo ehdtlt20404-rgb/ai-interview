@@ -27,7 +27,7 @@ class CompanyApiTest {
     void listReturnsAllCompaniesWithCardFields() throws Exception {
         mockMvc.perform(get("/api/companies"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(238))
+                .andExpect(jsonPath("$.length()").value(331))
                 .andExpect(jsonPath("$[0].id").value("pangyo-web-backend-startup-1"))
                 .andExpect(jsonPath("$[0].regionId").value("pangyo"))
                 .andExpect(jsonPath("$[0].domainLabel").value("웹 백엔드"))
@@ -41,7 +41,7 @@ class CompanyApiTest {
     @Test
     void listFiltersByDomainAndTier() throws Exception {
         mockMvc.perform(get("/api/companies?domain=EMBEDDED"))
-                .andExpect(jsonPath("$.length()").value(36));
+                .andExpect(jsonPath("$.length()").value(51));
         mockMvc.perform(get("/api/companies?region=pangyo&domain=DATA_AI&tier=LARGE"))
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].name").value("누리AI"));
@@ -54,12 +54,12 @@ class CompanyApiTest {
     void companiesFilterByRegion() throws Exception {
         mockMvc.perform(get("/api/companies?region=giheung"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(33))
+                .andExpect(jsonPath("$.length()").value(47))
                 .andExpect(jsonPath("$[*].regionId", everyItem(is("giheung"))));
         mockMvc.perform(get("/api/companies?region=giheung&domain=EMBEDDED"))
-                .andExpect(jsonPath("$.length()").value(16));
+                .andExpect(jsonPath("$.length()").value(23));
         mockMvc.perform(get("/api/companies?region=gangnam&tier=STARTUP"))
-                .andExpect(jsonPath("$.length()").value(12));
+                .andExpect(jsonPath("$.length()").value(17));
         mockMvc.perform(get("/api/companies?region=atlantis"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
@@ -72,7 +72,7 @@ class CompanyApiTest {
                 .andExpect(jsonPath("$.length()").value(7))
                 .andExpect(jsonPath("$[0].id").value("pangyo"))
                 .andExpect(jsonPath("$[0].name").value("판교"))
-                .andExpect(jsonPath("$[0].companyCount").value(36))
+                .andExpect(jsonPath("$[0].companyCount").value(48))
                 .andExpect(jsonPath("$[0].specialty[0]").value("GAME"))
                 .andExpect(jsonPath("$[0].specialtyLabels[0]").value("게임"))
                 .andExpect(jsonPath("$[0].pin.x").isNumber())
@@ -82,17 +82,17 @@ class CompanyApiTest {
                 // 규모 5개 (0 포함, 작은 회사부터), 합 = 회사 수
                 .andExpect(jsonPath("$[0].tierCounts.length()").value(5))
                 .andExpect(jsonPath("$[0].tierCounts[0].tier").value("STARTUP"))
-                .andExpect(jsonPath("$[0].tierCounts[0].count").value(7))
-                .andExpect(jsonPath("$[0].tierCounts[1].count").value(11))
+                .andExpect(jsonPath("$[0].tierCounts[0].count").value(11))
+                .andExpect(jsonPath("$[0].tierCounts[1].count").value(16))
                 .andExpect(jsonPath("$[0].tierCounts[4].tier").value("LARGE"))
                 .andExpect(jsonPath("$[0].tierCounts[4].count").value(7))
                 // 분야는 많은 순
                 .andExpect(jsonPath("$[0].domainCounts[0].domain").value("GAME"))
                 .andExpect(jsonPath("$[0].domainCounts[0].label").value("게임"))
-                .andExpect(jsonPath("$[0].domainCounts[0].count").value(11))
+                .andExpect(jsonPath("$[0].domainCounts[0].count").value(14))
                 .andExpect(jsonPath("$[4].id").value("giheung"))
                 .andExpect(jsonPath("$[4].domainCounts[0].domain").value("EMBEDDED"))
-                .andExpect(jsonPath("$[4].domainCounts[0].count").value(16));
+                .andExpect(jsonPath("$[4].domainCounts[0].count").value(23));
     }
 
     @Test

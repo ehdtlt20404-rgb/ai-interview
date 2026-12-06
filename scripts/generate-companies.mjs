@@ -11,7 +11,7 @@
  * - 지역별 회사 수·분야 수·규모 수는 REGIONS 표 그대로 (분야 수는 블록 10개에 2~3곳씩 나눌 수 있게 정했다)
  * - 이름: 가상 음절 2개 + 분야 접미사. 전체 중복 금지, 실존 기업명과 부분 일치하면 다시 뽑는다
  * - 공고: 분야 스택 변형 × 공통·규모·지역 문장 풀에서 필수 3~4개, 우대 2~3개. 같은 분야·규모 안에서 조합 중복 금지
- * - id: {region}-{domain}-{tier}-{n} (기존 26곳은 원래 id)
+ * - id: {region}-{domain}-{tier}-{n} (기존 26곳은 원래 id). 추가분(extra, extra2)은 뒤 번호를 이어 받아 앞 id는 바뀌지 않는다
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,6 +35,8 @@ const REGIONS = [
     tiers: { STARTUP: 5, SME: 9, SI: 2, MID: 6, LARGE: 6 },
     /** 5-1h 추가분 (도시형 맵: 지역당 32~36곳) */
     extra: { domains: { GAME: 2, WEB_BACKEND: 2, DATA_AI: 2, WEB_FRONTEND: 1, INFRA: 1 }, tiers: { STARTUP: 2, SME: 2, SI: 1, MID: 2, LARGE: 1 } },
+    /** 5-1i 추가분 (지역당 45~50곳, 작은 회사 위주: 길가 필지를 회사로 채운다) */
+    extra2: { domains: { GAME: 3, WEB_BACKEND: 3, DATA_AI: 3, WEB_FRONTEND: 2, INFRA: 1 }, tiers: { STARTUP: 4, SME: 5, SI: 2, MID: 1, LARGE: 0 } },
     /** 월드맵 지역 영역의 대표 좌표 */
     center: { lon: 127.111, lat: 37.401 },
     legacy: ['WEB_BACKEND', 'WEB_FRONTEND', 'DATA_AI', 'GAME', 'INFRA'],
@@ -49,6 +51,8 @@ const REGIONS = [
     tiers: { STARTUP: 9, SME: 4, SI: 2, MID: 6, LARGE: 5 },
     /** 5-1h 추가분 (도시형 맵: 지역당 32~36곳) */
     extra: { domains: { WEB_FRONTEND: 3, MOBILE: 3, WEB_BACKEND: 2, DATA_AI: 1 }, tiers: { STARTUP: 3, SME: 2, SI: 1, MID: 2, LARGE: 1 } },
+    /** 5-1i 추가분 (지역당 45~50곳, 작은 회사 위주: 길가 필지를 회사로 채운다) */
+    extra2: { domains: { WEB_FRONTEND: 4, MOBILE: 4, WEB_BACKEND: 3, DATA_AI: 2 }, tiers: { STARTUP: 5, SME: 5, SI: 2, MID: 1, LARGE: 0 } },
     /** 월드맵 지역 영역의 대표 좌표 */
     center: { lon: 127.036, lat: 37.5 },
     legacy: ['STARTUP', 'MOBILE'],
@@ -63,6 +67,8 @@ const REGIONS = [
     tiers: { STARTUP: 2, SME: 9, SI: 9, MID: 1, LARGE: 5 },
     /** 5-1h 추가분 (도시형 맵: 지역당 32~36곳) */
     extra: { domains: { WEB_BACKEND: 4, EMBEDDED: 3, INFRA: 1, WEB_FRONTEND: 1 }, tiers: { STARTUP: 1, SME: 3, SI: 3, MID: 1, LARGE: 1 } },
+    /** 5-1i 추가분 (지역당 45~50곳, 작은 회사 위주: 길가 필지를 회사로 채운다) */
+    extra2: { domains: { WEB_BACKEND: 5, EMBEDDED: 4, INFRA: 2, WEB_FRONTEND: 2 }, tiers: { STARTUP: 3, SME: 5, SI: 4, MID: 1, LARGE: 0 } },
     /** 월드맵 지역 영역의 대표 좌표 */
     center: { lon: 126.887, lat: 37.482 },
     legacy: ['SI', 'EMBEDDED'],
@@ -77,6 +83,8 @@ const REGIONS = [
     tiers: { STARTUP: 3, SME: 8, SI: 3, MID: 4, LARGE: 4 },
     /** 5-1h 추가분 (도시형 맵: 지역당 32~36곳) */
     extra: { domains: { WEB_BACKEND: 4, INFRA: 3, DATA_AI: 2, MOBILE: 2 }, tiers: { STARTUP: 2, SME: 3, SI: 2, MID: 2, LARGE: 2 } },
+    /** 5-1i 추가분 (지역당 45~50곳, 작은 회사 위주: 길가 필지를 회사로 채운다) */
+    extra2: { domains: { WEB_BACKEND: 5, INFRA: 4, DATA_AI: 3, MOBILE: 2 }, tiers: { STARTUP: 5, SME: 6, SI: 2, MID: 1, LARGE: 0 } },
     /** 월드맵 지역 영역의 대표 좌표 */
     center: { lon: 126.925, lat: 37.526 },
     legacy: [],
@@ -91,6 +99,8 @@ const REGIONS = [
     tiers: { STARTUP: 2, SME: 9, SI: 2, MID: 5, LARGE: 4 },
     /** 5-1h 추가분 (도시형 맵: 지역당 32~36곳) */
     extra: { domains: { EMBEDDED: 5, INFRA: 3, DATA_AI: 3 }, tiers: { STARTUP: 2, SME: 4, SI: 1, MID: 2, LARGE: 2 } },
+    /** 5-1i 추가분 (지역당 45~50곳, 작은 회사 위주: 길가 필지를 회사로 채운다) */
+    extra2: { domains: { EMBEDDED: 7, INFRA: 4, DATA_AI: 3 }, tiers: { STARTUP: 5, SME: 6, SI: 2, MID: 1, LARGE: 0 } },
     /** 월드맵 지역 영역의 대표 좌표 */
     center: { lon: 127.09, lat: 37.22 },
     legacy: [],
@@ -105,6 +115,8 @@ const REGIONS = [
     tiers: { STARTUP: 4, SME: 7, SI: 1, MID: 6, LARGE: 4 },
     /** 5-1h 추가분 (도시형 맵: 지역당 32~36곳) */
     extra: { domains: { DATA_AI: 4, EMBEDDED: 3, WEB_BACKEND: 2, INFRA: 1 }, tiers: { STARTUP: 2, SME: 3, SI: 1, MID: 2, LARGE: 2 } },
+    /** 5-1i 추가분 (지역당 45~50곳, 작은 회사 위주: 길가 필지를 회사로 채운다) */
+    extra2: { domains: { DATA_AI: 6, EMBEDDED: 4, WEB_BACKEND: 2, INFRA: 2 }, tiers: { STARTUP: 5, SME: 6, SI: 2, MID: 1, LARGE: 0 } },
     /** 월드맵 지역 영역의 대표 좌표 */
     center: { lon: 127.36, lat: 36.375 },
     legacy: [],
@@ -119,6 +131,8 @@ const REGIONS = [
     tiers: { STARTUP: 4, SME: 7, SI: 2, MID: 5, LARGE: 4 },
     /** 5-1h 추가분 (도시형 맵: 지역당 32~36곳) */
     extra: { domains: { GAME: 4, MOBILE: 4, WEB_BACKEND: 4 }, tiers: { STARTUP: 3, SME: 3, SI: 2, MID: 2, LARGE: 2 } },
+    /** 5-1i 추가분 (지역당 45~50곳, 작은 회사 위주: 길가 필지를 회사로 채운다) */
+    extra2: { domains: { GAME: 5, MOBILE: 4, WEB_BACKEND: 4 }, tiers: { STARTUP: 5, SME: 5, SI: 2, MID: 1, LARGE: 0 } },
     /** 월드맵 지역 영역의 대표 좌표 */
     center: { lon: 129.13, lat: 35.172 },
     legacy: [],
@@ -418,8 +432,14 @@ for (const region of REGIONS) {
   if (sum(region.extra.domains) !== sum(region.extra.tiers)) throw new Error(`${region.id}: extra mismatch`);
   generate(region, region.extra, []);
 }
+// 3차: 5-1i 추가분 (별도 난수 흐름 → 1·2차 결과와 id는 그대로)
+rand = mulberry32(SEED + 2);
 for (const region of REGIONS) {
-  const expected = sum(region.domains) + sum(region.extra.domains);
+  if (sum(region.extra2.domains) !== sum(region.extra2.tiers)) throw new Error(`${region.id}: extra2 mismatch`);
+  generate(region, region.extra2, []);
+}
+for (const region of REGIONS) {
+  const expected = sum(region.domains) + sum(region.extra.domains) + sum(region.extra2.domains);
   if (byRegion.get(region.id).length !== expected) throw new Error(`${region.id}: ${byRegion.get(region.id).length} != ${expected}`);
 }
 
@@ -447,7 +467,7 @@ const regions = REGIONS.map((r, i) => ({
   name: r.name,
   description: r.description,
   specialty: r.specialty,
-  companyCount: sum(r.domains) + sum(r.extra.domains),
+  companyCount: sum(r.domains) + sum(r.extra.domains) + sum(r.extra2.domains),
   mapSeed: SEED + i * 7919,
   pin: r.pin,
   center: r.center,

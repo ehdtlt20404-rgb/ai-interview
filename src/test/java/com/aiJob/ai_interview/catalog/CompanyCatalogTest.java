@@ -53,17 +53,17 @@ class CompanyCatalogTest {
     }
 
     @Test
-    void catalogHasThirtyTwoToThirtySixPerRegion() {
+    void catalogHasFortyFiveToFiftyPerRegion() {
         assertThat(catalog.regions()).extracting(Region::id)
                 .containsExactly("pangyo", "gangnam", "guro", "yeouido", "giheung", "daedeok", "busan");
-        assertThat(catalog.size()).isEqualTo(238);
-        Map<String, Integer> expected = Map.of("pangyo", 36, "gangnam", 35, "guro", 35, "yeouido", 33,
-                "giheung", 33, "daedeok", 32, "busan", 34);
+        assertThat(catalog.size()).isEqualTo(331);
+        Map<String, Integer> expected = Map.of("pangyo", 48, "gangnam", 48, "guro", 48, "yeouido", 47,
+                "giheung", 47, "daedeok", 46, "busan", 47);
         for (Region r : catalog.regions()) {
             List<Company> here = catalog.find(r.id(), null, null);
             assertThat(here).as(r.id()).hasSize(expected.get(r.id()));
-            // 도시형 마을: 지역당 32~36곳
-            assertThat(here.size()).as(r.id()).isBetween(32, 36);
+            // 5-1i: 지역당 45~50곳 (길가 필지를 회사로 채운다)
+            assertThat(here.size()).as(r.id()).isBetween(45, 50);
             // 월드맵 지역 영역의 대표 좌표는 대한민국 안
             assertThat(r.center().lon()).as(r.id()).isBetween(124.5, 130.0);
             assertThat(r.center().lat()).as(r.id()).isBetween(33.0, 38.7);
@@ -71,12 +71,13 @@ class CompanyCatalogTest {
             long small = here.stream().filter(c -> c.tier() == CompanyTier.STARTUP || c.tier() == CompanyTier.SME).count();
             long middle = here.stream().filter(c -> c.tier() == CompanyTier.SI || c.tier() == CompanyTier.MID).count();
             long large = here.stream().filter(c -> c.tier() == CompanyTier.LARGE).count();
-            // 규모 비율 50 / 30 / 20 (반올림 ±1). 구로는 SI 비중을 위해 중간 규모가 더 많다
+            // 규모 비율: 작은 회사 50~62% / 중간 25~35% / 대기업 12~20%.
+            // 5-1i 추가분은 작은 회사 위주 (대기업 9×8 건물이 들어갈 8칸 길가 줄이 지역마다 6~7개뿐). 구로는 SI 비중이 커서 중간 규모가 더 많다
             if (!r.id().equals("guro")) {
-                assertThat(small).as(r.id() + " small").isBetween(Math.round(here.size() * 0.5) - 1, Math.round(here.size() * 0.5) + 1);
-                assertThat(middle).as(r.id() + " middle").isBetween(Math.round(here.size() * 0.3) - 1, Math.round(here.size() * 0.3) + 1);
+                assertThat(small * 100 / here.size()).as(r.id() + " small %").isBetween(50L, 62L);
+                assertThat(middle * 100 / here.size()).as(r.id() + " middle %").isBetween(25L, 35L);
             }
-            assertThat(large).as(r.id() + " large").isBetween(Math.round(here.size() * 0.2) - 1, Math.round(here.size() * 0.2) + 1);
+            assertThat(large * 100 / here.size()).as(r.id() + " large %").isBetween(12L, 20L);
             // 특화 1순위 분야가 그 지역에서 가장 많다
             CompanyDomain top = r.specialty().getFirst();
             long topCount = here.stream().filter(c -> c.domain() == top).count();
@@ -85,8 +86,8 @@ class CompanyCatalogTest {
             }
             assertThat(here).allMatch(c -> c.regionId().equals(r.id()));
         }
-        assertThat(catalog.find("giheung", CompanyDomain.EMBEDDED, null)).hasSize(16);
-        assertThat(catalog.find("pangyo", CompanyDomain.GAME, null)).hasSize(11);
+        assertThat(catalog.find("giheung", CompanyDomain.EMBEDDED, null)).hasSize(23);
+        assertThat(catalog.find("pangyo", CompanyDomain.GAME, null)).hasSize(14);
     }
 
     @Test
@@ -129,6 +130,16 @@ class CompanyCatalogTest {
             if (!LEGACY_IDS.contains(id)) {
                 assertThat(id).as(id).startsWith(catalog.regionOf(id) + "-");
             }
+        }
+        // 5-1h 카탈로그 238개 id도 5-1i 확장(331개) 뒤에 모두 그대로 (이름·지역도 같다)
+        List<String> previous51h;
+        try (InputStream in = new ClassPathResource("catalog/legacy-company-ids-5-1h.txt").getInputStream()) {
+            previous51h = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).lines()
+                    .filter(line -> !line.isBlank() && !line.startsWith("#")).toList();
+        }
+        assertThat(previous51h).hasSize(238).containsAll(previous);
+        for (String id : previous51h) {
+            assertThat(catalog.findById(id)).as(id).isPresent();
         }
         assertThat(catalog.get("embedded-sme").name()).isEqualTo("칩앤보드");
         assertThat(catalog.get("embedded-sme").requiredSkills()).contains("C", "C++");
@@ -201,7 +212,7 @@ class CompanyCatalogTest {
         assertThatThrownBy(() -> catalog.get("nope")).isInstanceOf(CompanyNotFoundException.class);
         assertThat(catalog.domainOf(null)).isNull();
         assertThat(catalog.idsOf("guro", CompanyDomain.EMBEDDED)).contains("embedded-sme", "embedded-mid", "embedded-large");
-        assertThat(catalog.idsOf(null, CompanyDomain.EMBEDDED)).hasSize(11 + 16 + 9);
+        assertThat(catalog.idsOf(null, CompanyDomain.EMBEDDED)).hasSize(15 + 23 + 13);
         assertThat(catalog.regionOf("nope")).isNull();
     }
 
